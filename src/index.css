@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --chart-1: 12 76% 61%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 197 37% 24%;
+    --chart-4: 43 74% 66%;
+    --chart-5: 27 87% 67%;
+    --radius: 0.5rem;
+    --font-heading: ui-sans-serif, system-ui, sans-serif;
+    --font-body: ui-sans-serif, system-ui, sans-serif;
+    --font-display: ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 0 0% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+    --secondary: 0 0% 14.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 63.9%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 14.9%;
+    --input: 0 0% 14.9%;
+    --ring: 0 0% 83.1%;
+    --chart-1: 220 70% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  /* Every screen is a landscape stage: the shell fills the viewport so no
+     portrait-shaped box or gutter can open up around the app. */
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body;
+    margin: 0;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+  }
+}
+
+/* Cab simulator: camera rumble scaled by --amp (px) */
+@keyframes cab-rumble {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.03); }
+  25% { transform: translate3d(calc(var(--amp) * -0.6px), calc(var(--amp) * 0.8px), 0) scale(1.03); }
+  50% { transform: translate3d(calc(var(--amp) * 0.4px), calc(var(--amp) * -0.5px), 0) scale(1.03); }
+  75% { transform: translate3d(calc(var(--amp) * 0.7px), calc(var(--amp) * 0.4px), 0) scale(1.03); }
+}
+.cab-rumble {
+  animation: cab-rumble 0.42s linear infinite;
+}
+
+/* Ken Burns effect: slow pan + zoom on still scenery photographs to simulate
+   motion through the scene. Forward zooms in (approaching), rear zooms out
+   (receding), side pans across (passing by). Each scene change restarts the
+   animation via a React key, so the effect always begins from the start state. */
+@keyframes ken-burns-fwd {
+  0%   { transform: scale(1.05) translateY(0%); }
+  100% { transform: scale(1.20) translateY(-3%); }
+}
+@keyframes ken-burns-rear {
+  0%   { transform: scale(1.20) translateY(0%); }
+  100% { transform: scale(1.05) translateY(3%); }
+}
+@keyframes ken-burns-side {
+  0%   { transform: scale(1.12) translateX(-5%); }
+  100% { transform: scale(1.12) translateX(5%); }
+}
+
+/* Coupling: the comic impact sticker snaps in, holds a beat, then fades away. */
+@keyframes coupling-flash {
+  0%   { opacity: 0; transform: scale(0.5) rotate(-10deg); }
+  16%  { opacity: 1; transform: scale(1.14) rotate(-4deg); }
+  30%  { transform: scale(0.98) rotate(0deg); }
+  70%  { opacity: 1; transform: scale(1.04) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.14) rotate(0deg); }
+}
+.coupling-flash {
+  animation: coupling-flash 0.85s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+/* Station track diagram: the yard speed warning, flashing for its two seconds. */
+@keyframes slow-flash {
+  0%, 45% { opacity: 1; }
+  55%, 100% { opacity: 0.2; }
+}
+.slow-flash {
+  animation: slow-flash 0.5s steps(1, end) infinite;
+  will-change: opacity;
+}
+
+/* Scoring: the comic burst snaps in with the points, holds a beat, then fades. */
+@keyframes point-pop {
+  0%   { opacity: 0; transform: scale(0.45) rotate(-9deg); }
+  9%   { opacity: 1; transform: scale(1.12) rotate(3deg); }
+  18%  { transform: scale(1) rotate(0deg); }
+  86%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06) translateY(-12px); }
+}
+.point-pop {
+  animation: point-pop 3.6s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+/* Lineside pass-by: the train swells as it approaches the camera, then sweeps
+   across and out of frame before the cycle restarts from the distance. */
+@keyframes train-passby {
+  0%   { transform: scale(0.42) translateX(-18%); opacity: 0; filter: blur(3px); }
+  14%  { opacity: 1; }
+  46%  { transform: scale(1.02) translateX(-2%); opacity: 1; filter: blur(0.5px); }
+  70%  { transform: scale(1.4) translateX(10%); opacity: 1; filter: blur(0.4px); }
+  100% { transform: scale(2.7) translateX(58%); opacity: 0; filter: blur(6px); }
+}
+.train-passby {
+  animation: train-passby 7s linear infinite;
+  transform-origin: 50% 80%;
+  will-change: transform, opacity, filter;
+}
+
+/* Opening sequence: the bridge photograph is pushed in slowly so the still
+   reads as a moving shot, and each new shot fades up as it cuts on. */
+@keyframes opening-push {
+  0%   { transform: scale(1.03) translateY(0); }
+  100% { transform: scale(1.18) translateY(-1.5%); }
+}
+.opening-push {
+  animation: opening-push var(--seconds, 8s) ease-out forwards;
+  will-change: transform;
+}
+@keyframes opening-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.opening-fade {
+  animation: opening-fade 0.9s ease-out both;
+}
+
+/* Historical map view: point-of-interest labels for the ⦿ markers. */
+.leaflet-tooltip.poi-label {
+  font-size: 9px;
+  font-weight: 700;
+  color: #1c1917;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #a8a29e;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+.leaflet-tooltip.poi-label::before { display: none; }

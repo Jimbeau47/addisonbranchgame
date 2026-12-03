@@ -1,0 +1,262 @@
+// The trackwork at Leicester Junction, as the station plan draws it and as the
+// rails are really joined. The team track (T) and the two legs of the wye are
+// track the train runs on, not a drawing behind it, so each one carries its own
+// milepost axis: on the branch main line a milepost is a real milepost, while on
+// T and the wye legs it is the distance along that track. A train's position
+// therefore means something whichever rail it is standing on, and the joins
+// between them are the switches and the joint below.
+//
+// Plan coordinates are [feet east of the station, feet south of the branch main
+// line] — the frame the station plan uses.
+const FT_PER_MI = 5280;
+
+export const T_X = 430;
+export const ML_X = 440;
+export const BRANCH_EAST_X = 300;
+export const BRANCH_EAST_MP = -BRANCH_EAST_X / FT_PER_MI;
+const WYE_N_BRANCH_X = -1412;
+export const WYE_N_BRANCH_MP = -WYE_N_BRANCH_X / FT_PER_MI;
+
+// T runs the full height of the sheet and off both edges; the usable rails stop
+// at the edge, where the drawn track carries on past it.
+const T_BOTTOM_DY = 306;
+const T_TOP_DY = -290;
+const T_MP_SOUTH = -0.28;
+const T_SWITCH_SOUTH_DY = 112;
+const T_SWITCH_NORTH_DY = -250;
+
+// A: the south leg, leaving T just north of the station and straightening into
+// the branch main line. It comes off T on the tangent of the team track and eases
+// round onto the branch on the tangent of the main line, so neither switch is a
+// corner: the curve is a quarter turn drawn as a cubic, its ends square to the
+// rails it joins.
+const WYE_S = [
+  [T_X, T_SWITCH_SOUTH_DY],
+  [428.6, 95.1],
+  [424.5, 79.4],
+  [418.1, 65],
+  [409.6, 51.9],
+  [399.4, 40.1],
+  [387.5, 29.8],
+  [374.4, 20.9],
+  [360.4, 13.5],
+  [345.7, 7.7],
+  [330.5, 3.4],
+  [315.2, 0.9],
+  [307.6, 0.2],
+  [BRANCH_EAST_X, 0]
+];
+
+// The north leg: down from T in a long southwesterly curve to rejoin the branch
+// beyond the siding's west switch.
+const WYE_N = [
+  [T_X, T_SWITCH_NORTH_DY],
+  [429, -212],
+  [425, -176],
+  [418, -142],
+  [407, -110],
+  [393, -82],
+  [375, -60],
+  [352, -44],
+  [324, -34],
+  [290, -30],
+  [250, -32],
+  [200, -38],
+  [130, -46],
+  [40, -54],
+  [-80, -60],
+  [-220, -64],
+  [-380, -66],
+  [-560, -66],
+  [-740, -64],
+  [-910, -58],
+  [-1060, -48],
+  [-1190, -34],
+  [-1300, -18],
+  [-1380, -4],
+  [WYE_N_BRANCH_X, 0]
+];
+
+const lengthOf = (points) =>
+  points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+
+function makeTrack({ id, label, width, points, mpAtStart, mpAtEnd, bleed = false, labelAt, rotate, anchor }) {
+  const lengthFt = lengthOf(points);
+  const mp0 = mpAtStart != null ? mpAtStart : mpAtEnd - lengthFt / FT_PER_MI;
+  return { id, label, width, points, lengthFt, mp0, mp1: mp0 + lengthFt / FT_PER_MI, bleed, labelAt, rotate, anchor };
+}
+
+export const JUNCTION_TRACKS = [
+  makeTrack({
+    id: "lj-ml",
+    label: "Rutland main line (ML)",
+    width: 6,
+    points: [[ML_X, T_BOTTOM_DY], [ML_X, T_TOP_DY]],
+    mpAtStart: T_MP_SOUTH - 0.01,
+    bleed: true,
+    labelAt: [ML_X + 18, -200],
+    rotate: true
+  }),
+  makeTrack({
+    id: "lj-t",
+    label: "Team track (T)",
+    width: 5,
+    points: [[T_X, T_BOTTOM_DY], [T_X, T_TOP_DY]],
+    mpAtStart: T_MP_SOUTH,
+    bleed: true,
+    labelAt: [T_X - 18, 240],
+    rotate: true
+  }),
+  makeTrack({
+    id: "lj-wye-s",
+    label: "A · Addison branch",
+    width: 5,
+    points: WYE_S,
+    mpAtEnd: BRANCH_EAST_MP,
+    labelAt: [366, 46]
+  }),
+  makeTrack({
+    id: "lj-wye-n",
+    label: "Wye · north leg",
+    width: 5,
+    points: WYE_N,
+    mpAtEnd: WYE_N_BRANCH_MP,
+    labelAt: [-420, -86]
+  })
+];
+
+// The lengths of T and the main line that run off the top and bottom of the
+// sheet. They are drawn, so the crew can see the rails carry on, but they are not
+// track the train can use: the yard limit is the edge of the plan.
+export const JUNCTION_BLEED = [
+  { id: "lj-t-bleed-s", width: 5, points: [[T_X, 650], [T_X, T_BOTTOM_DY]] },
+  { id: "lj-t-bleed-n", width: 5, points: [[T_X, T_TOP_DY], [T_X, -620]] },
+  { id: "lj-ml-bleed-s", width: 6, points: [[ML_X, 650], [ML_X, T_BOTTOM_DY]] },
+  { id: "lj-ml-bleed-n", width: 6, points: [[ML_X, T_TOP_DY], [ML_X, -620]] }
+];
+
+export const JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));
+
+const tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / (T_BOTTOM_DY - T_TOP_DY);
+
+export function mpAtFraction(track, f) {
+  return track.mp0 + (track.mp1 - track.mp0) * f;
+}
+
+export function fractionAtMp(track, mp) {
+  const span = track.mp1 - track.mp0;
+  return span ? (mp - track.mp0) / span : 0;
+}
+
+// Where a milepost on this track stands on the sheet, and the way the rails run
+// there. Distance is measured along the drawn line, so a train eases round the
+// wye on the curve the plan draws.
+export function pointAtMp(track, mp) {
+  const f = Math.max(0, Math.min(1, fractionAtMp(track, mp)));
+  return pointAtFraction(track, f);
+}
+
+export function pointAtFraction(track, f) {
+  const pts = track.points;
+  const target = Math.max(0, Math.min(1, f)) * track.lengthFt;
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (acc + seg >= target || i === pts.length - 1) {
+      const t = seg ? Math.max(0, Math.min(1, (target - acc) / seg)) : 0;
+      return {
+        x: a[0] + (b[0] - a[0]) * t,
+        dy: a[1] + (b[1] - a[1]) * t,
+        angle: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI
+      };
+    }
+    acc += seg;
+  }
+  return { x: pts[0][0], dy: pts[0][1], angle: 0 };
+}
+
+// The way the rails run at a point, toward rising mileposts.
+export function tangentAt(track, f) {
+  const pts = track.points;
+  const clamped = Math.max(0, Math.min(1, f));
+  let acc = 0;
+  const target = clamped * track.lengthFt;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (acc + seg >= target || i === pts.length - 1) {
+      const len = seg || 1;
+      return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    }
+    acc += seg;
+  }
+  return [1, 0];
+}
+
+// The joins between those tracks. `a` is where a train on the branch stands; `b`
+// is the track on the far side. A joint is a continuous rail and is always open;
+// a switch only lets the train through when it is lined for the diverging route.
+export const JUNCTION_LINKS = [
+  {
+    id: "lj-branch-joint",
+    kind: "joint",
+    a: { track: null, mp: BRANCH_EAST_MP },
+    b: { track: "lj-wye-s", f: 1 }
+  },
+  {
+    id: "lj-t-south",
+    kind: "switch",
+    name: "Team track south switch",
+    diverging: "Wye",
+    a: { track: "lj-t", f: tFractionAtDy(T_SWITCH_SOUTH_DY) },
+    b: { track: "lj-wye-s", f: 0 }
+  },
+  {
+    id: "lj-t-north",
+    kind: "switch",
+    name: "Team track north switch",
+    diverging: "Wye",
+    a: { track: "lj-t", f: tFractionAtDy(T_SWITCH_NORTH_DY) },
+    b: { track: "lj-wye-n", f: 0 }
+  },
+  {
+    id: "lj-wye-n",
+    kind: "switch",
+    name: "North leg switch",
+    diverging: "Wye",
+    a: { track: null, mp: WYE_N_BRANCH_MP },
+    b: { track: "lj-wye-n", f: 1 }
+  }
+];
+
+// Where each switch stand is planted on the plan.
+const STAND_AT = {
+  "lj-t-south": [T_X - 16, T_SWITCH_SOUTH_DY - 16],
+  "lj-t-north": [T_X - 16, T_SWITCH_NORTH_DY - 16],
+  "lj-wye-n": [WYE_N_BRANCH_X, 20]
+};
+
+// The direction each stand's routes run, in plan degrees (0 = east, 90 = south):
+// the rail the switch sits on, then the diverging route it opens onto. The
+// target's painted line is turned to the one the points are set for, so it reads
+// as the way the train will go. A turnout only opens a few degrees in the
+// drawing, which would read as straight through, so the diverging route is shown
+// opened out to 45° on the side it really leaves.
+const STAND_ROUTES = {
+  "lj-t-south": [90, 135],
+  "lj-t-north": [90, 135],
+  "lj-wye-n": [0, -45]
+};
+
+export const JUNCTION_SWITCHES = JUNCTION_LINKS.filter((l) => l.kind === "switch").map((link) => ({
+  id: link.id,
+  name: link.name,
+  diverging: link.diverging,
+  at: STAND_AT[link.id],
+  mp: link.a.mp,
+  angle: STAND_ROUTES[link.id][0],
+  sidingAngle: STAND_ROUTES[link.id][1]
+}));

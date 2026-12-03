@@ -1,0 +1,69 @@
+import React from "react";
+import { legEnds, legName } from "@/data/scoring";
+
+const dateOf = (d) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+const timeOf = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+// The crew's page of the station logbook, opened when a trip is complete. The
+// run is held while it stands open: the page is posted to the logbook, the crew
+// reads the score, and the next leg begins when they close it.
+export default function TripLogbookDialog({ report, name, position, onClose }) {
+  if (!report) return null;
+  const ends = legEnds(report.dir);
+
+  return (
+    <div className="fixed inset-0 z-[60] flex bg-[#0f110e]/95 p-3">
+      <div
+        className="mx-auto my-auto w-full max-w-2xl overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.6)]"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 18% 12%, rgba(160,124,74,0.16), transparent 42%), radial-gradient(circle at 82% 88%, rgba(120,92,54,0.18), transparent 46%)"
+        }}
+      >
+        <div className="px-5 py-5 sm:px-9 sm:py-7">
+          <p className="text-center font-serif text-[10px] font-bold uppercase tracking-[0.24em] text-[#6b5b45]">
+            Rutland Railroad Company
+          </p>
+          <h2 className="mt-1 text-center font-serif text-base font-bold uppercase tracking-[0.16em]">
+            Leicester Junction Dispatch Station
+          </h2>
+          <h3 className="mt-3 text-center font-serif text-sm font-bold uppercase tracking-[0.14em] text-[#1a3d5c]">
+            Trip Complete
+          </h3>
+          <p className="mt-1 text-center font-serif text-[12px] italic">
+            {legName(report.dir)} · {ends.from} to {ends.to}
+          </p>
+
+          <div className="mt-5 border-y border-[#4a4a4a]">
+            <div className="grid grid-cols-[1.4fr_1fr_1.1fr_0.7fr] font-serif text-[11px] font-bold uppercase tracking-wide text-[#1a3d5c]">
+              <span className="py-2 pl-2">Date</span>
+              <span className="border-l border-[#b22222] py-2 pl-2">Time</span>
+              <span className="border-l border-[#b22222] py-2 pl-2">Position</span>
+              <span className="border-l border-[#b22222] py-2 pl-2">Score</span>
+            </div>
+            <div className="grid grid-cols-[1.4fr_1fr_1.1fr_0.7fr] border-t border-[#4a4a4a] font-serif text-[13px]">
+              <span className="py-2 pl-2">{dateOf(report.at)}</span>
+              <span className="border-l border-[#b22222] py-2 pl-2">{timeOf(report.at)}</span>
+              <span className="border-l border-[#b22222] py-2 pl-2">{position}</span>
+              <span className="border-l border-[#b22222] py-2 pl-2 font-bold tabular-nums">{report.score}</span>
+            </div>
+          </div>
+
+          <p className="mt-4 text-center font-serif text-[12px] leading-relaxed">
+            Signed on the station logbook as <span className="font-bold">{name || "Crew member"}</span>.
+          </p>
+
+          <div className="mt-5 flex justify-center">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-5 py-2 font-serif text-xs font-bold uppercase tracking-[0.16em] text-[#f0e6cc] shadow transition-colors hover:bg-[#24603a]"
+            >
+              Close the logbook
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

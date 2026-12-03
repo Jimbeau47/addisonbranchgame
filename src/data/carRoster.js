@@ -1,0 +1,41 @@
+// The freight cars the Addison Branch handles, lettered as they are on their
+// sides: road, number, the colour their body is painted, and the ink that reads
+// against that colour. Only these cars may ride an Addison Branch train.
+
+export const CAR_ROSTER = [
+  { number: "8065", road: "Rutland", type: "boxcar", color: "#8b3d2a" },
+  { number: "8073", road: "Rutland", type: "boxcar", color: "#8e3b2a" },
+  { number: "8086", road: "Rutland", type: "boxcar", color: "#9d3d2a" },
+  { number: "8201", road: "Rutland", type: "boxcar", color: "#8c4b37" },
+  { number: "209175", road: "Canadian Pacific", type: "boxcar", color: "#823434" },
+  { number: "10738", road: "Nickel Plate Road", type: "boxcar", color: "#5d4036" },
+  { number: "380", road: "Whiting Milk Co.", type: "milk", color: "#4a5a42" },
+  { number: "990", road: "Sheffield Farms", type: "tank", color: "#435a3e" },
+  { number: "27487", road: "Delaware & Hudson", type: "hopper", color: "#5c3c3a" },
+  { number: "880", road: "Rutland", type: "gondola", color: "#4e634d" },
+  { number: "2764", road: "Rutland", type: "flat", color: "#4e4a42" }
+];
+
+// The cabooses that may ride the tail of a train, one drawn at random each run.
+export const CABOOSES = [
+  { number: "45", road: "Rutland", color: "#c9573d" },
+  { number: "X116", road: "Rutland", color: "#a8a9a9" }
+];
+
+// White or black, whichever stands out against the car's own colour.
+export function inkFor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#101010" : "#ffffff";
+}
+
+// A car's own colour lightened or darkened, for its roof, flank and trim.
+export function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 255) * k)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 255) * k)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 255) * k)));
+  return `rgb(${r},${g},${b})`;
+}

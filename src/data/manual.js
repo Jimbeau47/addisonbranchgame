@@ -1,0 +1,597 @@
+// The Addison Branch operating manual. This file is the single source of truth:
+// the manual page and the downloadable PDF are both built from it, so a change
+// made here reaches both without any other edit. When a section is revised, add
+// an entry to MANUAL_CHANGELOG and raise MANUAL_RELEASE by one tenth.
+import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT } from "@/data/controllerLayout";
+
+export const MANUAL_TITLE = "The Addison Branch";
+export const MANUAL_SUBTITLE = "Operating Manual";
+export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
+export const MANUAL_RELEASE = "1.2";
+export const MANUAL_REVISED = "21 November 2026";
+export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
+
+export const MANUAL_PREFACE =
+  "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
+
+export const MANUAL_CHANGELOG = [
+  {
+    release: "1.2",
+    date: "21 November 2026",
+    note:
+      "The pad's printed layout sheet is added to the gamepad reference and can be laid over the window with G. The cab console reports the charge of the device it is being run from."
+  },
+  {
+    release: "1.1",
+    date: "21 November 2026",
+    note: "First combined edition: crew handbook and operating logic in one volume, with the full keyboard and gamepad reference."
+  }
+];
+
+export const MANUAL_PARTS = [
+  {
+    id: "railroad",
+    numeral: "I",
+    title: "The Railroad and the Run",
+    sections: [
+      {
+        id: "branch",
+        title: "The Addison Branch",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The Addison Branch is the Rutland Railroad's 16.8 miles of single track from Leicester Junction, Vermont, west to the pier at Larrabee's Point on Lake Champlain. The run is set in 1949. In that year there is no bridge across the water, so the branch ends at the pier: every car is billed, and every order written, between Leicester Junction and Larrabee's Point."
+          },
+          {
+            t: "p",
+            text:
+              "The branch is dark territory. There are no signals. Trains run on the printed timetable and on train orders handed up by the dispatcher, and the crew is responsible for reading each order and working to it by hand."
+          },
+          {
+            t: "table",
+            head: ["Station", "Industry", "Miles from Larrabee's Point"],
+            rows: [
+              ["Larrabee's Point", "Lake Champlain Fuels", "0.0"],
+              ["Orwell", "Orwell Creamery", "5.2"],
+              ["Shoreham", "Shoreham team track", "7.4"],
+              ["Hough's Crossing", "Flag stop", "—"],
+              ["Whiting", "Whiting Creamery", "10.4"],
+              ["Leicester Junction", "Rutland main line interchange", "13.4"]
+            ]
+          },
+          {
+            t: "note",
+            text:
+              "Mileposts in the simulator are measured from Leicester Junction westward, while the printed timetable counts miles from Larrabee's Point. Both appear in the cab: the timetable for the schedule, the milepost readout for where the engine actually stands."
+          }
+        ]
+      },
+      {
+        id: "logbook",
+        title: "Signing the Logbook",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "Every run begins at the Leicester Junction dispatch station, where the crew signs the station logbook. The date and time are entered for you; you write your name and the dispatcher posts your position. Your page opens a fresh run and the score line is left blank until the work is finished."
+          },
+          {
+            t: "p",
+            text:
+              "Position is not chosen. It is earned by the number of pages you have signed, so a new hand starts at the bottom of the ladder and works up."
+          },
+          {
+            t: "table",
+            head: ["Position", "Pages signed"],
+            rows: [
+              ["Section Hand", "first run"],
+              ["Brakeman", "3"],
+              ["Fireman", "5"],
+              ["Engineer", "8"],
+              ["Conductor", "12"]
+            ]
+          },
+          {
+            t: "ul",
+            items: [
+              "The name field remembers every crew member who has signed before; the arrow beside the field opens that list.",
+              "The three top scorers on the branch are posted beside your page, taken from completed runs.",
+              "On a gamepad, the left stick walks the list of crew names and A takes the name it is standing on; A again signs the page."
+            ]
+          }
+        ]
+      },
+      {
+        id: "clock",
+        title: "The Branch Clock and the Rate of Time",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The clock stands at 8:00 AM when the run opens, the hour No. 457 is called at Leicester Junction. It stays there until the wheels first turn, and from that moment it runs with the simulation at whatever rate the crew has set."
+          },
+          {
+            t: "p",
+            text:
+              "The rate is set from the right-hand console at 1×, 2×, 4× or 8×. It is the branch clock and the extras that speed up, never the fidelity of the engine: the physics is stepped in slices of a tenth of a second whatever the rate, so a fast clock cannot make the train skip over its own behaviour."
+          },
+          {
+            t: "ul",
+            items: [
+              "The rate drops to 1× automatically while the train is working inside a station yard, and returns to the rate you had set once the last car is clear.",
+              "It also drops to 1× whenever an extra train is on the station plan you are looking at.",
+              "On a gamepad, pressing the right stick steps through the four rates."
+            ]
+          }
+        ]
+      },
+      {
+        id: "views",
+        title: "The View Windows",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "Six windows look at the same railroad. Each is chosen from the right-hand console, and each answers a different question about the work."
+          },
+          {
+            t: "table",
+            head: ["View", "What it shows"],
+            rows: [
+              ["Cab", "The engineer's seat. The road ahead through the glass, with the instruments: the yard stood up in perspective inside a station, and the open branch everywhere else."],
+              ["Head", "The same world laid full in the window with the cab and instruments left out. No overlays: a clean look at the road ahead."],
+              ["Back", "The same world seen from the last car of the consist, looking back along the rails opposite the way the locomotive points."],
+              ["Map", "The branch from above, with the consist drawn on its rails. Opened from its own button, and from nowhere else."],
+              ["Stn", "The station plan: a to-scale schematic of the yard, its trackwork, structures and switches."]
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "The station plan opens by itself as the train comes into a yard, and the view returns to whatever you were using once the train has cleared the last switch. Selecting Stn while the plan is already up brings the locomotive back to the middle of the window after you have dragged the sheet away."
+          },
+          {
+            t: "note",
+            text:
+              "Fit lays the whole station plan in the window at once so you can look a yard over before working it. Detail returns to the enlarged sheet, which is drawn at six times the base viewport."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "engine",
+    numeral: "II",
+    title: "Handling the Engine",
+    sections: [
+      {
+        id: "levers",
+        title: "The Three Levers",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The locomotive is worked with a throttle, a reverser and an air brake. Nothing else moves the train."
+          },
+          {
+            t: "ul",
+            items: [
+              "Throttle: 0 to 100 percent, in five percent steps from the keyboard or wound on by the left stick of a gamepad. It sets how much steam is admitted, and therefore how much of the engine's available pull reaches the rail.",
+              "Reverser: forward, neutral or reverse. In neutral there is no steam to the cylinders and the engine will not pull in either direction.",
+              "Brake: 0 to 100 percent. It is not a switch. Cylinder pressure builds at about 45 percent a second and lets go at only 18 percent a second, so the brake comes on faster than it releases."
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "The brake works on every ton on the rail, the engine included. That single fact explains most of the engine's behaviour: a light engine stops in a few hundred feet, and a loaded freight takes its time and a good deal of room."
+          }
+        ]
+      },
+      {
+        id: "physics",
+        title: "What the Engine Can Pull",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The engine is a Rutland 4-6-0: 63-inch drivers, 200 pounds of boiler pressure, 21 by 26 inch cylinders, 132,000 pounds in working order with 104,000 of that on the drivers. Two numbers decide everything it can do."
+          },
+          {
+            t: "p",
+            text:
+              "The first is what the steam can put on the rail. It is a flat 26,000 pounds of tractive effort up to about 14 mph, and it falls away with speed above that because the boiler can only make so much steam a minute. The second is how much of that the drivers can hold before they slip: about 0.29 of the weight on the drivers on dry rail, less as speed rises."
+          },
+          {
+            t: "table",
+            head: ["Quantity", "Figure the simulation uses"],
+            rows: [
+              ["Starting tractive effort", "26,000 lbf at the rail"],
+              ["Adhesion", "0.29 at rest, falling with speed"],
+              ["Maximum speed on the branch", "40 mph"],
+              ["Tonnage behind the engine", "62 tons per car, combine and caboose included"],
+              ["Breakaway resistance", "11 lbf per ton, standing still"],
+              ["Davis resistance", "5.6 + 0.01 v + 0.001 v² lbf per ton"],
+              ["Full service braking", "150 lbf per ton of weight on the rail"]
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "A standing train has to be broken loose before ordinary resistance applies at all, so getting a heavy consist rolling is the hardest thing the engine is asked to do. Once it is rolling, resistance grows with speed and the pull available shrinks, and the two meet at the engine's balancing speed for that tonnage."
+          },
+          {
+            t: "note",
+            text:
+              "Weather and the hour of day are presentation only. Rain, snow and dusk change how the branch looks, not how it pulls. There are no derailments and no signal indications to read."
+          }
+        ]
+      },
+      {
+        id: "keyboard",
+        title: "Keyboard Reference",
+        blocks: [
+          {
+            t: "table",
+            head: ["Key", "Action"],
+            rows: [
+              ["T", "Open the throttle five percent"],
+              ["Shift + T", "Close the throttle five percent"],
+              ["B", "Apply the brake five percent"],
+              ["Shift + B", "Release the brake five percent"],
+              [">", "Reverser forward"],
+              ["<", "Reverser reverse"],
+              ["Space", "Reverser to neutral"],
+              ["C", "Cab view"],
+              ["R", "Back view"],
+              ["M", "Open the drawbar the triggers have picked"],
+              ["G", "Lay the pad's layout sheet over the window"],
+              ["S", "Save a picture of the window"]
+            ]
+          }
+        ]
+      },
+      {
+        id: "gamepad",
+        title: "Gamepad Reference",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "A standard-layout pad works every lever and every view. The sticks are read as levers rather than switches, so a full push winds the throttle on at a steady rate instead of slamming it open. Press any button once after connecting the pad: the browser only reports a gamepad after it has been used."
+          },
+          {
+            t: "table",
+            head: ["Control", "Action"],
+            rows: [
+              ["Left stick, up / down", "Throttle open / close"],
+              ["Right stick, up / down", "Brake apply / release"],
+              ["D-pad up", "Reverser forward"],
+              ["D-pad down", "Reverser reverse"],
+              ["D-pad left / right", "Line the next switch for the left or right hand"],
+              ["LT / RT", "Pick the next drawbar left or right"],
+              ["LB / RB", "Bell / whistle"],
+              ["Left stick press", "Timetable"],
+              ["Right stick press", "Cycle the rate of time"],
+              ["View", "Train orders"],
+              ["Menu", "Waybills"],
+              ["A", "Cab, and again Head"],
+              ["B", "Station plan, then Fit and Detail"],
+              ["X", "Map view"],
+              ["Y", "Back view"]
+            ]
+          },
+          {
+            t: "figure",
+            src: CONTROLLER_LAYOUT_URL,
+            alt: CONTROLLER_LAYOUT_ALT,
+            caption: `${CONTROLLER_LAYOUT_CAPTION} Press G in the cab to lay this sheet over the window at any time.`
+          }
+        ]
+      },
+      {
+        id: "sound",
+        title: "Sound, Pictures and the Bell",
+        blocks: [
+          {
+            t: "ul",
+            items: [
+              "Sound turns every whistle, bell and drawbar in the run on or off. Switching it off silences whatever is ringing at that moment.",
+              "Whistle and Bell are worked from the console, from RB and LB on a pad. Both are recorded steam-era sounds, never synthesised.",
+              "A coupling is heard when the drawbar actually closes, whether you drove up to a cut or shoved one home.",
+              "S saves a picture of the window as it stands, including the overlays, written to your downloads with a timestamp."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "work",
+    numeral: "III",
+    title: "Working the Branch",
+    sections: [
+      {
+        id: "waybills",
+        title: "Waybills and the Cars",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "Seven cars are billed for the day. Each carries a waybill naming what it is, where it was loaded and where it is consigned. Every train is made up at random: between two and five of the cars are already riding behind the combine when you take the engine, and the rest are standing at their loading point waiting to be pulled."
+          },
+          {
+            t: "table",
+            head: ["Car", "Type", "From", "To"],
+            rows: [
+              ["A", "Milk car", "Leicester Junction", "Whiting"],
+              ["B", "Boxcar", "Leicester Junction", "Orwell"],
+              ["C", "Milk car", "Whiting", "Larrabee's Point"],
+              ["D", "Milk car", "Orwell", "Larrabee's Point"],
+              ["E", "Boxcar", "Shoreham", "Larrabee's Point"],
+              ["F", "Tank car", "Larrabee's Point", "Leicester Junction"],
+              ["G", "Boxcar", "Larrabee's Point", "Shoreham"]
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "A car is onboard when it is coupled in your train, waiting when it stands at its loading point for you to pull, standing when it has been cut off and left on the rails, and delivered when it has been set out at its destination. The day is worked when every car reads delivered."
+          },
+          {
+            t: "note",
+            text:
+              "Nothing is billed across the water. In 1949 the branch ends at the pier, so no waybill and no train order ever names Fort Ticonderoga."
+          }
+        ]
+      },
+      {
+        id: "stations",
+        title: "Working a Station",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "A station can only be worked from a stand. Bring the engine to rest within about 260 feet of the station, under one mile an hour, and the station's work panel opens over the view."
+          },
+          {
+            t: "ol",
+            items: [
+              "Pull any car waiting at the station that is billed onward from here. It is made onto the train behind the engine, ahead of the rest of the consist.",
+              "Set out any car in the train whose destination is this station. It is left at its industry and comes off the train.",
+              "Read the waybills before you move: a car set out at the wrong station is not delivered, and it will have to be picked up again."
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "Setting a car out places it on the plan opposite the industry it was loaded for, on the siding or spur that actually reaches that industry, spaced by the length it really occupies. A car with no industry of its own waits in the middle of the house track."
+          }
+        ]
+      },
+      {
+        id: "drawbars",
+        title: "Drawbars, Cuts and Coupling",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "Cars meet at the drawbar. A coupled car stands one foot behind the car ahead of it, and the drawbar closes by itself when two pieces of equipment come within three feet of each other on the same rails. You never have to press anything to couple."
+          },
+          {
+            t: "p",
+            text:
+              "Cutting is deliberate. The triggers walk the drawbars along the train — LT toward the engine, RT toward the rear — and M opens the one that is picked. Whichever side of that coupler the engine is not on comes away and is left standing on the rails, eight feet clear of the train so the break reads on the plan."
+          },
+          {
+            t: "ul",
+            items: [
+              "A cut taken off a moving train keeps the speed it had and coasts on, shedding speed with nothing but its own rolling resistance, until the rails or the equipment ahead run out.",
+              "A cut taken off a standing train is left where it was made and stays there while the engine pulls away.",
+              "Bring the engine up to a standing cut, from either end, and the drawbar closes on contact. The whole string coupled to the car you touched comes away with it, so two or three cars are picked up as one cut.",
+              "Cars already coupled to each other can be cut apart where they stand, without an engine, by opening the drawbar between them.",
+              "A cut that runs into another car couples to it and rolls on with it, so a shove that reaches the next car takes that car too."
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "The order of the train is your own work. A car only changes ends by the engine running round it, which is what the wye at Leicester Junction is for. Shoving a cut on ahead of the engine puts those cars in front of it; picking one up behind puts it behind."
+          },
+          {
+            t: "note",
+            text:
+              "A standing cut on your rails is a stop, not something to be driven through. The engine is held where its train comes up to the cut, so a move into a string of cars ends in a coupling rather than in a collision."
+          }
+        ]
+      },
+      {
+        id: "switches",
+        title: "Switches and the Route",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "A switch is a stand that joins two rails. Every switch has two courses, and the train takes the one the switch is lined for. Lined for the main, a through track passes straight on; lined for the siding, the train diverges. Where the rails run out — the end of a stub, or points set against the move — the train stops."
+          },
+          {
+            t: "ul",
+            items: [
+              "On the station plan, tap a switch stand to throw it. The plan draws the route you have lined as the solid road, with the road you have not taken broken at the points.",
+              "From the cab, View lines the next switch on your route for the left-hand course and Menu for the right-hand course.",
+              "Left and right are the crew's own hands as they face the way they are travelling, so the same command lines the same hand running forward or backing down.",
+              "A trailing move through points set for the other road would spread them, so the train is held short of the switch instead.",
+              "A switch with equipment standing on its points cannot be thrown. Back the equipment clear first."
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "The wye at Leicester Junction is worked as track, not as a turntable. Crossing onto a leg whose mileposts run the other way turns the train's sense of the rails round, so the consist ends up facing the other way without the engine ever leaving the rail."
+          }
+        ]
+      },
+      {
+        id: "yard",
+        title: "The Station Plan",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The plan is drawn to scale from the yard's real trackwork: switches, clearances, sidings, spurs and the buildings they serve. Cars on it are drawn at the length they actually occupy, so a clearance point, a cut and a spur all measure the same thing."
+          },
+          {
+            t: "p",
+            text:
+              "The plan opens when the train reaches the first switch of the yard and stays up until the last car has cleared the last one, padded by about 260 feet either side. The train's whole length is counted, not just the engine, so a long consist keeps the plan up for as long as it is in the yard."
+          },
+          {
+            t: "ul",
+            items: [
+              "Drag the sheet to look around the yard. It does not follow the locomotive unless you ask it to.",
+              "Selecting Stn again centres the plan on the locomotive.",
+              "Fit shows the whole yard; Detail returns to the enlarged sheet.",
+              "The picked drawbar is marked on the plan, and a car that has just been coupled rings on it."
+            ]
+          }
+        ]
+      },
+      {
+        id: "orders",
+        title: "Train Orders and Extras",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The dispatcher hands up orders drawn at random from the three forms in use on the branch. Orders number from 1 in every run, and each is made up against the branch clock and a date in the summer of 1949. The station named is always one you are still to reach, and the order takes effect three minutes out, so you have time to bring the train to a stand."
+          },
+          {
+            t: "table",
+            head: ["Form", "What the order reads"],
+            rows: [
+              ["Hold", "Hold at the station named."],
+              ["Hold until a time", "Hold at the station until a stated hour, always on the five minutes."],
+              ["Hold for an extra", "Hold at the station until a numbered extra has cleared, and where the extra is running your way, then wait until a stated hour before following it out."]
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "An extra named in an order is put on the road when the order is handed up, far enough out to come onto the station plan two to four minutes later. Extras run through at 22 mph and are drawn on the plan of the station they are passing. While one is on the plan, the rate of time is held at 1× so the meet is worked at the pace of the railroad."
+          },
+          {
+            t: "note",
+            text:
+              "Orders are read, not obeyed automatically. Nothing in the simulator enforces a hold: the crew is responsible for stopping where and when the order says."
+          }
+        ]
+      },
+      {
+        id: "timetable",
+        title: "The Timetable",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the northward mixed train and No. 458 the southward; both run Tuesdays only. Miles are counted from Larrabee's Point and times are printed against the running branch clock."
+          },
+          {
+            t: "ul",
+            items: [
+              "Southward trains are superior to northward trains of the same class, unless otherwise specified.",
+              "No. 457 is superior to No. 458.",
+              "An A in the schedule means a train is due to arrive, L that it is due to leave, and a small s that it stops only when required."
+            ]
+          },
+          {
+            t: "p",
+            text:
+              "The timetable is the authority on the branch; train orders are read against it. Both are opened from the Documents menu in the cab, as are the waybills for the cars you are hauling."
+          }
+        ]
+      },
+      {
+        id: "finishing",
+        title: "Finishing the Run",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The day is worked when all seven cars read delivered. Each car has been set out at its destination, and nothing is left standing on the branch unaccounted for."
+          },
+          {
+            t: "p",
+            text:
+              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "reference",
+    numeral: "IV",
+    title: "Reference and Revision",
+    sections: [
+      {
+        id: "quick",
+        title: "Quick Reference Card",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The whole of a run, on one card. Print this page and keep it beside the keyboard."
+          },
+          {
+            t: "table",
+            head: ["To do this", "Keyboard", "Gamepad"],
+            rows: [
+              ["Open or close the throttle", "T / Shift + T", "Left stick"],
+              ["Apply or release the brake", "B / Shift + B", "Right stick"],
+              ["Set the reverser", "> forward, < reverse, Space neutral", "D-pad up / down"],
+              ["Line the next switch", "—", "D-pad left / right"],
+              ["Pick a drawbar", "—", "LT / RT"],
+              ["Open the picked drawbar", "M", "—"],
+              ["Whistle or bell", "Console", "RB / LB"],
+              ["Change view", "C, R, V, X", "A, Y, X, B"],
+              ["Station plan, then Fit", "Console", "B"],
+              ["Timetable", "Documents menu", "Left stick press"],
+              ["Train orders", "Documents menu", "View"],
+              ["Waybills", "Documents menu", "Menu"],
+              ["Rate of time", "Console", "Right stick press"],
+              ["Gamepad layout sheet", "G", "—"],
+              ["Picture of the window", "S", "—"]
+            ]
+          }
+        ]
+      },
+      {
+        id: "revision",
+        title: "How This Manual Is Kept Current",
+        blocks: [
+          {
+            t: "p",
+            text:
+              "The manual is generated from a single content file that the simulator ships with, and both the page you are reading and the PDF are built from it. There is no separate copy to fall out of date: revising a section revises the page and the PDF together, and the release number printed on the cover, in every footer and in the revision table below all come from that same file."
+          },
+          {
+            t: "p",
+            text:
+              "The release number is a whole number for a new edition and a tenth for each content revision: 1.1, then 1.2, then 1.3. A revision is raised whenever a game improvement changes what the manual says — a new control, a changed figure, a different rule. Small corrections to wording do not raise it."
+          },
+          {
+            t: "table",
+            head: ["Release", "Date", "Revision"],
+            rows: MANUAL_CHANGELOG.map((entry) => [entry.release, entry.date, entry.note])
+          }
+        ]
+      }
+    ]
+  }
+];
+
+// Flat list of every section, in reading order, with the part it belongs to.
+export const MANUAL_SECTIONS = MANUAL_PARTS.flatMap((part) =>
+  part.sections.map((section) => ({ ...section, partId: part.id, partNumeral: part.numeral, partTitle: part.title }))
+);

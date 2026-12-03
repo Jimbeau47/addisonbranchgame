@@ -1,0 +1,70 @@
+{
+  "name": "LogbookEntry",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Crew member's name as signed on their page of the station logbook"
+    },
+    "played_at": {
+      "type": "string",
+      "description": "Date and time the run was signed in, stamped when the logbook page was opened"
+    },
+    "position": {
+      "type": "string",
+      "enum": [
+        "Section Hand",
+        "Brakeman",
+        "Fireman",
+        "Engineer",
+        "Conductor"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "yellow",
+        "green",
+        "purple"
+      ],
+      "default": "Section Hand"
+    },
+    "score": {
+      "type": "number",
+      "description": "Entered by the system at the end of the run; blank until the crew signs off"
+    }
+  },
+  "required": [
+    "name",
+    "played_at"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+// The Addison Branch scoring rules, as printed in the crew's rulebook. Every
+// leg of a trip opens at 100 points; the point events below add to it or take
+// away from it, and the burst graphic announces each one as it happens.
+import { BRANCH_TIMETABLE } from "@/data/timetable";
+import { WHISTLE_POSTS } from "@/data/branchLandmarks";
+
+// The comic burst the points are announced on.
+export const POINT_BURST_IMAGE =
+  "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/f391ac4645a4a78dcf9615840da7e74d_points-burst.png";
+
+export const START_SCORE = 100;
+// 15 mph inside a station detail area, 25 mph on the line between them.
+export const STATION_SPEED_LIMIT = 15;
+export const LINE_SPEED_LIMIT = 25;
+// A coupling made at 7 mph or less earns its points; 8 mph or more loses them.
+export const COUPLE_GOOD_MPH = 7;
+export const COUPLE_BAD_MPH = 8;
+// A car is correctly spotted within 20 feet of the industry's milepost.
+export const SPOT_FT = 20;
+// An arrival within five minutes of the timetable is on time.
+export const ON_TIME_MINUTES = 5;
+// A whistle counts for a highway if it is blown this near the W sign, this recently.
+export const WHISTLE_WINDOW_MP = 0.2;
+export const WHISTLE_WINDOW_MS = 60000;
+// A stretch of line shorter than this is the yard itself, not a run between yards.
+export const MIN_LINE_MP = 0.25;
+
+export { WHISTLE_POSTS };
+
+// Westbound (rising milepost) is the timetable's northward train 457; eastbound
+// is the southward 458. A station with no scheduled time — Hough's Crossing, a
+// flag stop — is simply not judged for time.
+export function scheduledMinutes(stationKey, direction) {
+  const stop = BRANCH_TIMETABLE.stops.find((s) => s.key === stationKey);
+  if (!stop) return null;
+  const leg = direction === "east" ? stop.south : stop.north;
+  return leg ? leg.time : null;
+}
+
+export function legName(direction) {
+  return direction === "east" ? "Eastbound" : "Westbound";
+}
+
+export function legEnds(direction) {
+  return direction === "east"
+    ? { from: "Larrabee's Point", to: "Leicester Junction" }
+    : { from: "Leicester Junction", to: "Larrabee's Point" };
+}
