@@ -385,6 +385,7 @@ export default function Game() {
       "caboose"
     ]);
     setClockReset((n) => n + 1);
+    earlyAdjustedRef.current = new Set();
     setRunReset((n) => n + 1);
     scoringRef.current?.reset?.();
     toast({
@@ -607,7 +608,7 @@ export default function Game() {
   const earlyAdjustedRef = useRef(new Set());
   useEffect(() => {
     earlyAdjustedRef.current = new Set();
-  }, [legDir, runReset]);
+  }, [legDir]);
   useEffect(() => {
     if (!signedIn || !departed || !atStation) return;
     if (earlyAdjustedRef.current.has(atStation)) return;
