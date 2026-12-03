@@ -39,7 +39,7 @@ import useExtraTrains from "@/hooks/useExtraTrains";
 import { buildExtra, extrasOnPlan } from "@/lib/extraTrains";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
-import { SPOT_FT } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -124,6 +124,7 @@ export default function Game() {
   // puts the branch clock to the eastbound departure.
   const [turn, setTurn] = useState({ n: 0, shift: 0 });
   const [clockReset, setClockReset] = useState(0);
+  const [clockJump, setClockJump] = useState({ n: 0, minutes: null });
   // Where the engine must stop for the cut standing on its rails, read by
   // the sim every frame.
   const limitRef = useRef(null);
@@ -275,7 +276,9 @@ export default function Game() {
     timeScale,
     startMinutes: OPENING_MINUTES,
     resetToken: clockReset,
-    resetMinutes: RETURN_MINUTES
+    resetMinutes: RETURN_MINUTES,
+    jumpToken: clockJump.n,
+    jumpMinutes: clockJump.minutes
   });
   const liveExtras = useExtraTrains({ extras, running: departed && !paused, timeScale });
 
@@ -601,6 +604,21 @@ export default function Game() {
   }, [coupledId]);
 
   const atStation = stationAt(telemetry.mp, telemetry.v);
+  const earlyAdjustedRef = useRef(new Set());
+  useEffect(() => {
+    earlyAdjustedRef.current = new Set();
+  }, [legDir, runReset]);
+  useEffect(() => {
+    if (!signedIn || !departed || !atStation) return;
+    if (earlyAdjustedRef.current.has(atStation)) return;
+    const sched = scheduledMinutes(atStation, legDir);
+    if (sched != null && clockMinutes < sched) {
+      earlyAdjustedRef.current.add(atStation);
+      setClockJump((j) => ({ n: j.n + 1, minutes: sched }));
+    }
+  }, [signedIn, departed, atStation, legDir, clockMinutes]);
+
+
 
   // The trip score. It watches the run as it is walked — the yards and the line
   // between them, the arrivals, the whistle posts — and the crew's own couplings

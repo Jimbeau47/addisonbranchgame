@@ -129,7 +129,9 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
     arrived.current.add(atStation);
     const sched = scheduledMinutes(atStation, dirRef.current);
     if (sched == null) return;
-    if (Math.abs(clockMinutes - sched) <= ON_TIME_MINUTES) add(5, "Arrived on time");
+    const effectiveClock = clockMinutes < sched ? sched : clockMinutes;
+    if (clockMinutes < sched) latestRef.current = { ...latestRef.current, clockMinutes: sched };
+    if (Math.abs(effectiveClock - sched) <= ON_TIME_MINUTES) add(5, "Arrived on time");
     else add(-5, "Late arrival");
   }, [atStation, clockMinutes, active]);
 

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 // one second on the clock, so the rate set on the throttle panel is the rate the
 // hands turn. Publishing only when the minute changes keeps the game from
 // repainting for every frame.
-export default function useGameClock({ running, timeScale, startMinutes, resetToken = 0, resetMinutes }) {
+export default function useGameClock({ running, timeScale, startMinutes, resetToken = 0, resetMinutes, jumpToken = 0, jumpMinutes }) {
   const runRef = useRef(running);
   runRef.current = running;
   const scaleRef = useRef(timeScale);
@@ -23,6 +23,16 @@ export default function useGameClock({ running, timeScale, startMinutes, resetTo
     minsRef.current = to;
     setMinutes(to);
   }, [resetToken, resetMinutes, startMinutes]);
+
+  const jumpRef = useRef(jumpToken);
+  useEffect(() => {
+    if (jumpToken === jumpRef.current) return;
+    jumpRef.current = jumpToken;
+    if (jumpMinutes != null) {
+      minsRef.current = jumpMinutes;
+      setMinutes(jumpMinutes);
+    }
+  }, [jumpToken, jumpMinutes]);
 
   useEffect(() => {
     let raf;
