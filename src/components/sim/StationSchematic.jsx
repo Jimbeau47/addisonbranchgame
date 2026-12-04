@@ -191,7 +191,8 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
     if (!el || !layout || !scale) return;
     const at = railFor(where.current.trainTrack || "main").at(where.current.mp);
     const targetLeft = (at.x - layout.bounds.minX) * scale - el.clientWidth / 2;
-    const targetTop = (at.y - layout.bounds.minY) * scale - el.clientHeight / 2;
+    const focusY = fit ? MAIN_Y : at.y;
+    const targetTop = (focusY - layout.bounds.minY) * scale - el.clientHeight / 2;
     el.scrollLeft = targetLeft;
     el.scrollTop = targetTop;
     requestAnimationFrame(() => {
@@ -302,7 +303,8 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
           backdrop ? "bg-white" : "bg-[#7d9a4f]"
         }`}
       >
-        <div className="relative" style={{ width: planW || "100%", height: planH || "100%" }}>
+        <div className="flex min-h-full min-w-full items-center justify-center">
+        <div className="relative shrink-0" style={{ width: planW || "100%", height: planH || "100%" }}>
           {backdrop && (
             <Image
               src={backdrop}
@@ -380,6 +382,7 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
             />
           </svg>
           <SwitchStandLayer bounds={bounds} stands={stands} onThrow={onTurnout} />
+        </div>
         </div>
       </div>
 
