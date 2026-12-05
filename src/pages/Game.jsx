@@ -18,7 +18,7 @@ import { nextTurnout } from "@/lib/switchLine";
 import { trackKey } from "@/lib/routing";
 import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
 import { stationInDetailRange } from "@/lib/stationProximity";
-import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, CUT_GAP_FT, COUPLE_FT } from "@/lib/consistUnits";
+import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits, industryMp } from "@/lib/spotPlacement";
 import { BRANCH_END_MP } from "@/data/routeCoords";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -227,13 +227,22 @@ export default function Game() {
     { id: "combine", type: "combine" },
     { id: "caboose", type: "caboose", number: caboose.number, color: caboose.color, ink: caboose.ink }
   ];
-  // The run opens on the branch main line (A) between the team track and the
-  // siding's east switch, the whole consist standing on the straight. A run out
-  // of Fort Ticonderoga still starts on the main line beyond the junction, so
-  // the consist rests on rail rather than in the countryside at the terminus.
+  // The run opens with the rear of the caboose touching the end milepost it sets
+  // out from — MP 0.0 at Leicester Junction westbound, MP 13.49 at Larrabee's
+  // Point eastbound — whatever the length of the consist. The sim places the
+  // engine by its centre, so the engine stands half its length plus every coupled
+  // car and drawbar ahead of that milepost, in the direction of travel.
   const isEastRun = legDir === "east";
-  const startMp = isEastRun ? TURN_MP : 0.18;
   const startPol = isEastRun ? -1 : 1;
+  const consistFt =
+    unitLen("loco") / 2 +
+    trainOrder
+      .filter((id) => id !== "loco" && standing[id] == null)
+      .reduce((sum, id) => {
+        const type = id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type;
+        return sum + unitLen(type) + DRAW_GAP_FT;
+      }, 0);
+  const startMp = (isEastRun ? TURN_MP : 0) + (startPol * consistFt) / 5280;
   const coupledCars = trainOrder.filter((id) => id !== "loco" && standing[id] == null).length;
   const telemetry = useTrainSim({
     startMp,
