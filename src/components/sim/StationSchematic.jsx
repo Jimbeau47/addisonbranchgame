@@ -186,21 +186,24 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
   const where = useRef({ mp, trainTrack });
   where.current = { mp, trainTrack };
 
-  const centerOnTrain = useCallback(() => {
+  // `level` only brings the window level with the engine, leaving the sideways
+  // pan the crew has made alone.
+  const centerOnTrain = useCallback((level = false) => {
     const el = scrollRef.current;
     if (!el || !layout || !scale) return;
     const at = railFor(where.current.trainTrack || "main").at(where.current.mp);
     const targetLeft = (at.x - layout.bounds.minX) * scale - el.clientWidth / 2;
     const focusY = fit ? MAIN_Y : at.y;
     const targetTop = (focusY - layout.bounds.minY) * scale - el.clientHeight / 2;
-    el.scrollLeft = targetLeft;
-    el.scrollTop = targetTop;
+    const apply = (node) => {
+      if (!level) node.scrollLeft = targetLeft;
+      node.scrollTop = targetTop;
+    };
+    apply(el);
     requestAnimationFrame(() => {
-      if (!scrollRef.current) return;
-      scrollRef.current.scrollLeft = targetLeft;
-      scrollRef.current.scrollTop = targetTop;
+      if (scrollRef.current) apply(scrollRef.current);
     });
-  }, [layout, scale, railFor]);
+  }, [layout, scale, railFor, fit]);
 
   // The plan opens with the locomotive in the middle of the window, and comes
   // back to it whenever Stn is selected again — but it is never moved under the
@@ -214,9 +217,12 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
   // Working the yard on the enlarged sheet, the plan rides with the engine: the
   // window stays on the locomotive as it works along the yard, so the switch the
   // crew is coming to is always in sight. The whole-plan view is left alone.
+  // Once the crew has panned sideways the window holds its place along the yard,
+  // but it never leaves the engine's level: the detail sheet only pans left and
+  // right, never up or down.
   useEffect(() => {
-    if (fit || userPanned) return;
-    centerOnTrain();
+    if (fit) return;
+    centerOnTrain(userPanned);
   }, [centerOnTrain, mp, trainTrack, fit, userPanned]);
 
   // Dragging the plan with the mouse pans the window over it, the way a finger
@@ -240,11 +246,33 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
     if (!d || !el) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 5) return;
+    // On the detail sheet only the sideways part of a drag moves the window.
+    const moved = fit ? Math.abs(dx) + Math.abs(dy) : Math.abs(dx);
+    if (!dragged.current && moved < 5) return;
     if (!dragged.current && !fit) onUserPanChange?.(true);
     dragged.current = true;
     el.scrollLeft = d.left - dx;
-    el.scrollTop = d.top - dy;
+    if (fit) el.scrollTop = d.top - dy;
+  };
+
+  // A sideways wheel or trackpad swipe pans the detail sheet along the yard; an
+  // up-and-down one does nothing there, since the sheet holds the engine's level.
+  const onWheel = (e) => {
+    if (fit) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || (e.shiftKey && e.deltaY)) onUserPanChange?.(true);
+  };
+
+  // A finger swiping the sheet sideways on a tablet is a pan the same way.
+  const touch = useRef(null);
+  const onTouchStart = (e) => {
+    const t = e.touches[0];
+    touch.current = t ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchMove = (e) => {
+    const t = e.touches[0];
+    if (fit || !t || !touch.current || userPanned) return;
+    const dx = Math.abs(t.clientX - touch.current.x);
+    if (dx > 5 && dx > Math.abs(t.clientY - touch.current.y)) onUserPanChange?.(true);
   };
 
   const endDrag = () => {
@@ -292,19 +320,26 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
     <div className="flex h-full w-full flex-col bg-[#7d9a4f]">
       <div
         ref={scrollRef}
-        onWheel={() => { if (!fit) onUserPanChange?.(true); }}
+        onWheel={onWheel}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onPointerLeave={endDrag}
         onClickCapture={swallowDragClick}
-        className={`relative min-h-0 flex-1 cursor-grab select-none overflow-auto ${
+        style={fit ? undefined : { touchAction: "pan-x" }}
+        className={`relative min-h-0 flex-1 cursor-grab select-none ${fit ? "overflow-auto" : "overflow-x-auto overflow-y-hidden"} ${
           backdrop ? "bg-white" : "bg-[#7d9a4f]"
         }`}
       >
-        <div className="flex min-h-full min-w-full items-center justify-center">
-        <div className="relative shrink-0" style={{ width: planW || "100%", height: planH || "100%" }}>
+        {/* The sheet is centred with auto margins, not justify/align-center: a
+            flex-centred sheet wider than the window overflows off the left edge
+            where it can never be scrolled to, and the engine standing there
+            could not be brought to the middle of the window. */}
+        <div className="flex min-h-full min-w-full">
+        <div className="relative m-auto shrink-0" style={{ width: planW || "100%", height: planH || "100%" }}>
           {backdrop && (
             <Image
               src={backdrop}

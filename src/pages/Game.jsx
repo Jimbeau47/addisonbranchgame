@@ -722,7 +722,12 @@ export default function Game() {
   // back to the middle of the window after the crew has dragged the sheet away.
   const [planRecenters, setPlanRecenters] = useState(0);
   const changeView = (next) => {
-    if (next === "station" && viewRef.current === "station") setPlanRecenters((n) => n + 1);
+    // Picking Stn always opens the detail sheet back over the locomotive, however
+    // far the crew had panned it.
+    if (next === "station") {
+      setPlanPanned(false);
+      if (viewRef.current === "station") setPlanRecenters((n) => n + 1);
+    }
     // Picking Stn is the crew's own choice: the plan then runs on down the branch
     // with the train instead of handing the view back past the last switch.
     autoView.current.held = next === "station";
