@@ -43,7 +43,7 @@ function rnd(seed) {
 }
 
 // The Lemon Fair: down from the south, under the covered bridge, away north.
-const RIVER = [
+export const RIVER = [
   [4.62, 210],
   [5.10, 168],
   [5.55, 122],

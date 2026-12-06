@@ -12,7 +12,7 @@ import LineWorldView from "@/components/sim/LineWorldView";
 import TracksidePass from "@/components/sim/TracksidePass";
 import StationWorkOverlay from "@/components/sim/StationWorkOverlay";
 import SlowDownWarning from "@/components/sim/SlowDownWarning";
-import SideView from "@/components/sim/SideView";
+import TrainView3D from "@/components/sim/TrainView3D";
 
 const FILTER = {
   day: "none",
@@ -82,12 +82,17 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
     );
   }
 
-  // The train side-on, rolling along the line like a train set on the table.
-  if (view === "side") {
+  // The train in 3D: the hand-inked models on the real line, the camera riding
+  // with the train and swung round it with the mouse.
+  if (view === "3d") {
     return (
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-[#cfe0e6] shadow-2xl ring-1 ring-white/10">
-        <SideView units={units} throttle={throttle} mph={mph} />
-        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="SIDE · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
+        <div className="absolute inset-0" style={{ filter: FILTER[condition] }}>
+          <TrainView3D units={units} throttle={throttle} mph={mph} turnouts={turnouts} />
+          <WeatherFX condition={condition} mode="tint" />
+          <WeatherFX condition={condition} mode="particles" />
+        </div>
+        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="3D · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
         <SlowDownWarning mph={mph} />
         <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
       </section>

@@ -1,0 +1,761 @@
+// The Addison Branch in 3D: the main line from the junction to the lake, every
+// station's sidings and spurs and the junction's tracks, all on ballast and ties;
+// the road crossings with their crossbucks, the whistle posts and yard limit
+// boards; the telegraph line; each station's depot, freight house, creamery and
+// coal shed where the plans put them; farms along the roads; the covered bridge
+// over the Lemon Fair; and Lake Champlain where the rails end.
+//
+// The world is built once and kept: everything that stands still is baked into a
+// few meshes, cut into stretches of the line so only what is near is drawn.
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { STATIONS } from "@/data/branch";
+import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
+import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP } from "@/data/branchLandmarks";
+import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
+import { RIVER } from "@/lib/lineWorld";
+import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures } from "@/lib/three3d/toonKit";
+import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
+
+export const GROUND_Y = -1.6;
+const RAIL_GAUGE = 2.36;
+const LINE_START = BRANCH_EAST_MP;
+const LINE_END = LAKE_END_MP;
+
+// ---------------------------------------------------------------------------
+// Sweeping a cross-section along a path
+
+// `pts` are world points {x, z}; `profile` is [[across, y], ...] from one edge to
+// the other. Returns a non-indexed geometry with uv running along the path.
+function sweep(pts, profile, uScale = 8) {
+  const pos = [];
+  const uv = [];
+  const n = pts.length;
+  const normals = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    return { nx: dz / len, nz: -dx / len };
+  });
+  let along = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const seg = Math.hypot(q.x - p.x, q.z - p.z);
+    const u0 = along / uScale;
+    const u1 = (along + seg) / uScale;
+    along += seg;
+    const np = normals[i];
+    const nq = normals[i + 1];
+    for (let j = 0; j < profile.length - 1; j++) {
+      const [o0, y0] = profile[j];
+      const [o1, y1] = profile[j + 1];
+      const v0 = j / (profile.length - 1);
+      const v1 = (j + 1) / (profile.length - 1);
+      const A = [p.x + o0 * np.nx, y0, p.z + o0 * np.nz];
+      const B = [p.x + o1 * np.nx, y1, p.z + o1 * np.nz];
+      const C = [q.x + o1 * nq.nx, y1, q.z + o1 * nq.nz];
+      const D = [q.x + o0 * nq.nx, y0, q.z + o0 * nq.nz];
+      pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+      uv.push(u0, v0, u0, v1, u1, v1, u0, v0, u1, v1, u1, v0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A line given as plan points {mp, lat}, followed at a few feet a step.
+function densify(planPts, step = 4) {
+  const out = [];
+  for (let i = 0; i < planPts.length - 1; i++) {
+    const a = planPts[i];
+    const b = planPts[i + 1];
+    const len = Math.hypot((b.mp - a.mp) * FT, b.lat - a.lat);
+    const k = Math.max(1, Math.ceil(len / step));
+    for (let j = 0; j < k; j++) {
+      const t = j / k;
+      out.push(world(a.mp + (b.mp - a.mp) * t, a.lat + (b.lat - a.lat) * t));
+    }
+  }
+  const last = planPts[planPts.length - 1];
+  out.push(world(last.mp, last.lat));
+  return out;
+}
+
+function mainPoints(from, to, step = 8) {
+  const out = [];
+  for (let mp = from; mp < to; mp += step / FT) out.push(world(mp, 0));
+  out.push(world(to, 0));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Track
+
+const RAIL_PROFILE = [
+  [-0.22, -0.55],
+  [-0.22, -0.05],
+  [-0.12, 0],
+  [0.12, 0],
+  [0.22, -0.05],
+  [0.22, -0.55]
+];
+const BALLAST_PROFILE = [
+  [-8.5, GROUND_Y + 0.05],
+  [-5.2, -0.85],
+  [5.2, -0.85],
+  [8.5, GROUND_Y + 0.05]
+];
+
+let trackMats = null;
+function trackMaterials() {
+  if (trackMats) return trackMats;
+  const ballastTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = "#9d958a";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const v = 110 + Math.random() * 80;
+      g.fillStyle = `rgb(${v},${v - 6},${v - 14})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 1.5 + Math.random() * 2.5, 1.5 + Math.random() * 2);
+    }
+  });
+  ballastTex.repeat.set(1, 2);
+  trackMats = {
+    rail: new THREE.MeshToonMaterial({ color: 0x8a9096, gradientMap: gradient(), side: THREE.DoubleSide }),
+    railSide: new THREE.MeshToonMaterial({ color: 0x5c544c, gradientMap: gradient(), side: THREE.DoubleSide }),
+    ballast: new THREE.MeshToonMaterial({ map: ballastTex, gradientMap: gradient(), side: THREE.DoubleSide }),
+    tie: new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradient() })
+  };
+  return trackMats;
+}
+
+const tieGeo = new THREE.BoxGeometry(0.72, 0.5, 8.2);
+function laySpan(group, pts, withBallast = true) {
+  const M = trackMaterials();
+  if (pts.length < 2) return;
+  [1, -1].forEach((s) => {
+    const prof = RAIL_PROFILE.map(([o, y]) => [o + s * RAIL_GAUGE, y]);
+    const rail = new THREE.Mesh(sweep(pts, prof), M.rail);
+    rail.receiveShadow = true;
+    group.add(rail);
+  });
+  if (withBallast) {
+    const b = new THREE.Mesh(sweep(pts, BALLAST_PROFILE, 4), M.ballast);
+    b.receiveShadow = true;
+    group.add(b);
+  }
+  // Ties every 2 ft of rail.
+  const spots = [];
+  let carry = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const seg = Math.hypot(q.x - p.x, q.z - p.z);
+    const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
+    let d = carry;
+    for (; d < seg; d += 2) {
+      const t = d / seg;
+      spots.push([p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, yaw]);
+    }
+    carry = d - seg;
+  }
+  const im = new THREE.InstancedMesh(tieGeo, M.tie, spots.length);
+  const d = new THREE.Object3D();
+  const col = new THREE.Color();
+  const r = seeded(spots.length * 7 + 3);
+  spots.forEach(([x, z, yaw], i) => {
+    d.position.set(x, -0.82, z);
+    d.rotation.set(0, yaw + (r() - 0.5) * 0.05, 0);
+    d.updateMatrix();
+    im.setMatrixAt(i, d.matrix);
+    im.setColorAt(i, col.setHSL(0.07, 0.18 + r() * 0.12, 0.2 + r() * 0.11));
+  });
+  im.receiveShadow = true;
+  im.computeBoundingSphere();
+  group.add(im);
+}
+
+// ---------------------------------------------------------------------------
+// Structures, each built in its own frame: x along the line, +z north, the side
+// toward the main line given by `toward` (+1 when the main line is to the north).
+
+function placeOn(group, mp, lat, squeezed = true) {
+  const w = world(mp, lat, squeezed);
+  group.position.set(w.x, GROUND_Y, w.z);
+  group.rotation.y = Math.atan2(-w.tz, w.tx);
+  return group;
+}
+
+const twoSided = new Map();
+function doubleSided(c) {
+  if (!twoSided.has(c)) twoSided.set(c, new THREE.MeshToonMaterial({ color: c, gradientMap: gradient(), side: THREE.DoubleSide }));
+  return twoSided.get(c);
+}
+
+function gable(g, L, D, wallH, rise, color, overhang = 1.2) {
+  const half = D / 2 + overhang;
+  const slope = Math.hypot(half, rise);
+  const ang = Math.atan2(rise, half);
+  [1, -1].forEach((s) => {
+    box(g, L + overhang * 2, 0.5, slope, color, 0, wallH + rise / 2, (s * half) / 2, { rx: s * ang });
+  });
+  // the gable ends
+  [1, -1].forEach((e) => {
+    const tri = new THREE.Shape();
+    tri.moveTo(-D / 2, 0);
+    tri.lineTo(D / 2, 0);
+    tri.lineTo(0, rise);
+    tri.closePath();
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(tri), doubleSided(g.userData.wall || 0xd9c38a));
+    m.rotation.y = Math.PI / 2;
+    m.position.set((e * L) / 2, wallH, 0);
+    g.add(m);
+  });
+}
+
+function windowsAlong(g, L, y, z, every, w, h, glass = 0x9fb5bd, trim = 0xf1ead8) {
+  const n = Math.max(1, Math.floor(L / every));
+  for (let i = 0; i < n; i++) {
+    const x = -L / 2 + (L / n) * (i + 0.5);
+    box(g, w + 0.5, h + 0.5, 0.12, trim, x, y, z, { t: 0.04 });
+    box(g, w, h, 0.16, glass, x, y, z, { ol: false });
+  }
+}
+
+function depot(name, W, D, toward) {
+  const { boards } = textures();
+  const g = new THREE.Group();
+  const wall = 0xd8bf7e;
+  g.userData.wall = wall;
+  const trim = 0x5e4128;
+  const L = Math.min(W, 70);
+  const Dd = Math.min(D, 22);
+  box(g, L, 11, Dd, wall, 0, 5.5, 0, { tex: boards });
+  box(g, L + 0.4, 0.8, Dd + 0.4, trim, 0, 0.4, 0);
+  box(g, L + 0.4, 0.5, Dd + 0.4, trim, 0, 11, 0, { t: 0.05 });
+  gable(g, L, Dd, 11, 6, 0x4f3d33, 3);
+  // operator's bay toward the rails
+  box(g, 8, 9.6, 3, wall, 0, 4.8, toward * (Dd / 2 + 1.3), { tex: boards });
+  [-2.4, 0, 2.4].forEach((x) => box(g, 1.6, 3.4, 0.2, 0x9fb5bd, x, 6.2, toward * (Dd / 2 + 2.85), { t: 0.05 }));
+  [1, -1].forEach((s) => windowsAlong(g, L - 12, 6.2, s * (Dd / 2 + 0.06), 7, 2.4, 4));
+  box(g, 3.6, 7.2, 0.2, trim, -L / 2 + 6, 3.6, toward * (Dd / 2 + 0.08), { t: 0.05 });
+  box(g, 3.6, 7.2, 0.2, trim, L / 2 - 6, 3.6, -toward * (Dd / 2 + 0.08), { t: 0.05 });
+  box(g, 2.4, 6, 2.4, 0x8c4a35, L / 4, 17.5, 0);
+  // the platform out to the rails
+  box(g, L + 30, 1.0, 10, 0x8a7a66, 0, 0.6, toward * (Dd / 2 + 5));
+  // the name board on each end and over the bay
+  const board = paint([{ t: name.toUpperCase(), size: 0.62, y: 0.54, sp: 10 }], 12, 1.6, { bg: "#f1ead8", col: "#2a2018" });
+  face(g, board, Math.min(12, name.length * 0.9 + 2), 1.6, L / 2 + 0.22, 12.2, 0);
+  face(g, board, Math.min(12, name.length * 0.9 + 2), 1.6, -L / 2 - 0.22, 12.2, 0, true);
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(14, name.length * 1 + 2), 1.8), board);
+  front.position.set(0, 10.8, toward * (Dd / 2 + 2.95));
+  if (toward < 0) front.rotation.y = Math.PI;
+  g.add(front);
+  // the train order board: a mast with two arms beside the bay
+  box(g, 0.5, 22, 0.5, 0xeeeeee, 5.5, 11, toward * (Dd / 2 + 3.4));
+  [1, -1].forEach((s) => box(g, 4.2, 0.7, 0.15, 0xc9302c, 5.5 + s * 2.3, 20.5, toward * (Dd / 2 + 3.4), { t: 0.05 }));
+  return g;
+}
+
+function freightHouse(W, D, toward) {
+  const { boards } = textures();
+  const g = new THREE.Group();
+  const wall = 0x8a4a32;
+  g.userData.wall = wall;
+  const L = Math.min(W, 70);
+  const Dd = Math.min(D, 22);
+  box(g, L, 13, Dd, wall, 0, 6.5 + 4, 0, { tex: boards });
+  box(g, L + 2, 4.0, Dd + 9, 0x7d6c58, 0, 2, toward * 3.5);
+  gable(g, L, Dd, 17, 5, 0x3e3833, 2);
+  [-L / 4, L / 4].forEach((x) => [1, -1].forEach((s) => box(g, 8, 9, 0.25, 0x6e3624, x, 9, s * (Dd / 2 + 0.1))));
+  sides(g, paint([{ t: "FREIGHT HOUSE", size: 0.6, y: 0.54, sp: 8 }], 12, 1.4, { bg: "#ece2c8", col: "#2a2018" }), 12, 1.4, 0, 15.6, Dd / 2 + 0.15);
+  return g;
+}
+
+function creamery(name, W, D, toward) {
+  const { boards } = textures();
+  const g = new THREE.Group();
+  const wall = 0xe8dfc8;
+  g.userData.wall = wall;
+  const L = Math.min(W, 90);
+  const Dd = Math.min(D, 30);
+  box(g, L, 20, Dd, wall, 0, 10, 0, { tex: boards });
+  box(g, L + 0.4, 0.6, Dd + 0.4, 0x6b5a48, 0, 10, 0, { t: 0.05 });
+  gable(g, L, Dd, 20, 7, 0x5a5550, 1.5);
+  box(g, 6, 4, 6, wall, 0, 28.5, 0);
+  box(g, 7.2, 0.5, 7.2, 0x5a5550, 0, 30.7, 0);
+  [1, -1].forEach((s) => {
+    windowsAlong(g, L - 8, 6, s * (Dd / 2 + 0.06), 8, 3, 4.6);
+    windowsAlong(g, L - 8, 15, s * (Dd / 2 + 0.06), 8, 3, 4);
+  });
+  cyl(g, 1.6, 2.1, 40, 0x8c4a35, L / 2 - 6, 20, -toward * (Dd / 2 - 3));
+  box(g, L, 4.0, 9, 0x7d6c58, 0, 2, toward * (Dd / 2 + 4.5));
+  for (let i = 0; i < 9; i++) cyl(g, 0.65, 0.75, 2.2, 0xb8bcc0, -L / 3 + i * 1.6, 5.1, toward * (Dd / 2 + 2.5 + (i % 2) * 1.4), { seg: 10 });
+  const label = name.replace(/creamery/i, "Creamery").toUpperCase();
+  sides(g, paint([{ t: label, size: 0.6, y: 0.54, sp: 6 }], Math.min(L - 6, label.length * 1.1 + 2), 2, { col: "#3a2a1c" }), Math.min(L - 6, label.length * 1.1 + 2), 2, 0, 12.6, Dd / 2 + 0.12);
+  return g;
+}
+
+function coalShed(W, D) {
+  const g = new THREE.Group();
+  g.userData.wall = 0x6b5136;
+  const L = Math.min(W, 46);
+  const Dd = Math.min(D, 20);
+  [-1, 1].forEach((e) => [-1, 1].forEach((s) => box(g, 0.8, 14, 0.8, 0x6b5136, (e * L) / 2, 7, (s * Dd) / 2)));
+  box(g, L, 0.3, 0.6, 0x6b5136, 0, 3.6, Dd / 2);
+  gable(g, L, Dd, 14, 4, 0x4a3f38, 1.5);
+  const pile = new THREE.Mesh(new THREE.ConeGeometry(Dd * 0.48, 9, 9), mat(0x1f1f22));
+  pile.scale.x = L / Dd;
+  pile.position.set(0, 4.5, 0);
+  g.add(pile);
+  return g;
+}
+
+function turntable(D) {
+  const g = new THREE.Group();
+  g.userData.wall = 0x7a7a74;
+  cyl(g, D / 2, D / 2, 1.2, 0x7a7a74, 0, 0.2, 0, { seg: 40 });
+  cyl(g, D / 2 - 1.2, D / 2 - 1.2, 0.5, 0x3a352f, 0, 0.6, 0, { seg: 40, ol: false });
+  box(g, D - 2, 1.4, 8, 0x4a3b2c, 0, 1.3, 0);
+  [1, -1].forEach((s) => box(g, D - 2, 0.4, 0.4, 0x8a9096, 0, 2.2, s * RAIL_GAUGE, { ol: false }));
+  return g;
+}
+
+function bumperPost() {
+  const g = new THREE.Group();
+  g.userData.wall = 0x6b5136;
+  box(g, 1.4, 4.4, 9, 0x6b5136, 0, 2.2, 0);
+  box(g, 1.0, 1.4, 6.2, 0xc9302c, 0.8, 3.6, 0);
+  [1, -1].forEach((s) => box(g, 6, 0.9, 0.9, 0x5a4330, -2.2, 2.2, s * 3.2, { rz: -0.4 }));
+  return g;
+}
+
+function crossbuck() {
+  const g = new THREE.Group();
+  box(g, 0.45, 12, 0.45, 0xf4f1ea, 0, 6, 0);
+  [0.62, -0.62].forEach((r) => box(g, 7.5, 0.95, 0.15, 0xf4f1ea, 0, 10.5, 0.3, { rz: r }));
+  const m = paint([{ t: "RAILROAD", size: 0.7, y: 0.52, font: "Helvetica, Arial, sans-serif" }], 7, 0.8, { col: "#141414", wear: false });
+  const m2 = paint([{ t: "CROSSING", size: 0.7, y: 0.52, font: "Helvetica, Arial, sans-serif" }], 7, 0.8, { col: "#141414", wear: false });
+  [[m, 0.62], [m2, -0.62]].forEach(([mm, r]) => {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.8), mm);
+    pl.position.set(0, 10.5, 0.4);
+    pl.rotation.z = r;
+    g.add(pl);
+  });
+  return g;
+}
+
+function whistleBoard() {
+  const g = new THREE.Group();
+  box(g, 0.5, 8, 0.5, 0xeeeeee, 0, 4, 0);
+  box(g, 0.25, 2.8, 2.8, 0xffffff, 0, 9.0, 0);
+  const wm = paint([{ t: "W", size: 0.85, y: 0.55, font: "Helvetica, Arial, sans-serif" }], 2.4, 2.4, { col: "#141414", wear: false });
+  face(g, wm, 2.4, 2.4, -0.15, 9.0, 0, true);
+  return g;
+}
+
+function yardBoard() {
+  const g = new THREE.Group();
+  box(g, 0.5, 9, 0.5, 0xeeeeee, 0, 4.5, 0);
+  box(g, 0.25, 2.2, 5.2, 0xffffff, 0, 8.6, 0);
+  const m = paint([{ t: "YARD", size: 0.42, y: 0.3, font: "Helvetica, Arial, sans-serif" }, { t: "LIMIT", size: 0.42, y: 0.74, font: "Helvetica, Arial, sans-serif" }], 4.8, 2.0, { col: "#141414", wear: false });
+  face(g, m, 4.8, 2.0, 0.15, 8.6, 0);
+  face(g, m, 4.8, 2.0, -0.15, 8.6, 0, true);
+  return g;
+}
+
+function milepost(n) {
+  const g = new THREE.Group();
+  box(g, 0.7, 4.6, 0.7, 0xf2efe6, 0, 2.3, 0);
+  const m = paint([{ t: String(n), size: 0.8, y: 0.55, font: "Helvetica, Arial, sans-serif" }], 0.7, 0.9, { col: "#141414", wear: false });
+  face(g, m, 0.7, 0.9, 0.37, 3.6, 0);
+  face(g, m, 0.7, 0.9, -0.37, 3.6, 0, true);
+  return g;
+}
+
+function farm(r) {
+  const g = new THREE.Group();
+  const barn = new THREE.Group();
+  barn.userData.wall = 0x9b3226;
+  const { boards } = textures();
+  box(barn, 40, 18, 30, 0x9b3226, 0, 9, 0, { tex: boards });
+  gable(barn, 40, 30, 18, 13, 0x4c4a48, 1.5);
+  box(barn, 10, 12, 0.3, 0x7a2419, 0, 6, 15.1);
+  box(barn, 3, 3, 3, 0xe8e0cc, 8, 33, 0);
+  g.add(barn);
+  const silo = new THREE.Group();
+  cyl(silo, 5, 5, 30, 0xb8a988, 0, 15, 0, { seg: 16 });
+  sph(silo, 5, 0x5a5550, 0, 30, 0, 0.6);
+  silo.position.set(-26, 0, -4);
+  g.add(silo);
+  const house = new THREE.Group();
+  house.userData.wall = 0xf0ebe0;
+  box(house, 26, 16, 20, 0xf0ebe0, 0, 8, 0, { tex: boards });
+  gable(house, 26, 20, 16, 8, 0x3e3a38, 1.5);
+  [1, -1].forEach((s) => windowsAlong(house, 22, 5, s * 10.06, 5.5, 2.4, 3.6, 0x56656c, 0x2f4a3a));
+  [1, -1].forEach((s) => windowsAlong(house, 22, 12, s * 10.06, 5.5, 2.4, 3.2, 0x56656c, 0x2f4a3a));
+  box(house, 2.2, 6, 2.2, 0x8c4a35, 6, 22, 0);
+  house.position.set(55 + r() * 30, 0, 30 + r() * 20);
+  house.rotation.y = (r() - 0.5) * 0.4;
+  g.add(house);
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Trees
+
+function instanced(group, geo, material, mats4, outline) {
+  if (!mats4.length) return;
+  const im = new THREE.InstancedMesh(geo, material, mats4.length);
+  mats4.forEach((m, i) => im.setMatrixAt(i, m));
+  im.castShadow = true;
+  im.receiveShadow = true;
+  im.computeBoundingSphere();
+  group.add(im);
+  if (outline) {
+    const o = new THREE.InstancedMesh(geo, inkMat(), mats4.length);
+    const sc = new THREE.Matrix4().makeScale(outline, outline, outline);
+    mats4.forEach((m, i) => o.setMatrixAt(i, m.clone().multiply(sc)));
+    o.computeBoundingSphere();
+    group.add(o);
+  }
+}
+
+const nearAnyStation = (mp, within) => Object.values(STATIONS).some((s) => Math.abs(s.mp - mp) < within);
+
+function plantTrees(chunk, mp0, mp1) {
+  const firs = [[], [], []];
+  const trunks = [];
+  const blobs = [];
+  const d = new THREE.Object3D();
+  const M = (x, y, z, sx, sy, sz, ry = 0) => {
+    d.position.set(x, y, z);
+    d.rotation.set(0, ry, 0);
+    d.scale.set(sx, sy, sz);
+    d.updateMatrix();
+    return d.matrix.clone();
+  };
+  const BUCKET = 0.02;
+  for (let k = Math.floor(mp0 / BUCKET); k < Math.ceil(mp1 / BUCKET); k++) {
+    const r = seeded(k * 2654435761 + 17);
+    const count = 4 + Math.floor(r() * 4);
+    for (let i = 0; i < count; i++) {
+      const mp = k * BUCKET + r() * BUCKET;
+      const side = r() < 0.5 ? -1 : 1;
+      const lat = side * (40 + r() * r() * 700);
+      const tall = 22 + r() * 30;
+      const kind = r();
+      if (mp < LINE_START - 0.2 || mp > LINE_END - 0.02) continue;
+      if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) continue;
+      if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) continue;
+      if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.012)) continue;
+      const p = world(mp, lat, false);
+      if (kind < 0.62) {
+        trunks.push(M(p.x, GROUND_Y + 1.5, p.z, 1, 1, 1));
+        [0, 1, 2].forEach((j) => firs[j].push(M(p.x, GROUND_Y + 3 + tall * (0.22 + j * 0.24), p.z, tall * (0.3 - j * 0.07), tall * 0.42, tall * (0.3 - j * 0.07), i)));
+      } else {
+        trunks.push(M(p.x, GROUND_Y + 2.5, p.z, 1.3, 1.7, 1.3));
+        blobs.push(M(p.x, GROUND_Y + 6 + tall * 0.25, p.z, tall * 0.32, tall * 0.27, tall * 0.32, i));
+        blobs.push(M(p.x + tall * 0.18, GROUND_Y + 5 + tall * 0.17, p.z + 2, tall * 0.24, tall * 0.2, tall * 0.24, i));
+      }
+    }
+  }
+  instanced(chunk, new THREE.CylinderGeometry(0.45, 0.65, 3, 7), mat(0x5a4330), trunks, 1.12);
+  const firCols = [0x2f5a37, 0x3a6a3f, 0x467a48];
+  firs.forEach((list, j) => instanced(chunk, new THREE.ConeGeometry(1, 1, 9), mat(firCols[j]), list, 1.06));
+  instanced(chunk, new THREE.IcosahedronGeometry(1, 1), mat(0x5d8a43), blobs, 1.05);
+}
+
+// Fields either side of the line: hay, pasture, corn and plough.
+function layFields(chunk, mp0, mp1) {
+  const cols = [0x93ad5e, 0xa8b86a, 0x7f9c4c, 0xb9a764, 0x8a7b58];
+  const geos = cols.map(() => []);
+  const r = seeded(Math.floor(mp0 * 1000) + 91);
+  for (let mp = mp0; mp < mp1; mp += 0.06) {
+    [1, -1].forEach((side) => {
+      if (r() < 0.25) return;
+      if (nearAnyStation(mp, 0.1)) return;
+      const lat = side * (90 + r() * 500);
+      const p = world(mp + r() * 0.03, lat, false);
+      const g = new THREE.PlaneGeometry(200 + r() * 400, 150 + r() * 300);
+      g.rotateX(-Math.PI / 2);
+      g.rotateY(Math.atan2(-p.tz, p.tx) + (r() - 0.5) * 0.3);
+      g.translate(p.x, GROUND_Y + 0.04 + r() * 0.03, p.z);
+      geos[Math.floor(r() * cols.length)].push(g);
+    });
+  }
+  geos.forEach((list, i) => {
+    if (!list.length) return;
+    const m = new THREE.Mesh(mergeGeometries(list), mat(cols[i]));
+    m.receiveShadow = true;
+    chunk.add(m);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The whole line
+
+let built = null;
+
+export function buildLine() {
+  if (built) return built;
+  const root = new THREE.Group();
+  const chunks = [];
+  const CHUNK_MI = 0.5;
+
+  // Ground
+  const grass = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = "#86a25c";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) {
+      g.fillStyle = ["#7a9752", "#93ad66", "#6f8a48", "#a2b874"][i % 4];
+      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 3);
+    }
+  });
+  grass.repeat.set(8000, 8000);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000), new THREE.MeshToonMaterial({ map: grass, gradientMap: gradient() }));
+  ground.rotation.x = -Math.PI / 2;
+  const c7 = centre(7);
+  ground.position.set(c7.x, GROUND_Y, c7.z);
+  ground.receiveShadow = true;
+  root.add(ground);
+
+  // The main line, in half-mile stretches with their trees and fields.
+  for (let mp = LINE_START; mp < LINE_END; mp += CHUNK_MI) {
+    const to = Math.min(LINE_END, mp + CHUNK_MI);
+    const chunk = new THREE.Group();
+    laySpan(chunk, mainPoints(mp, to + 2 / FT));
+    plantTrees(chunk, mp - (mp === LINE_START ? 0.3 : 0), to);
+    layFields(chunk, mp, to);
+    chunks.push(chunk);
+    root.add(chunk);
+  }
+
+  // Sidings, spurs and the junction's tracks
+  const yard = new THREE.Group();
+  sideTrackLines().forEach((t) => laySpan(yard, densify(t.pts)));
+  const lj = STATIONS.leicester.mp;
+  [...JUNCTION_TRACKS, ...JUNCTION_BLEED].forEach((t) => {
+    const pts = t.points.map(([x, dy]) => ({ mp: lj - x / FT, lat: dy }));
+    laySpan(yard, densify(pts));
+  });
+  root.add(yard);
+
+  // Switch stands, with targets that show how each switch is lined.
+  const stands = [];
+  const standMat = (lined) => mat(lined ? 0x3d9a4a : 0xc9302c);
+  const plantStand = (id, w) => {
+    const g = new THREE.Group();
+    box(g, 0.4, 4.2, 0.4, 0x2a2a2a, 0, 2.1, 0);
+    const target = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.15, 16), standMat(true));
+    target.rotation.z = Math.PI / 2;
+    target.position.set(0, 4.6, 0);
+    g.add(target);
+    g.position.set(w.x, GROUND_Y + 0.8, w.z);
+    g.rotation.y = Math.atan2(-w.tz, w.tx);
+    root.add(g);
+    stands.push({ id, target });
+  };
+  Object.keys(STATIONS).forEach((key) => {
+    const st = STATIONS[key];
+    stationTracks(key).forEach((t) =>
+      t.switches.forEach((s) => {
+        const away = t.side === "north" ? 1 : -1;
+        const lat = squeeze((s.y ?? MAIN_Y) - MAIN_Y) + away * 7.5;
+        plantStand(s.id, world(st.mp - s.x / FT, lat, false));
+      })
+    );
+  });
+  JUNCTION_SWITCHES.forEach((s) => s.at && plantStand(s.id, planToWorld(lj, s.at[0], MAIN_Y + s.at[1])));
+
+  // Road crossings, crossbucks, farms
+  const fixed = new THREE.Group();
+  // The solid things a camera must not pass through, each as its own box.
+  const occluders = [];
+  const solid = (g) => {
+    const box3 = new THREE.Box3().setFromObject(g);
+    return (placed) => {
+      placed.updateMatrixWorld(true);
+      occluders.push({ box: box3, inv: placed.matrixWorld.clone().invert(), at: placed.position.clone() });
+      return placed;
+    };
+  };
+  CROSSINGS.forEach((c, i) => {
+    const pts = [];
+    for (let lat = -900; lat <= 900; lat += 30) pts.push(world(c.mp, lat, false));
+    const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), mat(0xb7a98a));
+    // the sweep's across-direction is square to the road, which runs across the line
+    road.receiveShadow = true;
+    fixed.add(road);
+    const planks = new THREE.Group();
+    box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
+    fixed.add(placeOn(planks, c.mp, 0));
+    [1, -1].forEach((s) => fixed.add(placeOn(crossbuck(), c.mp - s * (16 / FT), s * 13, false)));
+    const r = seeded(i * 977 + 5);
+    const f = farm(r);
+    const side = r() < 0.5 ? 1 : -1;
+    const keep = solid(f);
+    keep(placeOn(f, c.mp + (r() < 0.5 ? 1 : -1) * (60 + r() * 60) / FT, side * (150 + r() * 120), false));
+    fixed.add(f);
+  });
+  WHISTLE_POSTS.forEach((p) => {
+    const b = whistleBoard();
+    placeOn(b, p.mp, p.dir > 0 ? -19 : 19, false);
+    // The W faces the trains it governs: a westbound board faces back down the line.
+    if (p.dir < 0) b.rotation.y += Math.PI;
+    fixed.add(b);
+  });
+  YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, -21, false)));
+  for (let n = 1; n <= Math.floor(LINE_END); n++) if (!nearAnyStation(n, 0.3)) fixed.add(placeOn(milepost(n), n, 13, false));
+
+  // Telegraph poles every 165 ft north of the line, and the wires between them.
+  const poles = [];
+  const arms = [];
+  const wire = [];
+  const d = new THREE.Object3D();
+  let prev = null;
+  for (let mp = 0.06; mp < LINE_END - 0.01; mp += 165 / FT) {
+    if (nearAnyStation(mp, 0.07)) {
+      prev = null;
+      continue;
+    }
+    const p = world(mp, -24, false);
+    const yaw = Math.atan2(-p.tz, p.tx);
+    d.position.set(p.x, GROUND_Y + 11, p.z);
+    d.rotation.set(0, yaw, 0);
+    d.scale.set(1, 1, 1);
+    d.updateMatrix();
+    poles.push(d.matrix.clone());
+    d.position.y = GROUND_Y + 20.5;
+    d.updateMatrix();
+    arms.push(d.matrix.clone());
+    const ends = [-2.2, -0.8, 0.8, 2.2].map((o) => new THREE.Vector3(p.x + o * -p.tz, GROUND_Y + 21, p.z + o * p.tx));
+    if (prev) ends.forEach((e, k) => wire.push(prev[k], e));
+    prev = ends;
+  }
+  const poleGroup = new THREE.Group();
+  instanced(poleGroup, new THREE.CylinderGeometry(0.3, 0.38, 22, 7), mat(0x6b5136), poles, 1.25);
+  instanced(poleGroup, new THREE.BoxGeometry(0.45, 0.45, 6), mat(0x6b5136), arms, 1.2);
+  const wires = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x2b2b2b }));
+  poleGroup.add(wires);
+  root.add(poleGroup);
+
+  // Stations
+  Object.keys(STATIONS).forEach((key) => {
+    const st = STATIONS[key];
+    let list = [];
+    try {
+      list = stationBuildings(key);
+    } catch {
+      list = [];
+    }
+    list.forEach((b) => {
+      const mp = st.mp - b.x / FT;
+      if (mp > LINE_END + 0.05) return;
+      const near = b.y - MAIN_Y;
+      const far = near + b.d;
+      let s0 = squeeze(near);
+      let s1 = squeeze(far);
+      // Every wall stands clear of the cars going by on the nearest track.
+      const nearest = Math.min(Math.abs(s0), Math.abs(s1));
+      if (nearest < 14) {
+        const push = (14 - nearest) * Math.sign(s0 + s1);
+        s0 += push;
+        s1 += push;
+      }
+      const lat = (s0 + s1) / 2;
+      const depth = Math.max(12, Math.abs(s1 - s0));
+      const toward = lat > 0 ? 1 : -1;
+      let g;
+      if (b.kind === "depot") g = depot(STATIONS[key].name, b.w, depth, toward);
+      else if (b.kind === "freight") g = freightHouse(b.w, depth, toward);
+      else if (b.kind === "creamery") g = creamery(b.name || "Creamery", b.w, depth, toward);
+      else if (b.kind === "coal") g = coalShed(b.w, depth);
+      else if (b.kind === "turn") g = turntable(b.d || 46);
+      else return;
+      const keep = solid(g);
+      keep(placeOn(g, mp, lat, false));
+      fixed.add(g);
+    });
+  });
+
+  // The covered bridge over the Lemon Fair, and the river under it
+  const river = RIVER.map(([mp, lat]) => world(mp, lat, false));
+  const water = new THREE.MeshToonMaterial({ color: 0x5f8fa8, gradientMap: gradient() });
+  const rv = new THREE.Mesh(sweep(river, [[-22, GROUND_Y + 0.09], [22, GROUND_Y + 0.09]], 20), water);
+  root.add(rv);
+  const banks = new THREE.Mesh(sweep(river, [[-28, GROUND_Y + 0.06], [28, GROUND_Y + 0.06]], 20), mat(0x6f7f4a));
+  root.add(banks);
+  {
+    const a = world(LEMON_FAIR.bridgeFrom, 0);
+    const b = world(LEMON_FAIR.bridgeTo, 0);
+    const L = Math.hypot(b.x - a.x, b.z - a.z);
+    const g = new THREE.Group();
+    const { boards } = textures();
+    const red = 0x8a3a2a;
+    g.userData.wall = red;
+    [1, -1].forEach((s) => {
+      box(g, L, 15, 0.6, red, 0, 9, s * 8.5, { tex: boards });
+      for (let x = -L / 2 + 12; x < L / 2 - 6; x += 18) box(g, 6, 1.6, 0.2, 0x1f1a17, x, 12.5, s * 8.85, { ol: false });
+    });
+    gable(g, L, 17, 16.5, 6, 0x4c4a48, 1.6);
+    [-1, 1].forEach((e) => {
+      box(g, 0.6, 3.5, 18, red, (e * L) / 2, 15, 0, { tex: boards });
+      [1, -1].forEach((s) => box(g, 0.6, 13, 2.6, red, (e * L) / 2, 7.5, s * 7.4, { tex: boards }));
+      box(g, 6, 12, 22, 0x8d8a80, (e * L) / 2, -3.5, 0);
+    });
+    box(g, L, 1.2, 18, 0x4a3b2c, 0, 0.7, 0);
+    const mid = world((LEMON_FAIR.bridgeFrom + LEMON_FAIR.bridgeTo) / 2, 0);
+    g.position.set(mid.x, GROUND_Y + 0.8, mid.z);
+    g.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+    fixed.add(g);
+  }
+
+  // Lake Champlain, the bumper at the end of the rails, and the pier
+  {
+    const shore = world(LAKE_END_MP - 0.012, 0);
+    const n = { x: shore.tz, z: -shore.tx };
+    const t = { x: shore.tx, z: shore.tz };
+    const W = 9000;
+    const Lk = 30000;
+    const corners = [
+      [shore.x + n.x * W, shore.z + n.z * W],
+      [shore.x - n.x * W, shore.z - n.z * W],
+      [shore.x - n.x * W + t.x * Lk, shore.z - n.z * W + t.z * Lk],
+      [shore.x + n.x * W + t.x * Lk, shore.z + n.z * W + t.z * Lk]
+    ];
+    const pos = [];
+    [[0, 1, 2], [0, 2, 3]].forEach((tri) => tri.forEach((k) => pos.push(corners[k][0], GROUND_Y + 0.15, corners[k][1])));
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    lg.computeVertexNormals();
+    const lake = new THREE.Mesh(lg, new THREE.MeshToonMaterial({ color: 0x4d7896, gradientMap: gradient(), side: THREE.DoubleSide }));
+    root.add(lake);
+    fixed.add(placeOn(bumperPost(), LAKE_END_MP + 6 / FT, 0));
+    const pier = new THREE.Group();
+    box(pier, 220, 1.2, 28, 0x7a6248, 0, 2.6, 0);
+    for (let x = -105; x <= 105; x += 15) [1, -1].forEach((s) => cyl(pier, 0.6, 0.6, 6, 0x5a4330, x, -0.6, s * 12, { seg: 8 }));
+    fixed.add(placeOn(pier, LAKE_END_MP + 0.025, 0));
+  }
+
+  // Bake the still things into a few meshes, a stretch at a time.
+  bake(fixed);
+  root.add(fixed);
+
+  built = { root, stands, chunks, occluders };
+  return built;
+}
+
+// Set every stand's target to show how its switch is lined.
+export function showSwitches(stands, turnouts = {}) {
+  stands.forEach((s) => {
+    const lined = (turnouts[s.id] || "main") === "main";
+    s.target.material = mat(lined ? 0x3d9a4a : 0xc9302c);
+  });
+}
+

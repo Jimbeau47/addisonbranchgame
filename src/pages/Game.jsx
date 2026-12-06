@@ -754,8 +754,8 @@ export default function Game() {
   useEffect(() => {
     const state = autoView.current;
     if (stationKey && state.last !== stationKey) {
-      // The side view is the crew's own choice and stays up through the yards.
-      if (viewRef.current === "side") {
+      // The 3D view is the crew's own choice and stays up through the yards.
+      if (viewRef.current === "3d") {
         state.last = stationKey;
         return;
       }

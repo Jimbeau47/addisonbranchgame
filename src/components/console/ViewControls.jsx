@@ -8,7 +8,7 @@ const VIEWS = [
   { id: "rear", label: "Back" },
   { id: "map", label: "Map" },
   { id: "station", label: "Stn" },
-  { id: "side", label: "Side" }
+  { id: "3d", label: "3D" }
 ];
 // The branch is walked at real time in a yard and at 3× out on the line.
 const RATES = [1, 3];
