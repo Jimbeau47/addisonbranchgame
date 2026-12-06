@@ -18,7 +18,7 @@ import { nextTurnout } from "@/lib/switchLine";
 import { trackKey } from "@/lib/routing";
 import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
 import { stationInDetailRange } from "@/lib/stationProximity";
-import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
+import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, cutAway, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits, industryMp } from "@/lib/spotPlacement";
 import { BRANCH_END_MP } from "@/data/routeCoords";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -262,6 +262,9 @@ export default function Game() {
   useEffect(() => {
     if (!telemetry.bang) return;
     fireImpact();
+    // Running the engine or the end of its train into points set against the
+    // move, or off the end of the rails, costs the crew points.
+    scoringRef.current?.add?.(-10, "Ran into a switch set against the move or the end of track");
   }, [telemetry.bang]);
 
   // The speed the move was making as it came up to whatever it coupled onto: the
@@ -324,7 +327,12 @@ export default function Game() {
     const all = [
       { id: "loco", type: "loco" },
       ...cars
-        .filter((c) => c.status === "onboard" || c.status === "standing")
+        .filter(
+          (c) =>
+            c.status === "onboard" ||
+            c.status === "standing" ||
+            (c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id)))
+        )
         .map((c) => ({ id: c.id, type: c.type, number: c.number, color: c.color, ink: c.ink, waybill: c.id })),
       { id: "combine", type: "combine" },
       { id: "caboose", type: "caboose", number: caboose.number, color: caboose.color, ink: caboose.ink }
@@ -334,7 +342,7 @@ export default function Game() {
     const on = new Set(train.map((u) => u.id));
     // A cut is placed by the milepost it was left at, not by its place in the train.
     return [...train, ...all.filter((u) => !on.has(u.id))];
-  }, [cars, caboose, trainOrder]);
+  }, [cars, caboose, trainOrder, standing]);
   // The way the rails really run under the engine. On the wye a train crosses onto
   // track whose mileposts run the other way, so the consist trails the engine the
   // other way round; placing it by the same sense keeps the cars behind the engine
@@ -504,7 +512,8 @@ export default function Game() {
     const waybills = string.map((u) => u.waybill).filter(Boolean);
     if (waybills.length) {
       const picked = new Set(waybills);
-      setCars((cs) => cs.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c)));
+      // A car already set out keeps its delivery: coupling to it again only moves it.
+      setCars((cs) => cs.map((c) => (picked.has(c.id) && c.status !== "delivered" ? { ...c, status: "onboard", location: null } : c)));
     }
     setCoupledId(id);
     if (closing) fireImpact();
@@ -521,7 +530,7 @@ export default function Game() {
   };
 
   useEffect(() => {
-    const hit = contacts.find((c) => c.gap <= COUPLE_FT);
+    const hit = contacts.find((c) => !c.rail && c.gap <= COUPLE_FT);
     if (!hit) return;
     coupleUp(hit.unitId, hit.dir, hit.end);
   }, [telemetry.mp, standing, trainOrder, broken]);
@@ -532,8 +541,11 @@ export default function Game() {
   // instead of running through them. The sim reads this ref every frame, so the
   // stop never lags the plan.
   const limits = {};
+  // Each end is held at whichever comes first: equipment to couple to, or the end
+  // of the rails it can run over (points set against it, or the end of a track).
   contacts.forEach((c) => {
-    limits[c.dir] = { feet: c.gap };
+    if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
+    limits[c.dir] = { feet: c.gap, rail: !!c.rail };
   });
   limitRef.current = limits;
 
@@ -545,8 +557,13 @@ export default function Game() {
     if (u.attached || !u.v) return;
     const way = Math.sign(u.v) * (u.pol || 1);
     if (!way) return;
-    const segs = walkRoute({ track: u.track, mp: u.mp }, way, turnouts, u.len / 2 + 2000);
+    const reach = u.len / 2 + 2000;
+    const segs = walkRoute({ track: u.track, mp: u.mp }, way, turnouts, reach);
     let stop = null;
+    // Points set against the cut, or the end of its rails, stop it with its end
+    // at them — not with half the car run out over the switch.
+    const walked = segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+    if (walked < reach - 1) stop = { feet: Math.max(0, walked - u.len / 2), dir: way };
     equipment.forEach((o) => {
       if (o.id === u.id) return;
       // Equipment already rolling along with this cut is not a stop: they are
@@ -826,36 +843,68 @@ export default function Game() {
     [telemetry.v, telemetry.pol, telemetry.track, telemetry.mp, reverser, throwTurnout]
   );
 
+  // Setting a car out never moves it: it is left standing on the rail it is on,
+  // right where the crew stopped it. A car still coupled to the train can only be
+  // set out from the end of the train — the drawbar between it and the engine is
+  // opened and the car is left there. A car with more cars coupled beyond it has
+  // to be cut off at the coupler first, as it would on the real railroad; it is
+  // never pulled out of the middle of the train with the rest closing up.
   const spot = (carId) => {
     const c = cars.find((x) => x.id === carId);
-    setCars((cs) => cs.map((x) => (x.id === carId ? { ...x, status: "delivered", location: x.dest } : x)));
-    // Set out at its industry, the car is off the train.
-    setTrainOrder((order) => order.filter((id) => id !== carId));
-    setStanding((s) => {
-      if (s[carId] == null) return s;
-      const next = { ...s };
-      delete next[carId];
-      return next;
-    });
-    // The spot is judged against the industry milepost the waybill calls for.
+    if (!c) return;
     const where = equipment.find((u) => u.id === carId);
-    const target = c?.destMp != null ? c.destMp : industryMp(c.dest, c);
-    scoring.spotted(!!where && target != null && Math.abs(where.mp - target) * 5280 <= SPOT_FT);
+    if (!where) {
+      toast({ title: `Car ${carId} is not here`, description: "Bring it to the industry on the train first." });
+      return;
+    }
+    let left = null;
+    if (where.attached) {
+      if (Math.abs(telemetry.v) > 0.3) {
+        toast({ title: "Stop the train first", description: `Car ${carId} is set out with the train standing.` });
+        return;
+      }
+      const at = trainOrder.indexOf(carId);
+      const locoAt = trainOrder.indexOf("loco");
+      const beyond = (at > locoAt ? trainOrder.slice(at + 1) : trainOrder.slice(0, at)).filter(
+        (id) => standing[id] == null
+      );
+      if (beyond.length) {
+        toast({
+          title: `Car ${carId} is not on the end of the train`,
+          description: "Cut it off at the coupler on the far side first, then set it out."
+        });
+        return;
+      }
+      // Left on its own rail, a drawbar's clearance away from the train so the
+      // engine does not pick it straight back up.
+      left = cutAway(where, CUT_GAP_FT, turnouts);
+    }
+    setCars((cs) => cs.map((x) => (x.id === carId ? { ...x, status: "delivered", location: x.dest } : x)));
+    if (left) {
+      setStanding((s) => ({ ...s, [carId]: { mp: left.mp, track: left.track } }));
+      setTrainOrder((order) => order.filter((id) => id !== carId));
+    }
+    // The spot is judged against the industry milepost the waybill calls for, at
+    // the place the car is actually left.
+    const spotMp = left ? left.mp : where.mp;
+    const target = c.destMp != null ? c.destMp : industryMp(c.dest, c);
+    scoring.spotted(target != null && Math.abs(spotMp - target) * 5280 <= SPOT_FT);
     toast({ title: `Set out car ${carId}`, description: STATIONS[c.dest].name });
     base44.analytics.track({ eventName: "railroad_spot", properties: { car: carId, station: c.dest } });
   };
+  // A car waiting at its industry is only taken on by coupling to it: the train is
+  // brought up to it on the rails it stands on. It never jumps onto the train.
   const pull = (carId) => {
     const c = cars.find((x) => x.id === carId);
-    setCars((cs) => cs.map((x) => (x.id === carId ? { ...x, status: "onboard", location: null } : x)));
-    // Taken on behind the engine, ahead of the rest of the consist.
-    setTrainOrder((order) => {
-      if (order.includes(carId)) return order;
-      const next = [...order];
-      next.splice(next.indexOf("loco") + 1, 0, carId);
-      return next;
+    if (!c) return;
+    if (trainOrder.includes(carId) && standing[carId] == null) {
+      toast({ title: `Car ${carId} is already on the train`, description: STATIONS[c.origin].name });
+      return;
+    }
+    toast({
+      title: `Couple on to car ${carId}`,
+      description: "Line the switches and bring the train up to the car at 7 mph or less to pick it up."
     });
-    toast({ title: `Picked up car ${carId}`, description: STATIONS[c.origin].name });
-    base44.analytics.track({ eventName: "railroad_pull", properties: { car: carId, station: c.origin } });
   };
   // Cutting at a coupler sets free the piece away from the engine — everything
   // ahead of the coupler, or everything behind it, engine or car — and leaves it
@@ -877,8 +926,13 @@ export default function Game() {
       // The far piece is set back clear of the break, so the cut reads on the
       // plan — unless it is still rolling, in which case it is left where it is.
       const rear = heading * a.mp > heading * b.mp ? a : b;
+      const front = rear === a ? b : a;
       const piece = standingPiece(placed, rear.id, nextBroken);
-      const shift = Math.abs(a.v || 0) > 0.3 ? 0 : CUT_GAP_FT / 5280;
+      // Two cars whose drawbar is home stand on the same rail, so the piece is
+      // set clear along that rail, away from the car it was cut from — never
+      // back into it.
+      const away = Math.sign(rear.mp - front.mp) || 1;
+      const shift = Math.abs(a.v || 0) > 0.3 ? 0 : (away * CUT_GAP_FT) / 5280;
       setStanding((s) => {
         const next = { ...s };
         piece.forEach((u) => {
@@ -908,7 +962,6 @@ export default function Game() {
       (id) => id !== "loco" && standing[id] == null
     );
     if (!piece.length) return;
-    const dir = aheadOfEngine ? telemetry.pol || 1 : -(telemetry.pol || 1);
     // A cut taken off a moving train keeps the speed it had: it is set free where
     // it stands and coasts on from there. A cut off a standing train is left a
     // drawbar's clearance away, so the break reads on the plan and the train does
@@ -918,10 +971,14 @@ export default function Game() {
     piece.forEach((id) => {
       const where = placed.find((p) => p.id === id);
       if (!where) return;
+      // Each car stays on the rail it is standing on — a car cut on the siding
+      // stays on the siding while the engine stands on the main — and a standing
+      // cut is set clear along that same rail, away from the engine.
+      const at = cutAway(where, underWay ? 0 : CUT_GAP_FT, turnouts);
       cut[id] = {
-        mp: where.mp + (dir * CUT_GAP_FT) / 5280,
-        track: telemetry.track || "main",
-        ...(underWay ? { v: telemetry.v, pol: telemetry.pol || 1 } : {})
+        mp: at.mp,
+        track: at.track,
+        ...(underWay ? { v: telemetry.v, pol: (telemetry.pol || 1) * (where.flip || 1) } : {})
       };
     });
     if (!Object.keys(cut).length) return;
@@ -931,7 +988,7 @@ export default function Game() {
     const waybills = piece.filter((id) => cars.some((c) => c.id === id));
     if (waybills.length) {
       const ids = new Set(waybills);
-      setCars((cs) => cs.map((x) => (ids.has(x.id) ? { ...x, status: "standing", location: stationKey } : x)));
+      setCars((cs) => cs.map((x) => (ids.has(x.id) && x.status !== "delivered" ? { ...x, status: "standing", location: stationKey } : x)));
     }
     toast({ title: "Cut made", description: `Left standing at ${STATIONS[stationKey].name} — bring the train up to it to couple` });
     base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: stationKey } });

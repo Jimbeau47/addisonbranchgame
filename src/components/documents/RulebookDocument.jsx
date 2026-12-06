@@ -33,6 +33,7 @@ const SUBTRACTED = [
   [5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
   [5, "Each car that is incorrectly spotted per Waybill instructions."],
   [5, "Each time a car or string of cars is coupled at 8 mph or more."],
+  [10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
   [15, "Failure to maintain speed of 25 mph or less in between all STD station areas."]
 ];
 

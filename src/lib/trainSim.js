@@ -199,5 +199,11 @@ export function stepSim(s, c, dt) {
     }
   }
   moveAlongRail(s, dmp, c.turnouts);
-  if (held) s.v = 0;
+  if (!held) return;
+  // Running the end of the train into points set against it, or off the end of
+  // the rails, is a collision: it is struck like the engine's own, so the bump
+  // rings out and the move is penalised. Coming up to a car is a coupling, and
+  // the coupling judges that on its own.
+  if (lim.rail) bump(s);
+  else s.v = 0;
 }

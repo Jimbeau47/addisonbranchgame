@@ -40,11 +40,25 @@ const cutUnit = (u, len, cut) => ({
 
 // A car shoved up ahead of the engine stands on the rails the points lead onto, so
 // the shove is worked where the switch is lined instead of on the engine's own rail.
+//
+// `away` is the way along the unit's own mileposts that leads away from the
+// engine, and `flip` is -1 where the rails have turned round on the way out (the
+// wye), so the unit's own motion can be read in its own rail's sense.
 function positionAlong(head, way, feet, turnouts) {
   const stepDir = way || 1;
   const s = { track: trackKey(head.track), mp: head.mp, pol: stepDir, v: 1 };
   moveAlongRail(s, (stepDir * feet) / 5280, turnouts);
-  return { track: s.track, mp: s.mp, pol: head.pol || 1 };
+  return { track: s.track, mp: s.mp, pol: head.pol || 1, away: s.pol, flip: s.pol * stepDir };
+}
+
+// Where a unit cut off the train comes to stand: on its own rail, `feet` further
+// along that rail away from the engine, so the break reads on the plan. It never
+// leaves the track it was standing on for the engine's track or anyone else's.
+export function cutAway(u, feet, turnouts) {
+  const away = u.away || 1;
+  const s = { track: trackKey(u.track), mp: u.mp, pol: away, v: 1 };
+  if (feet > 0) moveAlongRail(s, (away * feet) / 5280, turnouts);
+  return { mp: s.mp, track: s.track || "main" };
 }
 
 // `units` in train order (anything riding ahead of the engine first, then the
@@ -84,7 +98,7 @@ export function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnou
       continue;
     }
     const pos = positionAlong(head, -(head.pol || 1), centre, turnouts) || fallback;
-    out.push({ ...u, len, attached: true, mp: pos.mp, track: pos.track, pol: pos.pol });
+    out.push({ ...u, len, attached: true, mp: pos.mp, track: pos.track, pol: pos.pol, away: pos.away, flip: pos.flip });
   }
 
   // Anything shoved up ahead of the engine, on the rails its points lead onto.
@@ -101,7 +115,7 @@ export function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnou
       continue;
     }
     const pos = positionAlong(head, head.pol || 1, centre, turnouts) || fallback;
-    front.unshift({ ...u, len, attached: true, mp: pos.mp, track: pos.track, pol: pos.pol });
+    front.unshift({ ...u, len, attached: true, mp: pos.mp, track: pos.track, pol: pos.pol, away: pos.away, flip: pos.flip });
   }
 
   return [...front, ...out];
@@ -198,6 +212,14 @@ export function contactsByDirection(placed, equipment, turnouts) {
 
   const out = [];
   for (const w of walks) {
+    // Where the rails themselves run out ahead of this end of the train: points
+    // set against the move, or the end of a track. The leading car of a shove
+    // meets that just as the engine would on its own, so the move is held there
+    // as a stop — it is never laid past the points and piled up on the engine.
+    const walked = w.segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+    if (walked < w.extent + 2 * 5280 - 1) {
+      out.push({ gap: Math.max(0, walked - w.extent), unitId: null, dir: w.dir, end: w.end, rail: true });
+    }
     let best = null;
     for (const u of equipment) {
       if (u.attached || u.id === loco.id) continue;
