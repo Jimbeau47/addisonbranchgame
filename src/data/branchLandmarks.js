@@ -7,13 +7,38 @@
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 
-// Rural road crossings, each one a public road crossed at grade.
-export const ROAD_CROSSINGS = [1.56, 2.14, 2.92, 3.28, 4.35, 4.7, 9.48, 10.56];
+// Every public road the branch crosses at grade, by the milepost where the road
+// meets the traced right-of-way. Checked against OpenStreetMap's roads laid over
+// the same trace (December 2026); farm tracks and private drives are left out.
+// This one list is the only place a crossing is set: the line view, the station
+// views, the track schematic and the whistle scoring all read it.
+export const CROSSINGS = [
+  { mp: 1.6, name: "Leicester-Whiting Road" },
+  { mp: 2.124, name: "Walker Road" },
+  { mp: 2.941, name: "South Main Street" },
+  { mp: 3.312, name: "Shoreham-Whiting Road" },
+  { mp: 4.356, name: "Shoreham-Whiting Road" },
+  { mp: 5.895, name: "Shoreham Depot Road" },
+  { mp: 7.668, name: "Smith Road" },
+  { mp: 8.12, name: "North Orwell Road" },
+  { mp: 9.457, name: "Vermont Route 22A" },
+  { mp: 10.124, name: "Vermont Route 73" },
+  { mp: 10.564, name: "Vermont Route 73" },
+  { mp: 13.24, name: "Vermont Route 73" },
+  { mp: 13.321, name: "Hanson Road" }
+];
 
-// A whistle post stands this far on either side of every crossing, and a yard
-// limit sign this far on either side of the first switch at a station.
+// The mileposts alone, for whatever only needs to know where a road crosses.
+export const ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
+
+// A whistle post stands this far ahead of the crossing it guards, on the
+// approach, and a yard limit sign this far on either side of the first switch at
+// a station.
 export const WHISTLE_POST_OFFSET_MP = 0.15;
 export const YARD_LIMIT_OFFSET_MP = 0.15;
+// A whistle post that would fall among a station's switches is set back this far
+// outside the last switch on the approach, so no board stands in the yard itself.
+const POST_SWITCH_CLEAR_MP = 100 / 5280;
 
 // The Lemon Fair River comes down onto the south side of the line at 4.7, passes
 // under it at the covered bridge, runs along the north side to 6.5, then turns
@@ -46,11 +71,52 @@ export const FIRST_SWITCHES = STATION_KEYS.map((key) => {
   return mps.length ? { key, name: STATIONS[key].name, mp: Math.min(...mps) } : null;
 }).filter(Boolean);
 
-// Every whistle post on the branch: two to a crossing, one each side.
-export const WHISTLE_POSTS = ROAD_CROSSINGS.flatMap((mp) => [
-  { crossing: mp, mp: mp - WHISTLE_POST_OFFSET_MP },
-  { crossing: mp, mp: mp + WHISTLE_POST_OFFSET_MP }
-]);
+// Each station's switches, outermost to outermost, so a board is never stood
+// among them.
+const YARD_SPANS = STATION_KEYS.map((key) => {
+  const mps = SIDE_TRACKS.flatMap((t) => (t.kind === "spur" ? [t.switchMp] : t.switchMps)).filter(
+    (m) => nearestStationKey(m) === key
+  );
+  return mps.length ? { lo: Math.min(...mps), hi: Math.max(...mps) } : null;
+}).filter(Boolean);
+
+// The whistle post for a train running `dir` (+1 westbound, rising mileposts;
+// -1 eastbound), standing ahead of `crossingMp` on that train's approach.
+function postAhead(crossingMp, dir) {
+  let mp = crossingMp - dir * WHISTLE_POST_OFFSET_MP;
+  const yard = YARD_SPANS.find((y) => mp >= y.lo && mp <= y.hi);
+  if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+  return Math.max(0, Math.min(LAKE_END_MP, mp));
+}
+
+// Every whistle post on the branch. Each one governs trains running one way: it
+// stands on the engineer's side of the rails on that approach and shows its W to
+// those trains only. Where a second crossing comes up before a board for it could
+// stand clear of the first, the one board covers both — one whistle for the pair.
+//
+//   mp         where the board stands
+//   dir        the way the trains it governs run (+1 westbound, -1 eastbound)
+//   crossings  the crossing mileposts it governs, in the order the train meets them
+//   crossing   the first of them
+export const WHISTLE_POSTS = [1, -1].flatMap((dir) => {
+  const ordered = [...ROAD_CROSSINGS].sort((a, b) => dir * a - dir * b);
+  const posts = [];
+  ordered.forEach((mp) => {
+    const last = posts[posts.length - 1];
+    const prevCrossing = last && last.crossings[last.crossings.length - 1];
+    if (last && (mp - prevCrossing) * dir < WHISTLE_POST_OFFSET_MP) {
+      last.crossings.push(mp);
+      return;
+    }
+    posts.push({ dir, mp: postAhead(mp, dir), crossing: mp, crossings: [mp] });
+  });
+  return posts;
+});
+
+// The board that governs a train running `dir` over the crossing at `crossingMp`.
+export function whistlePostFor(crossingMp, dir) {
+  return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
+}
 
 // Every yard limit sign: two to a station, one each side of its first switch.
 export const YARD_LIMITS = FIRST_SWITCHES.flatMap((s) => [

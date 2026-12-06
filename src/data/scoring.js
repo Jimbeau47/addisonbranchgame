@@ -2,7 +2,7 @@
 // leg of a trip opens at 100 points; the point events below add to it or take
 // away from it, and the burst graphic announces each one as it happens.
 import { BRANCH_TIMETABLE } from "@/data/timetable";
-import { WHISTLE_POSTS } from "@/data/branchLandmarks";
+import { WHISTLE_POSTS, ROAD_CROSSINGS, whistlePostFor } from "@/data/branchLandmarks";
 
 // The comic burst the points are announced on.
 export const POINT_BURST_IMAGE =
@@ -19,13 +19,19 @@ export const COUPLE_BAD_MPH = 8;
 export const SPOT_FT = 20;
 // An arrival within five minutes of the timetable is on time.
 export const ON_TIME_MINUTES = 5;
-// A whistle counts for a highway if it is blown this near the W sign, this recently.
-export const WHISTLE_WINDOW_MP = 0.2;
-export const WHISTLE_WINDOW_MS = 60000;
+// A whistle counts for a highway crossing if it is blown between the W sign
+// that governs the approach and the crossing itself. A blow this far short of
+// the sign still counts, so a crew pulling the cord as the board comes up is not
+// marked down for being a few feet early.
+export const WHISTLE_GRACE_MP = 100 / 5280;
+// Further than this between two readings of the engine's milepost is not a move
+// over the rails — a new run being set up, or the train turned at the lake — so
+// no crossing is judged across it.
+export const WHISTLE_JUMP_MP = 0.05;
 // A stretch of line shorter than this is the yard itself, not a run between yards.
 export const MIN_LINE_MP = 0.25;
 
-export { WHISTLE_POSTS };
+export { WHISTLE_POSTS, ROAD_CROSSINGS, whistlePostFor };
 
 // Westbound (rising milepost) is the timetable's northward train 457; eastbound
 // is the southward 458. A station with no scheduled time — Hough's Crossing, a

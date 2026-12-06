@@ -8,6 +8,8 @@ import { buildRail } from "@/lib/planRail";
 import { sidingPoints } from "@/lib/planTrack";
 import { leadOf } from "@/lib/turnoutGeometry";
 import { buildTerrain } from "@/lib/planTerrain";
+import { ROAD_CROSSINGS, WHISTLE_POSTS } from "@/data/branchLandmarks";
+import { whistleBoard } from "@/lib/lineWorld";
 import { scatterTrees, randomizer, seedOf } from "@/lib/planScatter";
 
 // The station plan seen from the engine: the same yard the sheet draws — its
@@ -442,6 +444,9 @@ function paintBoard(ctx, cam, b, x, y1, y2, z0, z1) {
   const along = cam.camY - (y1 + y2) / 2;
   const away = Math.hypot(across, along);
   if (away < 4 || Math.abs(across) / away < 0.22) return;
+  // A whistle board shows its W only to the trains it governs: from behind, a
+  // crew running the other way sees its plain back.
+  if (b.facing && Math.sign(across) !== b.facing) return;
   const a = cam.project(x, y1, z1);
   const c = cam.project(x, y2, z1);
   const d = cam.project(x, y1, z0);
@@ -803,8 +808,6 @@ export function paint(ctx, W, H, scene, rail, lines, mp, heading) {
   // Open water the line meets outside a yard: the Lemon Fair coming down under
   // the covered bridge, and the lake the rails end at.
   (scene.water || []).forEach((w) => ribbon(ctx, cam, w.pts, w.half, w.fill || "#6f97ac", GROUND_Z + 0.05));
-  ribbon(ctx, cam, scene.terrain.road, 11, "#b6a586", GROUND_Z + 0.04);
-  ribbon(ctx, cam, scene.terrain.road, 7, "#c8ba9b", GROUND_Z + 0.05);
   // The country roads crossing the line at grade.
   (scene.roads || []).forEach((r) => {
     ribbon(ctx, cam, r, 11, "#b6a586", GROUND_Z + 0.04);
@@ -868,10 +871,30 @@ export default function StationWorldView({ stationKey, mp, track = null, heading
       y: bounds.minY + tuft() * (bounds.maxY - bounds.minY),
       tone: tuft()
     }));
+    // The real road crossings inside the yard, from the branch's one crossing
+    // list: the road laid square across the rails, its crossbuck, and the whistle
+    // boards that guard it — the same ones the line view stands up outside it.
+    const xOf = (mp) => (station.mp - mp) * FT_PER_MI;
+    const inYard = (x) => x >= bounds.minX && x <= bounds.maxX;
+    const roads = ROAD_CROSSINGS.map(xOf)
+      .filter(inYard)
+      .map((x) => [
+        { x, y: bounds.minY - 16 },
+        { x, y: bounds.maxY + 16 }
+      ]);
+    const lineside = [
+      ...ROAD_CROSSINGS.map((mp) => xOf(mp - 0.004))
+        .filter(inYard)
+        .map((x) => ({ kind: "crossbuck", x, y: MAIN_Y - 14.5 - 0.4, w: 0.8, d: 0.8, h: 11.5 })),
+      ...WHISTLE_POSTS.filter((post) => inYard(xOf(post.mp))).map((post) =>
+        whistleBoard({ x: xOf(post.mp), y: MAIN_Y + (post.dir > 0 ? -19 : 19) }, post.dir)
+      )
+    ];
     return {
       station,
       tracks,
-      buildings,
+      buildings: [...buildings, ...lineside],
+      roads,
       bounds,
       terrain,
       grass,

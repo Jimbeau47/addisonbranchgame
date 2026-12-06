@@ -3,6 +3,7 @@ import {
   LAKE_END_MP,
   LEMON_FAIR,
   ROAD_CROSSINGS,
+  CROSSINGS,
   WHISTLE_POSTS,
   YARD_LIMITS
 } from "@/data/branchLandmarks";
@@ -355,13 +356,17 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
           {/* the train, drawn to scale on the rails */}
           <g>{train}</g>
 
-          {/* whistle posts, right of the line at every crossing */}
-          {WHISTLE_POSTS.filter((p) => inView(p.mp, 100)).map((p) => (
-            <g key={`w-${p.mp}`}>
-              <WhistlePost x={xOf(p.mp)} y={signY} w={signW} h={signH} />
+          {/* whistle posts, each on the engineer's side for the trains it governs:
+              north of the line for westbound trains, south for eastbound */}
+          {WHISTLE_POSTS.filter((p) => inView(p.mp, 100)).map((p) => {
+            const north = p.dir > 0;
+            const y = north ? 2 * RAIL_Y - signY - signH : signY;
+            return (
+            <g key={`w-${p.dir}-${p.mp}`}>
+              <WhistlePost x={xOf(p.mp)} y={y} w={signW} h={signH} />
               <text
                 x={xOf(p.mp)}
-                y={signY + signH + label}
+                y={north ? y - label * 0.45 : y + signH + label}
                 textAnchor="middle"
                 fontSize={label * 0.9}
                 fill="#3b3222"
@@ -369,10 +374,11 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
                 strokeWidth={ft(2.6)}
                 paintOrder="stroke"
               >
-                MP {p.mp.toFixed(2)}
+                {north ? "◀ " : ""}MP {p.mp.toFixed(2)}{north ? "" : " ▶"}
               </text>
             </g>
-          ))}
+            );
+          })}
 
           {/* yard limit signs, right of the line at every station's first switch */}
           {YARD_LIMITS.filter((s) => inView(s.mp, 100)).map((s) => (
@@ -395,7 +401,7 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
           ))}
 
           {/* crossing names, lettered on the road */}
-          {ROAD_CROSSINGS.filter((c) => inView(c, 200)).map((c) => (
+          {CROSSINGS.filter((c) => inView(c.mp, 200)).map(({ mp: c, name }) => (
             <text
               key={`lbl-${c}`}
               x={xOf(c)}
@@ -408,7 +414,7 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
               strokeWidth={ft(3)}
               paintOrder="stroke"
             >
-              Road crossing · MP {c.toFixed(2)}
+              {name} · MP {c.toFixed(2)}
             </text>
           ))}
 

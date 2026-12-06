@@ -42,7 +42,9 @@ export default function ViewControls({ view, setView, timeScale, setTimeScale, s
         <Button size="sm" variant={soundOn ? "default" : "outline"} onClick={onToggleSound} className="h-7 text-xs">
           {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />} Sound
         </Button>
-        <Button size="sm" variant="outline" onClick={onWhistle} disabled={!soundOn} className="h-7 text-xs"><Megaphone className="h-3 w-3" /> Whistle</Button>
+        {/* The whistle is always to hand: with the sound off it is still blown and
+            still counts for the crossings, it just is not heard. */}
+        <Button size="sm" variant="outline" onClick={onWhistle} className="h-7 text-xs"><Megaphone className="h-3 w-3" /> Whistle</Button>
         <Button size="sm" variant="outline" onClick={onBell} disabled={!soundOn} className="h-7 text-xs"><Bell className="h-3 w-3" /> Bell</Button>
       </div>
     </div>

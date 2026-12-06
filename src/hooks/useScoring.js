@@ -6,9 +6,10 @@ import {
   COUPLE_GOOD_MPH,
   COUPLE_BAD_MPH,
   ON_TIME_MINUTES,
-  WHISTLE_POSTS,
-  WHISTLE_WINDOW_MP,
-  WHISTLE_WINDOW_MS,
+  ROAD_CROSSINGS,
+  whistlePostFor,
+  WHISTLE_GRACE_MP,
+  WHISTLE_JUMP_MP,
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
@@ -29,7 +30,11 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const visit = useRef(null);
   const line = useRef({ open: false, over: false, fromMp: 0 });
   const arrived = useRef(new Set());
-  const whistle = useRef(null);
+  // Every pull of the cord this leg, by the milepost it was blown at and its
+  // order; the crossings already judged this leg; and, for each whistle board,
+  // the count of blows made before the train last came up to it — so only a blow
+  // made on the present approach is counted for the crossing ahead.
+  const whistle = useRef({ blows: [], judged: new Set(), armed: {} });
   const prevMp = useRef(mp);
   const dirRef = useRef(direction);
   dirRef.current = direction;
@@ -72,7 +77,7 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
     visit.current = null;
     line.current = { open: false, over: false, fromMp: 0 };
     arrived.current = new Set();
-    whistle.current = null;
+    whistle.current = { blows: [], judged: new Set(), armed: {} };
     setGen((g) => g + 1);
   }, []);
 
@@ -135,35 +140,45 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
     else add(-5, "Late arrival");
   }, [atStation, clockMinutes, active]);
 
-  // The W signs at the highway crossings: a whistle blown on the approach earns
-  // its points, a crossing passed without one loses them.
+  // The W signs at the highway crossings. A crossing is judged once a leg, as the
+  // engine first passes over it: a whistle blown between the W board governing
+  // that approach and the crossing earns the points, none loses them. Time plays
+  // no part — a slow approach, a stop or a pause between the board and the road
+  // is still the same approach.
   useEffect(() => {
     const prev = prevMp.current;
     prevMp.current = mp;
     if (!active || prev === mp) return;
+    if (Math.abs(mp - prev) > WHISTLE_JUMP_MP) return;
     const dir = Math.sign(mp - prev);
-    if (!dir) return;
-    WHISTLE_POSTS.forEach((post) => {
-      const approachPost = dir > 0 ? post.mp < post.crossing : post.mp > post.crossing;
-      if (!approachPost) return;
-      const crossedRoad = dir > 0 ? prev < post.crossing && mp >= post.crossing : prev > post.crossing && mp <= post.crossing;
-      if (!crossedRoad) return;
-      const w = whistle.current;
-      const zoneMp = Math.max(WHISTLE_WINDOW_MP, Math.abs(post.crossing - post.mp) + 0.1);
-      const blown =
-        w &&
-        Date.now() - w.t < WHISTLE_WINDOW_MS &&
-        (dir > 0
-          ? w.mp <= post.crossing + 0.02 && w.mp >= post.crossing - zoneMp
-          : w.mp >= post.crossing - 0.02 && w.mp <= post.crossing + zoneMp);
-      if (blown) add(5, `Whistled for crossing (MP ${post.crossing.toFixed(2)})`);
-      else add(-5, `No whistle for crossing (MP ${post.crossing.toFixed(2)})`);
+    const w = whistle.current;
+    const passed = (at) => (dir > 0 ? prev < at && mp >= at : prev > at && mp <= at);
+
+    // Coming up to a board starts its approach: blows before this do not count.
+    ROAD_CROSSINGS.forEach((crossing) => {
+      const post = whistlePostFor(crossing, dir);
+      if (!post || post.crossing !== crossing) return;
+      if (passed(post.mp - dir * WHISTLE_GRACE_MP)) w.armed[`${dir}:${post.mp}`] = w.blows.length;
+    });
+
+    ROAD_CROSSINGS.forEach((crossing) => {
+      if (!passed(crossing) || w.judged.has(crossing)) return;
+      w.judged.add(crossing);
+      const post = whistlePostFor(crossing, dir);
+      if (!post) return;
+      const from = post.mp - dir * WHISTLE_GRACE_MP;
+      const since = w.armed[`${dir}:${post.mp}`] || 0;
+      const blown = w.blows
+        .slice(since)
+        .some((b) => (dir > 0 ? b >= from && b <= crossing : b <= from && b >= crossing));
+      if (blown) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
+      else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
     });
   }, [mp, active]);
 
   // The crew pulls the whistle cord; the watch reads where it was blown.
   const blowWhistle = useCallback((atMp) => {
-    whistle.current = { mp: atMp, t: Date.now() };
+    whistle.current.blows.push(atMp);
   }, []);
 
   // A drawbar closing, at the speed the move was making as it came up to the car.

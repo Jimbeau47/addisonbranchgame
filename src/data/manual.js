@@ -297,7 +297,7 @@ export const MANUAL_PARTS = [
           {
             t: "ul",
             items: [
-              "Sound turns every whistle, bell and drawbar in the run on or off. Switching it off silences whatever is ringing at that moment.",
+              "Sound turns every whistle, bell and drawbar in the run on or off. Switching it off silences whatever is ringing at that moment; the whistle can still be blown and still counts at the crossings.",
               "Whistle and Bell are worked from the console, from RB and LB on a pad. Both are recorded steam-era sounds, never synthesised.",
               "A coupling is heard when the drawbar actually closes, whether you drove up to a cut or shoved one home.",
               "S saves a picture of the window as it stands, including the overlays, written to your downloads with a timestamp."

@@ -56,6 +56,13 @@ const RIVER = [
   [6.95, -540]
 ];
 
+// A whistle board as a structure in plan feet: thin along the rails, wide across
+// them. `facing` is the side along x its W is painted on: the plan's x runs west,
+// so a westbound train comes on from the east, the +x side.
+export function whistleBoard(p, dir) {
+  return { kind: "sign", x: p.x, y: p.y - 0.83, w: 0.6, d: 1.65, h: 10.5, facing: dir > 0 ? 1 : -1 };
+}
+
 export function buildLineWorld(anchorMp) {
   const frame = frameAt(anchorMp);
   const lo = anchorMp - SPAN_MP;
@@ -88,13 +95,11 @@ export function buildLineWorld(anchorMp) {
   const buildings = [];
   const bridge = at(frame, 5.975);
   buildings.push({ kind: "bridge", x: bridge.x, y: bridge.y - 15, w: 66, d: 30 });
-  // The boards stand on the engineer's own side of the rails — the right of a
-  // train running forward, north of the line — and square across them, thin along
-  // the track and wide over it, so the face looks back down the line at the crew
-  // coming on instead of lying flat and showing the sky.
+  // Each whistle board stands on the engineer's own side for the trains it
+  // governs — north of the line for a westbound train, south for an eastbound
+  // one — square across the rails, and shows its W only to those trains.
   WHISTLE_POSTS.forEach((post) => {
-    const p = at(frame, post.mp, -19);
-    buildings.push({ kind: "sign", x: p.x, y: p.y - 0.83, w: 0.6, d: 1.65, h: 10.5 });
+    buildings.push(whistleBoard(at(frame, post.mp, post.dir > 0 ? -19 : 19), post.dir));
   });
   YARD_LIMITS.forEach((post) => {
     const p = at(frame, post.mp, -21);
