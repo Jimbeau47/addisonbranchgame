@@ -12,6 +12,7 @@ import LineWorldView from "@/components/sim/LineWorldView";
 import TracksidePass from "@/components/sim/TracksidePass";
 import StationWorkOverlay from "@/components/sim/StationWorkOverlay";
 import SlowDownWarning from "@/components/sim/SlowDownWarning";
+import SideView from "@/components/sim/SideView";
 
 const FILTER = {
   day: "none",
@@ -75,6 +76,18 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
           moves={moves}
           reverser={reverser}
         />
+        <SlowDownWarning mph={mph} />
+        <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
+      </section>
+    );
+  }
+
+  // The train side-on, rolling along the line like a train set on the table.
+  if (view === "side") {
+    return (
+      <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-[#cfe0e6] shadow-2xl ring-1 ring-white/10">
+        <SideView units={units} throttle={throttle} mph={mph} />
+        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="SIDE · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
         <SlowDownWarning mph={mph} />
         <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
       </section>
