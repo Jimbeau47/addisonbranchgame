@@ -150,8 +150,10 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       });
     };
 
-    // The drawbars the crew can open: a brass knob where each pair of cars meets.
-    const knobGeo = new THREE.SphereGeometry(0.75, 14, 10);
+    // The drawbars the crew can open: a small brass knob where each pair of cars
+    // meets, kept to the size of a coupler head so it does not spoil the train.
+    // An invisible grip round it stays big enough to find with the mouse.
+    const knobGeo = new THREE.SphereGeometry(0.3, 12, 8);
     const knobMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: gradient() });
     const knobLive = new THREE.MeshToonMaterial({ color: 0xfff1a8, gradientMap: gradient(), emissive: 0x6b4a00 });
     const knobInk = new THREE.MeshBasicMaterial({ color: 0x1b1714, side: THREE.BackSide });
@@ -169,7 +171,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         const grip = new THREE.Mesh(gripGeo, gripMat);
         g.add(k, ink, grip);
         knobGroup.add(g);
-        knobs.push({ g, k });
+        knobs.push({ g, k, grip });
       }
       return knobs[i];
     };
@@ -518,7 +520,9 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         const lit = key === picked || (hover && hover.kind === "coupler" && pairKey(...hover.pair) === key);
         k.k.material = lit ? knobLive : knobMat;
         const far = camera.position.distanceTo(k.g.position);
-        k.g.scale.setScalar(Math.max(1, far / 70) * (lit ? 1.5 : 1));
+        const size = Math.max(1, far / 160) * (lit ? 1.35 : 1);
+        k.g.scale.setScalar(size);
+        k.grip.scale.setScalar(Math.max(1, far / 70) / size);
       });
       for (let i = cps.length; i < knobs.length; i++) knobs[i].g.visible = false;
       line.stands.forEach((st) => {

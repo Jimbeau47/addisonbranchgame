@@ -4,7 +4,7 @@ import StationSchematic from "@/components/sim/StationSchematic";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { STATIONS } from "@/data/branch";
 import ConsistStrip from "@/components/ops/ConsistStrip";
-import WaybillList from "@/components/ops/WaybillList";
+import WaybillStack from "@/components/ops/WaybillStack";
 import StationWork from "@/components/ops/StationWork";
 
 // `plan` carries what the station plans need to show the yard as it stands —
@@ -69,7 +69,7 @@ export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, 
         </Dialog>
       )}
       <ConsistStrip consist={consist} />
-      <WaybillList cars={dirCars} />
+      <WaybillStack cars={dirCars} direction={direction} />
       <div className="border-t border-neutral-800 pt-3">
         <StationWork cars={dirCars} atStation={atStation} onSpot={onSpot} onPull={onPull} />
       </div>

@@ -1120,7 +1120,7 @@ export default function Game() {
       </header>
 
       <div className="flex min-h-0 flex-1 gap-2 px-3 pb-3">
-        <div className="w-24 shrink-0 sm:w-28 xl:w-32">
+        <div className="w-32 shrink-0 sm:w-36 xl:w-40">
           <EngineerConsole
             throttle={throttle}
             setThrottle={setThrottle}
@@ -1131,6 +1131,9 @@ export default function Game() {
             paused={paused}
             setPaused={setPaused}
             gamepad={gamepad}
+            soundOn={soundOn}
+            onWhistle={playWhistle}
+            onBell={playBell}
           />
         </div>
 
@@ -1183,8 +1186,6 @@ export default function Game() {
             setTimeScale={setTimeScale}
             soundOn={soundOn}
             onToggleSound={toggleSound}
-            onWhistle={playWhistle}
-            onBell={playBell}
             planFit={planFit || planPanned}
             onTogglePlanFit={cycleStation}
           />

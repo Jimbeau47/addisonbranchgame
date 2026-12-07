@@ -1,6 +1,6 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
-import { Volume2, VolumeX, Megaphone, Bell } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 
 const VIEWS = [
   { id: "cab", label: "Cab" },
@@ -13,7 +13,7 @@ const VIEWS = [
 // The branch is walked at real time in a yard and at 3× out on the line.
 const RATES = [1, 3];
 
-export default function ViewControls({ view, setView, timeScale, setTimeScale, soundOn, onToggleSound, onWhistle, onBell, planFit, onTogglePlanFit }) {
+export default function ViewControls({ view, setView, timeScale, setTimeScale, soundOn, onToggleSound, planFit, onTogglePlanFit }) {
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2 shadow-xl">
       <div className="text-[9px] font-semibold uppercase tracking-widest text-amber-300/90">View</div>
@@ -40,13 +40,11 @@ export default function ViewControls({ view, setView, timeScale, setTimeScale, s
         ))}
       </div>
       <div className="mt-auto grid gap-1">
+        {/* The whistle and bell ride with the throttle and brake in the cab
+            controls; the sound switch stays here with the view. */}
         <Button size="sm" variant={soundOn ? "default" : "outline"} onClick={onToggleSound} className="h-7 text-xs">
           {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />} Sound
         </Button>
-        {/* The whistle is always to hand: with the sound off it is still blown and
-            still counts for the crossings, it just is not heard. */}
-        <Button size="sm" variant="outline" onClick={onWhistle} className="h-7 text-xs"><Megaphone className="h-3 w-3" /> Whistle</Button>
-        <Button size="sm" variant="outline" onClick={onBell} disabled={!soundOn} className="h-7 text-xs"><Bell className="h-3 w-3" /> Bell</Button>
       </div>
     </div>
   );
