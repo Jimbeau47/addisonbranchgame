@@ -63,12 +63,16 @@ const mainLine = {
   throatY: MAIN_Y
 };
 
-// The industry a car was loaded at, named first by the station's own industry
-// and otherwise by the sort of structure its type is worked at.
+// The industry a car is worked at: first the one its own waybill names — where
+// it is loaded when it is waiting at its origin, where it is bound otherwise —
+// then the station's own industry, then the sort of structure its type is worked at.
 function industryFor(stationKey, buildings, car) {
+  const atOrigin = car.origin === stationKey && car.status !== "delivered";
+  const billed = atOrigin ? car.originIndustry : car.destIndustry;
   const named = STATIONS[stationKey] && STATIONS[stationKey].industry;
-  if (named) {
-    const hit = buildings.find((b) => b.name.toLowerCase() === named.toLowerCase());
+  for (const name of [billed, named]) {
+    if (!name) continue;
+    const hit = buildings.find((b) => b.name.toLowerCase() === name.toLowerCase());
     if (hit) return hit;
   }
   const kinds = SPOT_FOR[car.type] || [];
@@ -79,7 +83,7 @@ function industryFor(stationKey, buildings, car) {
 // on the plan can be judged against the spot the waybill calls for.
 export function industryMp(stationKey, car) {
   if (!stationKey || !car) return null;
-  const hit = industryFor(stationKey, stationBuildings(stationKey), car);
+  const hit = industryFor(stationKey, stationBuildings(stationKey), { ...car, status: "delivered" });
   return hit && hit.mp != null ? hit.mp : null;
 }
 
@@ -124,17 +128,42 @@ export function spotCars(stationKey, tracks = [], cars = []) {
     const [lo, hi] = clearRange(track);
     const railLo = lo + END_CLEAR_FT;
     const railHi = hi - END_CLEAR_FT;
-    const total = items.reduce((s, i) => s + i.len, 0) + GAP_FT * (items.length - 1);
-    const centre = items.reduce((s, i) => s + i.target, 0) / items.length;
-    // Centre the cut on the spot, then keep the whole cut on the rails so no
-    // car hangs off the end of the track.
-    let cursor = Math.min(Math.max(centre - total / 2, railLo), Math.max(railLo, railHi - total));
     const pts = sidingPoints(track);
+    // Cars bound for the same spot stand as one cut centred on it; cuts for
+    // different industries on the same track each stand at their own, slid
+    // apart only as far as they need to clear one another.
+    const groups = new Map();
     items.forEach((i) => {
-      const x = cursor + i.len / 2;
-      cursor += i.len + GAP_FT;
-      const pos = centerAt(pts, x) || { y: track.y, angle: 0 };
-      placed.push({ car: i.car, x, y: pos.y, angle: pos.angle, len: i.len, trackId: track.id, pts });
+      const key = Math.round(i.target);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(i);
+    });
+    const cuts = [...groups.values()]
+      .map((list) => {
+        const total = list.reduce((s, i) => s + i.len, 0) + GAP_FT * (list.length - 1);
+        return { list, total, start: list[0].target - total / 2 };
+      })
+      .sort((a, b) => a.start - b.start);
+    // Lay them from the low end, never overlapping, then pull the whole line back
+    // onto the rails if it runs off the high end.
+    let floor = railLo;
+    cuts.forEach((c) => {
+      c.start = Math.max(c.start, floor);
+      floor = c.start + c.total + GAP_FT;
+    });
+    let ceil = railHi;
+    [...cuts].reverse().forEach((c) => {
+      c.start = Math.max(railLo, Math.min(c.start, ceil - c.total));
+      ceil = c.start - GAP_FT;
+    });
+    cuts.forEach((c) => {
+      let cursor = c.start;
+      c.list.forEach((i) => {
+        const x = cursor + i.len / 2;
+        cursor += i.len + GAP_FT;
+        const pos = centerAt(pts, x) || { y: track.y, angle: 0 };
+        placed.push({ car: i.car, x, y: pos.y, angle: pos.angle, len: i.len, trackId: track.id, pts });
+      });
     });
   });
 

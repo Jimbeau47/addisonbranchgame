@@ -1,10 +1,17 @@
-import React from "react";
+import React, { useState } from "react";
 import Schematic from "@/components/Schematic";
+import StationSchematic from "@/components/sim/StationSchematic";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { STATIONS } from "@/data/branch";
 import ConsistStrip from "@/components/ops/ConsistStrip";
 import WaybillList from "@/components/ops/WaybillList";
 import StationWork from "@/components/ops/StationWork";
 
-export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, onPull, direction = "west", onStartRun }) {
+// `plan` carries what the station plans need to show the yard as it stands —
+// the equipment, how the switches are lined, the track the train is on — so a
+// station named on the schematic opens its own plan over the waybills.
+export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, onPull, direction = "west", onStartRun, plan = null }) {
+  const [peek, setPeek] = useState(null);
   const dirCars = cars.filter((c) => !c.direction || c.direction === direction);
   const delivered = dirCars.filter((c) => c.status === "delivered").length;
   const isWest = direction !== "east";
@@ -41,7 +48,26 @@ export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, 
           ? "Westbound local · Leicester Jct (MP 0.0) to Larrabee's Point (MP 13.49) · ±20 ft industry spot"
           : "Eastbound local · Larrabee's Point (MP 13.49) to Leicester Jct (MP 0.0) · ±20 ft industry spot"}
       </p>
-      <Schematic mp={mp} atStation={atStation} cars={dirCars} />
+      <Schematic mp={mp} atStation={atStation} cars={dirCars} onStation={plan ? setPeek : undefined} />
+      {plan && (
+        <Dialog open={!!peek} onOpenChange={(o) => !o && setPeek(null)}>
+          <DialogContent className="flex h-[85vh] w-[95vw] max-w-[95vw] flex-col gap-0 overflow-hidden p-0">
+            <DialogTitle className="sr-only">{peek ? `${STATIONS[peek].name} station plan` : "Station plan"}</DialogTitle>
+            {peek && (
+              <StationSchematic
+                stationKey={peek}
+                mp={mp}
+                trainTrack={plan.track}
+                units={plan.units}
+                turnouts={plan.turnouts}
+                broken={plan.broken}
+                fit
+                panel={false}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
       <ConsistStrip consist={consist} />
       <WaybillList cars={dirCars} />
       <div className="border-t border-neutral-800 pt-3">

@@ -463,6 +463,12 @@ export default function Game() {
   // points really lead over: the move is held at it and couples up there, never
   // run through.
   const contacts = contactsByDirection(placed, equipment, turnouts);
+  // What a station plan opened from the waybills shows: every car on the branch
+  // where it stands, and the switches as they are lined.
+  const wayPlan = useMemo(
+    () => ({ units: mapUnits, turnouts, track: telemetry.track, broken }),
+    [mapUnits, turnouts, telemetry.track, broken]
+  );
 
   // Switches with equipment standing on their points. Held as a signature so the
   // plan's trackwork is only rebuilt when the lock actually changes, not on every
@@ -1190,7 +1196,7 @@ export default function Game() {
           <DialogHeader>
             <DialogTitle>Waybills & Schematic</DialogTitle>
           </DialogHeader>
-          <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} />
+          <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
         </DialogContent>
       </Dialog>
 
@@ -1219,7 +1225,7 @@ export default function Game() {
         subtitle="Billed on the branch · west end Larrabee's Point pier · no lake crossing"
         onClose={() => setDocView(null)}
       >
-        <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} />
+        <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
       </PlanDocumentViewer>
 
       <TrainOrdersPanel

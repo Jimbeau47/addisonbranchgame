@@ -5,6 +5,8 @@ import { buildLine, showSwitches, GROUND_Y } from "@/lib/three3d/lineScene";
 import { makeUnitModel, workRods, STACK_LOCAL, DRIVER_R } from "@/lib/three3d/rollingStock";
 import { onTrack, FT } from "@/lib/three3d/worldPath";
 import { gradient } from "@/lib/three3d/toonKit";
+import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
+import { LOCO } from "@/data/cars";
 
 // The train in 3D, drawn like a hand-inked cartoon: the real line under it, its
 // sidings and switches, the stations and the country round them. The camera
@@ -36,15 +38,22 @@ const RIG = {
 
 const modelKey = (u) => `${u.id}|${u.type}|${u.number || ""}|${u.color || ""}|${Math.round(u.len || 0)}`;
 
-export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnouts = {} }) {
+// A drawbar between two units, found where their ends meet on the rails.
+const COUPLER_Y = 2.9;
+
+export default function TrainView3D({ units = [], scenery = null, throttle = 0, mph = 0, turnouts = {}, stationKey = null, broken = null, onTurnout, onUncouple, couplerKey = null }) {
   const hostRef = useRef(null);
   const [mode, setMode] = useState("chase");
-  const live = useRef({ units, throttle, mph, turnouts, mode });
+  const [hint, setHint] = useState(null);
+  // Everything drawn: the train and the cars about it, and any car standing at an
+  // industry elsewhere on the branch.
+  const drawn = scenery || units;
+  const live = useRef({});
   const seen = useRef(new Map());
 
   // Each unit's last report and the rate it was moving along its own track.
   const now = performance.now();
-  units.forEach((u) => {
+  drawn.forEach((u) => {
     const prev = seen.current.get(u.id);
     if (!prev || prev.mp !== u.mp || prev.track !== u.track) {
       let vel = 0;
@@ -55,7 +64,7 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
       seen.current.set(u.id, { mp: u.mp, track: u.track, t: now, vel });
     }
   });
-  live.current = { units, throttle, mph, turnouts, mode };
+  live.current = { units: drawn, near: units, throttle, mph, turnouts, mode, stationKey, broken, onTurnout, onUncouple, couplerKey };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -141,6 +150,147 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
       });
     };
 
+    // The drawbars the crew can open: a brass knob where each pair of cars meets.
+    const knobGeo = new THREE.SphereGeometry(0.75, 14, 10);
+    const knobMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: gradient() });
+    const knobLive = new THREE.MeshToonMaterial({ color: 0xfff1a8, gradientMap: gradient(), emissive: 0x6b4a00 });
+    const knobInk = new THREE.MeshBasicMaterial({ color: 0x1b1714, side: THREE.BackSide });
+    const gripGeo = new THREE.SphereGeometry(2.4, 8, 6);
+    const gripMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const knobs = [];
+    const knobGroup = new THREE.Group();
+    scene.add(knobGroup);
+    const knobAt = (i) => {
+      while (knobs.length <= i) {
+        const g = new THREE.Group();
+        const k = new THREE.Mesh(knobGeo, knobMat);
+        const ink = new THREE.Mesh(knobGeo, knobInk);
+        ink.scale.setScalar(1.18);
+        const grip = new THREE.Mesh(gripGeo, gripMat);
+        g.add(k, ink, grip);
+        knobGroup.add(g);
+        knobs.push({ g, k });
+      }
+      return knobs[i];
+    };
+
+    // Where a unit's two ends stand on its rails, at the milepost it is drawn at.
+    const drawnAt = new Map();
+    const endsOf = (u) => {
+      const mp = drawnAt.has(u.id) ? drawnAt.get(u.id) : u.mp;
+      const half = (u.len || 40) / 2 / FT;
+      return [onTrack(u.track, mp - half), onTrack(u.track, mp + half)];
+    };
+    const meeting = (a, b) => {
+      const ea = endsOf(a);
+      const eb = endsOf(b);
+      let best = null;
+      ea.forEach((p) =>
+        eb.forEach((q) => {
+          const d = Math.hypot(p.x - q.x, p.z - q.z);
+          if (!best || d < best.d) best = { d, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+        })
+      );
+      return best;
+    };
+    // Every drawbar that may be opened: between the coupled units of the train
+    // while it is at a station, and between the cars of a string standing alone.
+    const couplersOf = (list, atStation, brokenSet) => {
+      const out = [];
+      if (atStation) {
+        for (let i = 0; i < list.length - 1; i++) {
+          const a = list[i];
+          const b = list[i + 1];
+          if (a.attached && b.attached) out.push({ a, b });
+        }
+      }
+      if (brokenSet) {
+        const byTrack = new Map();
+        list
+          .filter((u) => !u.attached)
+          .forEach((u) => {
+            const k = u.track || "main";
+            if (!byTrack.has(k)) byTrack.set(k, []);
+            byTrack.get(k).push(u);
+          });
+        byTrack.forEach((l) => {
+          const sorted = [...l].sort((x, y) => x.mp - y.mp);
+          for (let i = 0; i < sorted.length - 1; i++) {
+            const a = sorted[i];
+            const b = sorted[i + 1];
+            const gap = Math.abs(b.mp - a.mp) * FT - ((a.len || 40) + (b.len || 40)) / 2;
+            if (gap > COUPLE_FT || brokenSet.has(pairKey(a.id, b.id))) continue;
+            out.push({ a, b });
+          }
+        });
+      }
+      return out;
+    };
+
+    // Picking: a click (not a drag of the camera) on a switch stand throws it,
+    // on a coupler knob opens that drawbar. The cursor shows what is under it.
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let hover = null;
+    const pick = (ev) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const targets = [...line.stands.map((st) => st.group), ...knobs.filter((k) => k.g.visible).map((k) => k.g)];
+      const hits = ray.intersectObjects(targets, true);
+      for (const h of hits) {
+        let o = h.object;
+        while (o && !o.userData.standId && !o.userData.pair) o = o.parent;
+        if (!o) continue;
+        if (o.userData.standId) return { kind: "switch", id: o.userData.standId };
+        return { kind: "coupler", pair: o.userData.pair };
+      }
+      return null;
+    };
+    const describe = (h) => {
+      if (!h) return null;
+      if (h.kind === "switch") {
+        const lined = (live.current.turnouts[h.id] || "main") === "main";
+        return `Switch lined for the ${lined ? "main" : "siding"} · click to line it for the ${lined ? "siding" : "main"}`;
+      }
+      const name = (id) => {
+        const u = (live.current.near || []).find((x) => x.id === id);
+        if (u && u.type === "loco") return `engine ${LOCO.number || 145}`;
+        return u && u.number ? String(u.number) : id;
+      };
+      return `Coupler ${name(h.pair[0])} · ${name(h.pair[1])} · click to cut here`;
+    };
+    let downAt = null;
+    const onDown = (ev) => {
+      downAt = { x: ev.clientX, y: ev.clientY };
+    };
+    const onUp = (ev) => {
+      if (!downAt || Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 5) return;
+      downAt = null;
+      const h = pick(ev);
+      if (!h) return;
+      const cur = live.current;
+      if (h.kind === "switch" && cur.onTurnout) {
+        cur.onTurnout(h.id, (cur.turnouts[h.id] || "main") === "siding" ? "main" : "siding");
+      } else if (h.kind === "coupler" && cur.onUncouple) {
+        cur.onUncouple(h.pair[0], h.pair[1]);
+      }
+    };
+    let moveEv = null;
+    const onMove = (ev) => {
+      moveEv = ev;
+    };
+    const onLeave = () => {
+      moveEv = null;
+      hover = null;
+      setHint(null);
+      renderer.domElement.style.cursor = "";
+    };
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
+    renderer.domElement.addEventListener("pointermove", onMove);
+    renderer.domElement.addEventListener("pointerleave", onLeave);
+
     // Smoke and steam.
     const puffs = [];
     const puffGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -172,6 +322,7 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
       const report = seen.current.get(u.id);
       const ahead = report ? Math.min(0.25, (t - report.t) / 1000) * report.vel : 0;
       const mp = u.mp + ahead;
+      drawnAt.set(u.id, mp);
       const pol = u.pol || 1;
       const out = [];
       entry.model.pieces.forEach((p) => {
@@ -230,7 +381,7 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
     const loop = (t) => {
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t;
-      const { units: list, throttle: thr, mph: v, turnouts: tos, mode: want } = live.current;
+      const { units: list, near, throttle: thr, mph: v, turnouts: tos, mode: want, stationKey: atStation, broken: brokenSet, couplerKey: picked } = live.current;
       syncModels(list);
       showSwitches(line.stands, tos);
 
@@ -354,6 +505,38 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
         sun.position.copy(controls.target).add(new THREE.Vector3(140, 260, 200));
         sun.target.position.copy(controls.target);
       }
+      // Set the coupler knobs where the drawbars are, sized to stay findable.
+      const cps = couplersOf(near || [], !!atStation, brokenSet);
+      cps.forEach((c, i) => {
+        const m = meeting(c.a, c.b);
+        const k = knobAt(i);
+        k.g.visible = !!m;
+        if (!m) return;
+        k.g.position.set(m.x, COUPLER_Y, m.z);
+        const key = pairKey(c.a.id, c.b.id);
+        k.g.userData.pair = [c.a.id, c.b.id];
+        const lit = key === picked || (hover && hover.kind === "coupler" && pairKey(...hover.pair) === key);
+        k.k.material = lit ? knobLive : knobMat;
+        const far = camera.position.distanceTo(k.g.position);
+        k.g.scale.setScalar(Math.max(1, far / 70) * (lit ? 1.5 : 1));
+      });
+      for (let i = cps.length; i < knobs.length; i++) knobs[i].g.visible = false;
+      line.stands.forEach((st) => {
+        const lit = hover && hover.kind === "switch" && hover.id === st.id;
+        st.group.scale.setScalar(lit ? 1.35 : 1);
+      });
+      if (moveEv) {
+        const h = pick(moveEv);
+        moveEv = null;
+        const same = (h && hover && h.kind === hover.kind && (h.id || h.pair.join()) === (hover.id || hover.pair.join())) || (!h && !hover);
+        if (!same) {
+          hover = h;
+          renderer.domElement.style.cursor = h ? "pointer" : "";
+        }
+      }
+      // Kept current every frame, so a switch just thrown reads its new way.
+      setHint(describe(hover));
+
       hills.position.set(camera.position.x, 0, camera.position.z);
       controls.update();
       // A building between the camera and the train brings the camera in front
@@ -387,6 +570,11 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
+      renderer.domElement.removeEventListener("pointermove", onMove);
+      renderer.domElement.removeEventListener("pointerleave", onLeave);
+      scene.remove(knobGroup);
       controls.dispose();
       puffs.forEach((q) => {
         q.m.dispose();
@@ -401,6 +589,11 @@ export default function TrainView3D({ units = [], throttle = 0, mph = 0, turnout
   return (
     <>
       <div ref={hostRef} className="absolute inset-0" aria-label="3D view of the train" />
+      {hint && (
+        <div className="pointer-events-none absolute bottom-12 left-3 z-10 rounded-md bg-neutral-950/85 px-2.5 py-1 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40">
+          {hint}
+        </div>
+      )}
       <div className="absolute bottom-3 left-3 z-10 flex flex-wrap gap-1.5">
         {CAMERAS.map((c) => (
           <button

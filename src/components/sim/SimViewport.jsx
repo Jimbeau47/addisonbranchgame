@@ -88,7 +88,18 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
     return (
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-[#cfe0e6] shadow-2xl ring-1 ring-white/10">
         <div className="absolute inset-0" style={{ filter: FILTER[condition] }}>
-          <TrainView3D units={units} throttle={throttle} mph={mph} turnouts={turnouts} />
+          <TrainView3D
+            units={units}
+            scenery={mapUnits.length ? mapUnits : units}
+            throttle={throttle}
+            mph={mph}
+            turnouts={turnouts}
+            stationKey={stationKey}
+            broken={broken}
+            onTurnout={onTurnout}
+            onUncouple={onUncouple}
+            couplerKey={couplerKey}
+          />
           <WeatherFX condition={condition} mode="tint" />
           <WeatherFX condition={condition} mode="particles" />
         </div>

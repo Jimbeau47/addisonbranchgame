@@ -12,10 +12,11 @@ function trunc(s, n) {
 }
 
 // Track diagram of the Addison Branch: main line, stations, industries and mileposts.
-export default function Schematic({ mp, atStation, cars = [] }) {
+// A station name given `onStation` is a button that opens that station's plan.
+export default function Schematic({ mp, atStation, cars = [], onStation }) {
   const tx = xFor(mp);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" aria-hidden="true">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" aria-hidden={onStation ? undefined : "true"}>
       <line x1={36} y1={MAIN_Y} x2={W - 36} y2={MAIN_Y} stroke="#57534e" strokeWidth={5} />
       <line x1={36} y1={MAIN_Y} x2={W - 36} y2={MAIN_Y} stroke="#a8a29e" strokeWidth={1.2} />
 
@@ -32,15 +33,43 @@ export default function Schematic({ mp, atStation, cars = [] }) {
           <g key={key}>
             <text x={x} y={LABEL_Y} textAnchor="middle" fontSize={6.5} fill="#d6d3d1" fontStyle="italic">{trunc(st.industry, 18)}</text>
             <circle cx={x} cy={MAIN_Y} r={isHere ? 7 : 5} fill={isHere ? "#fbbf24" : "#a8a29e"} stroke="#1c1917" strokeWidth={2} />
+            {onStation && (
+              <g
+                role="button"
+                tabIndex={0}
+                aria-label={`Open the ${st.name} station plan`}
+                onClick={() => onStation(key)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onStation(key);
+                  }
+                }}
+                className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-amber-300 [&:hover>rect]:fill-amber-400/15 [&:hover>rect]:stroke-amber-400/70"
+              >
+                <title>{`Open the ${st.name} station plan`}</title>
+                <rect
+                  x={x - 48}
+                  y={above ? MAIN_Y - 38 : LABEL_Y + 8}
+                  width={96}
+                  height={25}
+                  rx={3}
+                  fill="transparent"
+                  stroke="#78716c"
+                  strokeWidth={0.6}
+                  strokeDasharray="2 1.5"
+                />
+              </g>
+            )}
             {above ? (
               <>
-                <text x={x} y={MAIN_Y - 16} textAnchor="middle" fontSize={10} fontWeight={700} fill="#e7e5e4">{st.name}</text>
-                <text x={x} y={MAIN_Y - 28} textAnchor="middle" fontSize={7.5} fill="#a8a29e">MP {st.mp.toFixed(1)}</text>
+                <text x={x} y={MAIN_Y - 16} textAnchor="middle" fontSize={10} fontWeight={700} fill="#e7e5e4" pointerEvents="none">{st.name}</text>
+                <text x={x} y={MAIN_Y - 28} textAnchor="middle" fontSize={7.5} fill="#a8a29e" pointerEvents="none">MP {st.mp.toFixed(1)}</text>
               </>
             ) : (
               <>
-                <text x={x} y={LABEL_Y + 18} textAnchor="middle" fontSize={10} fontWeight={700} fill="#e7e5e4">{st.name}</text>
-                <text x={x} y={LABEL_Y + 30} textAnchor="middle" fontSize={7.5} fill="#a8a29e">MP {st.mp.toFixed(1)}</text>
+                <text x={x} y={LABEL_Y + 18} textAnchor="middle" fontSize={10} fontWeight={700} fill="#e7e5e4" pointerEvents="none">{st.name}</text>
+                <text x={x} y={LABEL_Y + 30} textAnchor="middle" fontSize={7.5} fill="#a8a29e" pointerEvents="none">MP {st.mp.toFixed(1)}</text>
               </>
             )}
             {waiting > 0 && (

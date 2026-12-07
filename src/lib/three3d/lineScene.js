@@ -58,8 +58,10 @@ function sweep(pts, profile, uScale = 8) {
       const B = [p.x + o1 * np.nx, y1, p.z + o1 * np.nz];
       const C = [q.x + o1 * nq.nx, y1, q.z + o1 * nq.nz];
       const D = [q.x + o0 * nq.nx, y0, q.z + o0 * nq.nz];
-      pos.push(...A, ...B, ...C, ...A, ...C, ...D);
-      uv.push(u0, v0, u0, v1, u1, v1, u0, v0, u1, v1, u1, v0);
+      // Wound so a flat strip faces the sky: a road or a river laid single-sided
+      // is seen from above, not from under the ground.
+      pos.push(...A, ...C, ...B, ...A, ...D, ...C);
+      uv.push(u0, v0, u1, v1, u0, v1, u0, v0, u1, v0, u1, v1);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -556,10 +558,18 @@ export function buildLine() {
     target.rotation.z = Math.PI / 2;
     target.position.set(0, 4.6, 0);
     g.add(target);
+    // A generous, unseen grip round the stand, so a click finds it from afar.
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.2, 7, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    grip.position.y = 3;
+    g.add(grip);
     g.position.set(w.x, GROUND_Y + 0.8, w.z);
     g.rotation.y = Math.atan2(-w.tz, w.tx);
+    g.userData.standId = id;
     root.add(g);
-    stands.push({ id, target });
+    stands.push({ id, target, group: g });
   };
   Object.keys(STATIONS).forEach((key) => {
     const st = STATIONS[key];

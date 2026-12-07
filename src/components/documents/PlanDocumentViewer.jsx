@@ -7,7 +7,8 @@ export default function PlanDocumentViewer({ open, title, subtitle, onClose, chi
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
-      if (e.key === "Escape") onClose();
+      // A dialog opened over the sheet (a station plan) closes first.
+      if (e.key === "Escape" && !document.querySelector('[role="dialog"][data-state="open"]')) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
