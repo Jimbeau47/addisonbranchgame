@@ -14,6 +14,8 @@ const TYPE = '"Courier New", Courier, monospace';
 const PAPER = "linear-gradient(176deg, #e6cb94 0%, #dcbd82 55%, #d2b073 100%)";
 const MONTHS = ["July", "August"];
 const PEEK = 6; // how many bills show an edge behind the top one
+const DX = 9; // how far each bill beneath stands out to the right
+const DY = 4; // and down
 
 function hash(text) {
   let h = 2166136261;
@@ -93,97 +95,102 @@ function Line({ label, children, className = "" }) {
   );
 }
 
+// The bill laid out landscape, so a whole one reads in the window at once: the
+// printed heading across the top, the route written in down the left, and the
+// conductor's pencil, the stack number and the receipt line down the right.
 function Bill({ car, seq }) {
   const date = billedOn(car);
   const note = workNote(car);
   const delivered = car.status === "delivered";
   return (
-    <div className="relative px-5 pb-4 pt-3 text-[#2a241c]">
-      <div className="flex items-end justify-between">
+    <div className="relative px-5 pb-3 pt-2.5 text-[#2a241c]">
+      <div className="flex items-end justify-between gap-4">
         <div className="flex items-end gap-2">
           <span className="font-serif text-[13px] font-bold">Car No.</span>
-          <span className="min-w-[5.5rem] border-b border-[#2a241c]/60 text-[26px] leading-none" style={{ fontFamily: HAND }}>
+          <span className="min-w-[5.5rem] border-b border-[#2a241c]/60 text-[24px] leading-none" style={{ fontFamily: HAND }}>
             {car.number}
           </span>
         </div>
-        <span className="mb-1 max-w-[7rem] truncate text-right text-[17px] leading-none" style={{ fontFamily: HAND }} title="Car initial">
+        <div className="text-center">
+          <div className="font-serif text-[17px] font-semibold leading-tight tracking-wide">Rutland Railroad</div>
+          <div className="font-serif text-[21px] font-semibold leading-none">Way-Bill.</div>
+        </div>
+        <span className="mb-1 w-[5.5rem] truncate text-right text-[16px] leading-none" style={{ fontFamily: HAND }} title="Car initial">
           {car.road}
         </span>
       </div>
+      <div className="mt-2 border-t-[3px] border-double border-[#2a241c]/70" />
 
-      <div className="mt-2 border-y-[3px] border-double border-[#2a241c]/70 py-1.5 text-center">
-        <div className="font-serif text-[20px] font-semibold tracking-wide">Rutland Railroad</div>
-        <div className="font-serif text-[24px] font-semibold leading-tight">Way-Bill.</div>
-      </div>
-
-      <div className="mt-3 space-y-2.5">
-        <Line label="From">
-          <span
-            className="inline-block -rotate-1 text-[19px] font-extrabold uppercase leading-none tracking-wide text-[#5b2a6e]/85"
-            style={{ fontFamily: STAMP }}
-          >
-            {nameOf(car.origin)}, {stateOf(car.origin).toUpperCase()}
-          </span>
-        </Line>
-        <Line label="To">
-          <span className="text-[22px] leading-none" style={{ fontFamily: HAND }}>
-            {nameOf(car.dest)} {stateOf(car.dest)}
-          </span>
-        </Line>
-        <Line label="Via">
-          <span className="text-[15px] leading-none" style={{ fontFamily: HAND }}>
-            Addison Br.
-          </span>
-        </Line>
-        <Line label="Consignee">
-          <span className="text-[17px] leading-none" style={{ fontFamily: HAND }}>
-            {car.destIndustry}
-          </span>
-        </Line>
-        <div className="flex justify-end">
-          <span className="border-b border-dotted border-[#2a241c]/60 pl-10 text-[22px] leading-none" style={{ fontFamily: HAND }}>
-            {date.long} <span className="text-[15px]">1949</span>
-          </span>
-        </div>
-      </div>
-
-      <p className="mt-3 text-[8.5px] font-bold leading-snug tracking-tight" style={{ fontFamily: TYPE }}>
-        N.B.—Make separate Way-Bills for each Car.
-        <span className="block pl-8">Each Conductor will sign his name below.</span>
-      </p>
-
-      <div className="mt-3 -rotate-2 pl-6 text-[24px] leading-none text-[#2a241c]/55" style={{ fontFamily: HAND }}>
-        {ladingFor(car)} {date.short}
-      </div>
-
-      <div className="mt-3 flex items-center gap-4">
-        <div
-          className="flex h-14 w-12 shrink-0 items-center justify-center rounded-[50%] border-[1.5px] border-[#2a241c]/80 text-[24px]"
-          style={{ fontFamily: HAND }}
-          title="Order in the stack"
-        >
-          {seq}
-        </div>
-        {note && (
-          <div className="min-w-0 text-[15px] leading-tight text-[#2a241c]/70" style={{ fontFamily: HAND }}>
-            {note}
+      <div className="mt-2.5 grid grid-cols-[1.25fr_1fr] gap-6">
+        <div className="space-y-2">
+          <Line label="From">
+            <span
+              className="inline-block -rotate-1 text-[18px] font-extrabold uppercase leading-none tracking-wide text-[#5b2a6e]/85"
+              style={{ fontFamily: STAMP }}
+            >
+              {nameOf(car.origin)}, {stateOf(car.origin).toUpperCase()}
+            </span>
+          </Line>
+          <Line label="To">
+            <span className="text-[20px] leading-none" style={{ fontFamily: HAND }}>
+              {nameOf(car.dest)} {stateOf(car.dest)}
+            </span>
+          </Line>
+          <Line label="Via">
+            <span className="text-[15px] leading-none" style={{ fontFamily: HAND }}>
+              Addison Br.
+            </span>
+          </Line>
+          <Line label="Consignee">
+            <span className="text-[16px] leading-none" style={{ fontFamily: HAND }}>
+              {car.destIndustry}
+            </span>
+          </Line>
+          <div className="flex justify-end">
+            <span className="border-b border-dotted border-[#2a241c]/60 pl-10 text-[20px] leading-none" style={{ fontFamily: HAND }}>
+              {date.long} <span className="text-[14px]">1949</span>
+            </span>
           </div>
-        )}
+        </div>
+
+        <div className="flex min-w-0 flex-col">
+          <p className="text-[8.5px] font-bold leading-snug tracking-tight" style={{ fontFamily: TYPE }}>
+            N.B.—Make separate Way-Bills for each Car.
+            <span className="block pl-6">Each Conductor will sign his name below.</span>
+          </p>
+          <div className="mt-2 -rotate-2 pl-4 text-[22px] leading-none text-[#2a241c]/55" style={{ fontFamily: HAND }}>
+            {ladingFor(car)} {date.short}
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            <div
+              className="flex h-12 w-11 shrink-0 items-center justify-center rounded-[50%] border-[1.5px] border-[#2a241c]/80 text-[22px]"
+              style={{ fontFamily: HAND }}
+              title="Order in the stack"
+            >
+              {seq}
+            </div>
+            {note && (
+              <div className="min-w-0 text-[14px] leading-tight text-[#2a241c]/70" style={{ fontFamily: HAND }}>
+                {note}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {delivered && (
         <div
-          className="pointer-events-none absolute right-4 top-1/2 -rotate-12 rounded border-[3px] border-[#7a2430]/75 px-2 py-0.5 text-[22px] font-extrabold uppercase tracking-widest text-[#7a2430]/75"
+          className="pointer-events-none absolute right-8 top-1/2 -rotate-12 rounded border-[3px] border-[#7a2430]/75 px-2 py-0.5 text-[22px] font-extrabold uppercase tracking-widest text-[#7a2430]/75"
           style={{ fontFamily: STAMP }}
         >
           Delivered
         </div>
       )}
 
-      <div className="mt-4 flex items-end gap-2 text-[11px] font-bold" style={{ fontFamily: TYPE }}>
+      <div className="mt-3 flex items-end gap-2 text-[11px] font-bold" style={{ fontFamily: TYPE }}>
         <span className="shrink-0">Date Way-Bill received</span>
         <span className="min-w-0 flex-1 border-b border-dotted border-[#2a241c]/60 text-[15px] font-normal leading-none" style={{ fontFamily: HAND }}>
-          {delivered ? `${date.long} 1949` : " "}
+          {delivered ? `${date.long} 1949` : "\u00a0"}
         </span>
       </div>
     </div>
@@ -222,14 +229,25 @@ export default function WaybillStack({ cars, direction = "west" }) {
 
   return (
     <div className="flex flex-col items-center gap-2">
+      <div className="flex items-center gap-2 text-xs text-neutral-300">
+        <button type="button" onClick={back} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Previous waybill">
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="min-w-[6.5rem] text-center font-mono tabular-nums">
+          Bill {at + 1} of {order.length}
+        </span>
+        <button type="button" onClick={next} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Next waybill">
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
       <div
         role="group"
         aria-roledescription="stack of waybills"
         aria-label={`Waybill for car ${top.number}, ${at + 1} of ${order.length}`}
         tabIndex={0}
         onKeyDown={onKey}
-        className="relative w-[320px] max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-        style={{ paddingRight: depth * 7, paddingBottom: depth * 10 }}
+        className="relative w-[600px] max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        style={{ paddingRight: depth * DX, paddingBottom: depth * DY }}
       >
         {/* The bills beneath, deepest first, each standing a little out from the
             one above it — only their edges show, and a click draws one up. */}
@@ -246,10 +264,10 @@ export default function WaybillStack({ cars, direction = "west" }) {
               title={`Car ${car.number}`}
               className="absolute rounded-[2px] shadow-[0_1px_3px_rgba(0,0,0,0.45)] ring-1 ring-[#8a6a3a]/40 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               style={{
-                left: d * 7,
-                top: d * 10,
-                right: (depth - d) * 7,
-                bottom: (depth - d) * 10,
+                left: d * DX,
+                top: d * DY,
+                right: (depth - d) * DX,
+                bottom: (depth - d) * DY,
                 background: PAPER,
                 filter: `brightness(${1 - d * 0.035})`,
                 transform: `rotate(${(hash(car.id) % 5) * 0.35 - 0.7}deg)`
@@ -266,17 +284,6 @@ export default function WaybillStack({ cars, direction = "west" }) {
         >
           <Bill car={top} seq={order.indexOf(top) + 1} />
         </motion.div>
-      </div>
-      <div className="flex items-center gap-2 text-xs text-neutral-300">
-        <button type="button" onClick={back} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Previous waybill">
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="min-w-[6.5rem] text-center font-mono tabular-nums">
-          Bill {at + 1} of {order.length}
-        </span>
-        <button type="button" onClick={next} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Next waybill">
-          <ChevronRight className="h-4 w-4" />
-        </button>
       </div>
     </div>
   );

@@ -1216,7 +1216,6 @@ export default function Game() {
       <PlanDocumentViewer
         open={docView === "waybills"}
         title="Waybills"
-        subtitle="Billed on the branch · west end Larrabee's Point pier · no lake crossing"
         onClose={() => setDocView(null)}
       >
         <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />

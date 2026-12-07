@@ -16,7 +16,7 @@ function trunc(s, n) {
 export default function Schematic({ mp, atStation, cars = [], onStation }) {
   const tx = xFor(mp);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" aria-hidden={onStation ? undefined : "true"}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto max-h-[140px] w-full" aria-hidden={onStation ? undefined : "true"}>
       <line x1={36} y1={MAIN_Y} x2={W - 36} y2={MAIN_Y} stroke="#57534e" strokeWidth={5} />
       <line x1={36} y1={MAIN_Y} x2={W - 36} y2={MAIN_Y} stroke="#a8a29e" strokeWidth={1.2} />
 

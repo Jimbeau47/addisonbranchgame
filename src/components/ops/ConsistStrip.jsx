@@ -1,37 +1,19 @@
 import React from "react";
-import { Image } from "@/components/ui/image";
-import CarChip from "@/components/ops/CarChip";
-import { LOCO, CAR_TYPES, unitName } from "@/data/cars";
+import { LOCO, CAR_TYPES } from "@/data/cars";
 
+// The train as the conductor writes it down: the engine and then each car by
+// its number, in order along the rails.
 export default function ConsistStrip({ consist }) {
-  const units = [
-    { id: "loco", label: unitName("loco"), photo: LOCO.photo },
-    ...consist.map((c) => ({
-      id: c.id,
-      label: unitName(c.type, c.number),
-      photo: CAR_TYPES[c.type]?.photo,
-      color: c.color,
-      ink: c.ink,
-      number: c.number,
-      waybill: c.waybill
-    }))
-  ];
+  const numbers = [{ id: "loco", number: LOCO.number || "145", loco: true }, ...consist.map((c) => ({ id: c.id, number: c.number || CAR_TYPES[c.type]?.number || c.type }))];
   return (
     <div>
-      <div className="mb-1.5 text-[10px] uppercase tracking-widest text-neutral-400">Consist (west → east)</div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {units.map((u) => (
-          <div key={u.id} className="w-24 shrink-0">
-            <div className="relative h-14 overflow-hidden rounded-md ring-1 ring-white/10 bg-neutral-800">
-              {u.color ? (
-                <CarChip car={u} className="h-full w-full" />
-              ) : (
-                <Image src={u.photo} alt={u.label} className="h-full w-full object-cover" />
-              )}
-              {u.waybill && <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[10px] font-bold text-amber-300">{u.waybill}</span>}
-            </div>
-            <div className="mt-1 truncate text-[11px] text-neutral-300">{u.label}</div>
-          </div>
+      <div className="mb-1 text-[10px] uppercase tracking-widest text-neutral-400">Consist (west → east)</div>
+      <div className="flex flex-wrap items-center gap-1 font-mono text-xs">
+        {numbers.map((u, i) => (
+          <React.Fragment key={u.id}>
+            {i > 0 && <span className="text-neutral-600">·</span>}
+            <span className={u.loco ? "font-bold text-amber-300" : "text-neutral-200"}>{u.number}</span>
+          </React.Fragment>
         ))}
       </div>
     </div>

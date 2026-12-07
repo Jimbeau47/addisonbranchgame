@@ -5,9 +5,7 @@ import { CAR_TYPES } from "@/data/cars";
 import { STATIONS } from "@/data/branch";
 
 export default function StationWork({ cars, atStation, onSpot, onPull }) {
-  if (!atStation) {
-    return <div className="text-xs text-neutral-400">Bring the train to a stand at a station (under 1 mph) to work its industry.</div>;
-  }
+  if (!atStation) return null;
   const spots = cars.filter((c) => (c.status === "onboard" || c.status === "standing") && c.dest === atStation);
   const pulls = cars.filter((c) => c.status === "waiting" && c.location === atStation);
   const st = STATIONS[atStation];

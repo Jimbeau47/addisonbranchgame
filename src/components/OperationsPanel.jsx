@@ -70,9 +70,11 @@ export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, 
       )}
       <ConsistStrip consist={consist} />
       <WaybillStack cars={dirCars} direction={direction} />
-      <div className="border-t border-neutral-800 pt-3">
-        <StationWork cars={dirCars} atStation={atStation} onSpot={onSpot} onPull={onPull} />
-      </div>
+      {atStation && (
+        <div className="border-t border-neutral-800 pt-3">
+          <StationWork cars={dirCars} atStation={atStation} onSpot={onSpot} onPull={onPull} />
+        </div>
+      )}
     </div>
   );
 }
