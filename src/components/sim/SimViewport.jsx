@@ -1,6 +1,5 @@
 import React from "react";
 import CabView from "@/components/sim/CabView";
-import SceneryView from "@/components/sim/SceneryView";
 import SimHUD from "@/components/sim/SimHUD";
 import SchematicView from "@/components/sim/SchematicView";
 import SatelliteView from "@/components/sim/SatelliteView";

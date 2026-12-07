@@ -20,7 +20,6 @@ import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
 import { stationInDetailRange } from "@/lib/stationProximity";
 import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, cutAway, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits, industryMp } from "@/lib/spotPlacement";
-import { BRANCH_END_MP } from "@/data/routeCoords";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";

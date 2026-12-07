@@ -1,10 +1,9 @@
 import React, { useState } from "react";
-import { TOPDOWN, PLAN_CAR_ZOOM } from "@/data/topdown";
+import { PLAN_CAR_ZOOM } from "@/data/topdown";
 import { ROAD_NUMBERS, typeLabel } from "@/data/cars";
 import { shade, inkFor } from "@/data/carRoster";
 import { MAIN_Y } from "@/data/stationSchematic";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
-import { resolveTrack } from "@/lib/routing";
 
 const CAR_H = 12;
 const RISE = 3.4;
