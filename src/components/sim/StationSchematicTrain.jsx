@@ -146,8 +146,6 @@ function Coupled({ x, y, len, angle }) {
 // siding, or the team track and wye at the junction — so a cut stays put as the
 // train pulls away and rides the curve of the switch it is standing on.
 export default function StationSchematicTrain({
-  mp,
-  stationMp,
   railFor,
   units = [],
   trainTrackId = "main",

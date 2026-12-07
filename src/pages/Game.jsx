@@ -118,10 +118,7 @@ export default function Game() {
     "combine",
     "caboose"
   ]);
-  // The turntable at the lake: the turn counter the sim reads, and the feet of
-  // consist set back onto the rails as the train comes round. The token beside it
-  // puts the branch clock to the eastbound departure.
-  const [turn, setTurn] = useState({ n: 0, shift: 0 });
+  // The token that puts the branch clock to the eastbound departure.
   const [clockReset, setClockReset] = useState(0);
   const [clockJump, setClockJump] = useState({ n: 0, minutes: null });
   // Where the engine must stop for the cut standing on its rails, read by
@@ -251,8 +248,6 @@ export default function Game() {
     controls: { throttle, reverser, brake, paused: paused || !signedIn, turnouts, limits: limitRef },
     timeScale,
     carCount: coupledCars,
-    flip: turn.n,
-    flipShift: turn.shift,
     resetToken: runReset
   });
 
@@ -1150,7 +1145,6 @@ export default function Game() {
             throttle={throttle}
             cars={cars}
             condition={condition}
-            consist={consist}
             units={equipment}
             mapUnits={mapUnits}
             facing={heading}

@@ -405,8 +405,6 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
             <PlanExtras stationMp={station.mp} extras={extras} />
 
             <StationSchematicTrain
-              mp={mp}
-              stationMp={station.mp}
               railFor={railFor}
               trainTrackId={trainTrack || "main"}
               units={units}

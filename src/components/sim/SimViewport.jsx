@@ -27,7 +27,7 @@ const VIEW_LABELS = {
   rear: "BACK \u00B7 FROM THE LAST CAR"
 };
 
-export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", consist = [], units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, onSpot, onPull, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
+export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, onSpot, onPull, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
   const moving = Math.abs(mph) > 0.3;
   const amp = Math.min(1, Math.abs(mph) / 30) * 2.2;
 
