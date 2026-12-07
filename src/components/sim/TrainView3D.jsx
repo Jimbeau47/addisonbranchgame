@@ -19,21 +19,27 @@ import { LOCO } from "@/data/cars";
 // simulation's ten-a-second reports each unit is carried on at the speed it was
 // making, so the picture runs smoothly.
 
+// The cab seats are a pair of buttons each: pressed once the crew looks ahead
+// out of the front window, pressed again they lean out and look back along the
+// train, and again ahead.
 const CAMERAS = [
   { id: "chase", label: "Engine" },
   { id: "whole", label: "Whole train" },
-  { id: "low", label: "Rods" },
-  { id: "fireman", label: "Fireman" },
+  { id: "engineer", label: "Engineer", back: "engineer-back" },
+  { id: "fireman", label: "Fireman", back: "fireman-back" },
   { id: "rear", label: "Caboose" },
   { id: "lineside", label: "Lineside" }
 ];
 
-// Where each camera stands, in the engine's own frame: [forward, up, north] for
-// the eye and for the point it looks at.
+// Where each camera stands, in the engine's own frame: [forward, up, side] for
+// the eye and for the point it looks at. The side axis runs to the engine's
+// right: the engineer sits on the right of the cab and the fireman on the left.
 const RIG = {
   chase: { eye: [34, 15, 38], at: [-4, 6.5, 0] },
-  low: { eye: [9, 2.3, 11.5], at: [-6, 3.6, 0] },
-  fireman: { eye: [-16.5, 13.6, -6.8], at: [66, 7.5, -3.4] }
+  engineer: { eye: [-16.5, 13.6, 6.8], at: [66, 7.5, 3.4] },
+  "engineer-back": { eye: [-15, 14, 7.6], at: [-110, 6, 0.5] },
+  fireman: { eye: [-16.5, 13.6, -6.8], at: [66, 7.5, -3.4] },
+  "fireman-back": { eye: [-15, 14, -7.6], at: [-110, 6, -0.5] }
 };
 
 const modelKey = (u) => `${u.id}|${u.type}|${u.number || ""}|${u.color || ""}|${Math.round(u.len || 0)}`;
@@ -603,14 +609,18 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
           <button
             key={c.id}
             type="button"
-            onClick={() => setMode(c.id)}
+            onClick={() => setMode((m) => (c.back && m === c.id ? c.back : c.id))}
+            aria-pressed={mode === c.id || mode === c.back}
+            title={c.back ? (mode === c.id ? "Press again to look back along the train" : mode === c.back ? "Press again to look ahead" : undefined) : undefined}
             className={`rounded-md px-2.5 py-1 text-xs font-semibold ring-1 ${
-              mode === c.id
+              mode === c.id || (c.back && mode === c.back)
                 ? "bg-amber-400 text-neutral-950 ring-amber-300"
                 : "bg-neutral-950/80 text-amber-200 ring-amber-500/40 hover:bg-neutral-900"
             }`}
           >
             {c.label}
+            {c.back && mode === c.id && " \u25B8 ahead"}
+            {c.back && mode === c.back && " \u25C2 back"}
           </button>
         ))}
       </div>
