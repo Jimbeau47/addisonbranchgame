@@ -467,11 +467,23 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             B = { ...eng, o: mid, span };
             at = [0, 6, 0];
           } else {
-            const tail = attached.length ? attached[attached.length - 1].parts.slice(-1)[0].piece.obj : enginePiece.piece.obj;
-            const towards = eng.o.clone().sub(tail.position).setY(0);
-            const f = towards.lengthSq() > 1 ? towards.normalize() : eng.f.clone();
-            B = { o: tail.position.clone(), f, n: new THREE.Vector3(-f.z, 0, f.x), up: eng.up };
-            at = [30, 9, 0];
+            // The caboose camera rides the far end of the engine's own consist
+            // and looks back down the rails away from the train, whichever way
+            // the train is running. The far end is the last piece behind the
+            // engine; with every car shoved ahead of it, the one farthest ahead.
+            const pieces = attached.flatMap((p) => p.parts.map((q) => q.piece)).filter((q) => !q.engine);
+            const along = (q) => q.obj.position.clone().sub(eng.o).dot(eng.f);
+            const behind = pieces.filter((q) => along(q) < 0);
+            const pool = behind.length ? behind : pieces;
+            const pickBy = behind.length ? (a, b) => (along(b) < along(a) ? b : a) : (a, b) => (along(b) > along(a) ? b : a);
+            const tail = pool.length ? pool.reduce(pickBy) : enginePiece.piece;
+            const own = basisOf(tail.obj);
+            const away = tail.obj.position.clone().sub(eng.o).setY(0);
+            if (away.lengthSq() < 1) away.copy(eng.f).negate();
+            const f = own.f.dot(away) < 0 ? own.f.negate() : own.f;
+            B = { o: tail.obj.position.clone(), f, n: new THREE.Vector3(-f.z, 0, f.x), up: eng.up };
+            B.half = tail.half || 20; // to the truck centres; the end stands 6 ft past
+            at = [B.half + 220, 6, 0];
           }
         } else if (RIG[want]) {
           at = RIG[want].at;
@@ -495,7 +507,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
           if (rig.mode !== want) {
             let eye;
             if (want === "whole") eye = inBasis(B, [0, 55, Math.max(120, (B.span || 120) * 1.15 / Math.max(0.8, Math.min(1.8, camera.aspect)) * 1.6)]);
-            else if (want === "rear") eye = inBasis(B, [-42, 15, 16]);
+            else if (want === "rear") eye = inBasis(B, [B.half + 8, 11, 0]);
             else eye = inBasis(B, RIG[want].eye);
             camera.position.copy(eye);
             controls.target.copy(target);
@@ -611,7 +623,6 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             type="button"
             onClick={() => setMode((m) => (c.back && m === c.id ? c.back : c.id))}
             aria-pressed={mode === c.id || mode === c.back}
-            title={c.back ? (mode === c.id ? "Press again to look back along the train" : mode === c.back ? "Press again to look ahead" : undefined) : undefined}
             className={`rounded-md px-2.5 py-1 text-xs font-semibold ring-1 ${
               mode === c.id || (c.back && mode === c.back)
                 ? "bg-amber-400 text-neutral-950 ring-amber-300"
@@ -619,8 +630,6 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             }`}
           >
             {c.label}
-            {c.back && mode === c.id && " \u25B8 ahead"}
-            {c.back && mode === c.back && " \u25C2 back"}
           </button>
         ))}
       </div>
