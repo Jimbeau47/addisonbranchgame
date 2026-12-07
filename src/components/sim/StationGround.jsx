@@ -27,7 +27,6 @@ export default function StationGround({ bounds, tracks = [], buildings = [], sta
   // moves, and the scenery must not be re-scattered on every update.
   const items = useMemo(
     () => scatterTrees(bounds, tracks, buildings, stationKey || "branch"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [stationKey, bounds.minX, bounds.maxX, bounds.minY, bounds.maxY]
   );
 
@@ -36,11 +35,10 @@ export default function StationGround({ bounds, tracks = [], buildings = [], sta
       { d: pathOf([{ x: bounds.minX - 30, y: MAIN_Y }, { x: bounds.maxX + 30, y: MAIN_Y }]), w: 68 },
       ...tracks.map((t) => ({ d: pathOf(sidingPoints(t)), w: 46 }))
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [tracks, bounds.minX, bounds.maxX]
   );
 
-  const { minX, maxX, minY, maxY, width, height } = bounds;
+  const { minX, minY, width, height } = bounds;
 
   return (
     <g>

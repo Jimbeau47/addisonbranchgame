@@ -1087,7 +1087,7 @@ export default function Game() {
 
   return (
     <div className="dark flex h-[100dvh] w-full flex-col overflow-hidden bg-neutral-950 text-neutral-100">
-      {!signedIn && <OpeningFlow sound={soundOn} onEnter={enterRun} />}
+      {!signedIn && <OpeningFlow onEnter={enterRun} />}
 
       <header className="flex shrink-0 items-center justify-between gap-3 px-3 py-2">
         <div className="flex items-center gap-3">

@@ -5,7 +5,7 @@ import { OPENING_MEDIA, BANNER_SECONDS } from "@/data/introMedia";
 
 // The run opens on the branch banner and lands on the dispatch logbook — where
 // the crew signs a new page before taking the throttle.
-export default function OpeningSequence({ sound = false, onEnter }) {
+export default function OpeningSequence({ onEnter }) {
   const [stage, setStage] = useState("banner");
   const showLogbook = useCallback(() => setStage("logbook"), []);
 

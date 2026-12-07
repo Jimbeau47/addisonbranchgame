@@ -11,7 +11,7 @@ let playedThisLaunch = false;
 
 export const openingAlreadyPlayed = () => playedThisLaunch;
 
-export default function OpeningFlow({ sound = false, onEnter }) {
+export default function OpeningFlow({ onEnter }) {
   const [stage, setStage] = useState("video");
 
   const enter = () => {
@@ -22,6 +22,6 @@ export default function OpeningFlow({ sound = false, onEnter }) {
   return stage === "video" ? (
     <OpeningVideo onDone={() => setStage("sequence")} />
   ) : (
-    <OpeningSequence sound={sound} onEnter={enter} />
+    <OpeningSequence onEnter={enter} />
   );
 }
