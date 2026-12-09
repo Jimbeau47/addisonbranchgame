@@ -10,7 +10,7 @@ import useTrainSim from "@/hooks/useTrainSim";
 import useCoastingCuts from "@/hooks/useCoastingCuts";
 import useKeyboardControls from "@/hooks/useKeyboardControls";
 import useGamepad from "@/hooks/useGamepad";
-import { initCars, STATIONS, stationAt } from "@/data/branch";
+import { initCars, STATIONS, stationAt, nearestStation } from "@/data/branch";
 import { pickCaboose } from "@/data/freightCars";
 import { initTurnouts, TURNOUTS } from "@/data/turnouts";
 import { switchFouled } from "@/lib/switchFouling";
@@ -126,6 +126,10 @@ export default function Game() {
   const limitRef = useRef(null);
   const [coupledId, setCoupledId] = useState(null);
   const lastCouple = useRef(0);
+  // Cars just cut from the train. A cut taken under way rolls on right up
+  // against the train it came off, so it is not coupled again until the two
+  // have first drawn apart; only a move back into it closes the drawbar.
+  const freshCut = useRef(new Set());
   // The app opens on the branch's picture, then the banner and the dispatch
   // logbook; the throttle is held until the crew has signed their page. That
   // sequence runs once per launch, so reaching the run again in the same sitting
@@ -530,7 +534,11 @@ export default function Game() {
   };
 
   useEffect(() => {
-    const hit = contacts.find((c) => !c.rail && c.gap <= COUPLE_FT);
+    // A fresh cut is let go once it has drawn clear of the train.
+    contacts.forEach((c) => {
+      if (c.unitId && freshCut.current.has(c.unitId) && c.gap > COUPLE_FT + 2) freshCut.current.delete(c.unitId);
+    });
+    const hit = contacts.find((c) => !c.rail && c.gap <= COUPLE_FT && !freshCut.current.has(c.unitId));
     if (!hit) return;
     coupleUp(hit.unitId, hit.dir, hit.end);
   }, [telemetry.mp, standing, trainOrder, broken]);
@@ -951,7 +959,8 @@ export default function Game() {
       return;
     }
 
-    if (!stationKey) return;
+    // A cut can be made anywhere on the branch, standing or under way. Out on the
+    // line its waybills are booked to the nearest station.
     // The cut is made between two coupled units: whichever side of the coupler
     // the engine is not on comes away, and the engine keeps the rest of its
     // train. The engine itself can be cut off from its cars the same way.
@@ -987,16 +996,25 @@ export default function Game() {
       };
     });
     if (!Object.keys(cut).length) return;
+    Object.keys(cut).forEach((id) => freshCut.current.add(id));
+    const firstCut = cut[Object.keys(cut)[0]];
+    const at = stationKey || nearestStation(firstCut.mp).key;
     setStanding((s) => ({ ...s, ...cut }));
     setTrainOrder((order) => order.filter((id) => !cut[id]));
     playCoupling();
     const waybills = piece.filter((id) => cars.some((c) => c.id === id));
     if (waybills.length) {
       const ids = new Set(waybills);
-      setCars((cs) => cs.map((x) => (ids.has(x.id) && x.status !== "delivered" ? { ...x, status: "standing", location: stationKey } : x)));
+      setCars((cs) => cs.map((x) => (ids.has(x.id) && x.status !== "delivered" ? { ...x, status: "standing", location: at } : x)));
     }
-    toast({ title: "Cut made", description: `Left standing at ${STATIONS[stationKey].name} — bring the train up to it to couple` });
-    base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: stationKey } });
+    const where = stationKey ? `at ${STATIONS[stationKey].name}` : `on the line at MP ${firstCut.mp.toFixed(2)}`;
+    toast({
+      title: "Cut made",
+      description: underWay
+        ? `Rolling free ${where} — it coasts until it stops or meets equipment`
+        : `Left standing ${where} — bring the train up to it to couple`
+    });
+    base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: at, moving: underWay } });
   };
 
   // The triggers walk the drawbars along the train and M opens the one picked.

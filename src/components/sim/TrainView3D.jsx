@@ -67,6 +67,9 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       if (prev && prev.track === u.track) {
         const dt = (now - prev.t) / 1000;
         vel = dt > 0 && dt < 0.6 ? (u.mp - prev.mp) / dt : 0;
+        // A jump faster than any train runs is a unit set down somewhere new —
+        // a cut set clear of the train — not a speed to carry it on at.
+        if (Math.abs(vel) * FT > 150) vel = 0;
       }
       seen.current.set(u.id, { mp: u.mp, track: u.track, t: now, vel });
     }
@@ -212,16 +215,15 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       );
       return best;
     };
-    // Every drawbar that may be opened: between the coupled units of the train
-    // while it is at a station, and between the cars of a string standing alone.
-    const couplersOf = (list, atStation, brokenSet) => {
+    // Every drawbar that may be opened: between the coupled units of the train,
+    // anywhere on the branch and whether or not it is moving, and between the
+    // cars of a string standing alone.
+    const couplersOf = (list, brokenSet) => {
       const out = [];
-      if (atStation) {
-        for (let i = 0; i < list.length - 1; i++) {
-          const a = list[i];
-          const b = list[i + 1];
-          if (a.attached && b.attached) out.push({ a, b });
-        }
+      for (let i = 0; i < list.length - 1; i++) {
+        const a = list[i];
+        const b = list[i + 1];
+        if (a.attached && b.attached) out.push({ a, b });
       }
       if (brokenSet) {
         const byTrack = new Map();
@@ -343,7 +345,11 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     const fwd = new THREE.Vector3();
     const placeUnit = (u, entry, t) => {
       const report = seen.current.get(u.id);
-      const ahead = report ? Math.min(0.25, (t - report.t) / 1000) * report.vel : 0;
+      // Carried on between reports at the rate it was last moving, but only
+      // until the next report is due: a unit that has stopped reporting has
+      // stopped, and is drawn where it stands.
+      const since = report ? (t - report.t) / 1000 : 1;
+      const ahead = since < 0.25 ? since * report.vel : 0;
       const mp = u.mp + ahead;
       drawnAt.set(u.id, mp);
       const pol = u.pol || 1;
@@ -404,7 +410,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     const loop = (t) => {
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t;
-      const { units: list, near, throttle: thr, mph: v, turnouts: tos, mode: want, stationKey: atStation, broken: brokenSet, couplerKey: picked } = live.current;
+      const { units: list, near, throttle: thr, mph: v, turnouts: tos, mode: want, broken: brokenSet, couplerKey: picked } = live.current;
       syncModels(list);
       showSwitches(line.stands, tos);
 
@@ -541,7 +547,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         sun.target.position.copy(controls.target);
       }
       // Set the coupler knobs where the drawbars are, sized to stay findable.
-      const cps = couplersOf(near || [], !!atStation, brokenSet);
+      const cps = couplersOf(near || [], brokenSet);
       cps.forEach((c, i) => {
         const m = meeting(c.a, c.b);
         const k = knobAt(i);
