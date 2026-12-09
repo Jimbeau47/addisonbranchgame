@@ -178,7 +178,7 @@ function gather(root) {
   const instances = [];
   const big = [];
   const add = (geo, material, matrix) => {
-    if (geo.index && geo.attributes.position.count > 20000) {
+    if (geo.index && (geo.attributes.position.count > 20000 || geo.userData.indexed)) {
       const g = geo.clone();
       g.applyMatrix4(matrix);
       big.push({ geometry: g, material });

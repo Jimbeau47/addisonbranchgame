@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTex, seeded } from "@/lib/three3d/toonKit";
+import { noise, smooth, makeLand, fieldAt, WOODS, WOOD, PASTURE } from "@/lib/three3d/farmland";
 
 const R = seeded(424242);
 const rr = (a, b) => a + R() * (b - a);
@@ -161,34 +162,12 @@ export function paintedGround() {
 }
 
 // Vermont dairy country: the line keeps to the low ground along the streams, and
-// the hayfields roll up from it on either hand, a field or two wide, into
-// higher hills with woodlots. Level ground is kept only along the track and the
-// river, the roads and the farmyards; the land fades flat again at the edge and
-// down to the lake shore.
-function hash2(i, j) {
-  let n = Math.imul(i, 374761393) + Math.imul(j, 668265263);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-function noise(x, z) {
-  const i = Math.floor(x);
-  const j = Math.floor(z);
-  const fx = x - i;
-  const fz = z - j;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fz * fz * (3 - 2 * fz);
-  const a = hash2(i, j);
-  const b = hash2(i + 1, j);
-  const c = hash2(i, j + 1);
-  const d = hash2(i + 1, j + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-export function paintedTerrain(flatPts, groundY, lakeFade) {
+// the hayfields roll up from it on either hand into hills that break up the
+// view, grown up to woods on their upper slopes. Level ground is kept only
+// along the track and the river, the roads and the farmyards; the land fades
+// flat again at the edge and down to the lake shore. The fields' layout, the
+// woods and what stands in the fields are farmland.js's.
+export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine = () => false) {
   const CELL = 120;
   const MARGIN = 9000;
   let minX = Infinity;
@@ -252,35 +231,64 @@ export function paintedTerrain(flatPts, groundY, lakeFade) {
       // the fields swell up from the low ground by the line, 10 to 95 ft
       const roll = 0.45 * noise(x / 1300 + 3, z / 1300) + 0.55 * noise(x / 520, z / 520 + 5);
       const near = (0.1 + 0.9 * roll) * 95 * smooth(110, 480, d);
+      // hills within half a mile that close off the view
+      const m = 0.6 * noise(x / 2600 + 1, z / 2600 - 2) + 0.4 * noise(x / 1100 + 4, z / 1100);
+      const mid = Math.max(0, m - 0.36) * 640 * smooth(450, 2000, d);
       // and beyond, the higher hills
       const f = 0.55 * noise(x / 5200, z / 5200) + 0.3 * noise(x / 2100 + 7, z / 2100) + 0.15 * noise(x / 800, z / 800 + 3);
       const far = Math.max(0, f - 0.22) * 330 * smooth(1600, 4200, d);
-      const h = (near + far) * keep;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = groundY + h;
+      pos[k * 3 + 1] = groundY + (near + mid + far) * keep;
       pos[k * 3 + 2] = z;
       uv[k * 2] = x / 32;
       uv[k * 2 + 1] = z / 32;
-      // Fields laid out in blocks a few hundred feet across, square to one
-      // another: standing hay, pasture, new-mown, and on the far hills woodlots,
-      // dappled so they read as crowns rather than a flat stain.
-      const fx = Math.floor((x * 0.8 + z * 0.6) / 640 + noise(x / 400, z / 400) * 0.6);
-      const fz = Math.floor((z * 0.8 - x * 0.6) / 470 + noise(x / 380 + 9, z / 380) * 0.6);
-      const kind = hash2(fx + 7, fz - 3);
-      const dapple = 0.8 + 0.4 * noise(x / 90, z / 90);
-      const wood = Math.max(
-        smooth(0.5, 0.58, noise(x / 1500 + 11, z / 1500 - 4)) * smooth(1400, 2400, d),
-        kind > 0.9 && d > 700 ? 1 : 0
-      ) * Math.min(1, dapple);
-      const hay = kind < 0.42 ? 1 : 0;
-      const mown = kind > 0.72 && kind <= 0.9 ? 1 : 0;
-      const v = 0.94 + 0.12 * noise(x / 260, z / 260);
-      const open = 1 - wood;
-      const pasture = open * (1 - hay - mown);
-      col[k * 3] = v * (1 - wood * 0.62 + open * (hay * 0.32 + mown * 0.4) - pasture * 0.2);
-      col[k * 3 + 1] = v * (1 - wood * 0.42 + open * (hay * 0.16 + mown * 0.3) - pasture * 0.06);
-      col[k * 3 + 2] = v * (1 - wood * 0.5 - open * (hay * 0.18 - mown * 0.02) - pasture * 0.22);
     }
+  const heightAt = (x, z) => {
+    const gx = (x - x0) / CELL;
+    const gz = (z - z0) / CELL;
+    const i = Math.floor(gx);
+    const j = Math.floor(gz);
+    if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return groundY;
+    const u = gx - i;
+    const w = gz - j;
+    const y = (ii, jj) => pos[((j + jj) * nx + i + ii) * 3 + 1];
+    // triangles (a, a+nx, a+1) and (a+1, a+nx, a+nx+1), as the mesh is drawn
+    if (u + w <= 1) return y(0, 0) + (y(1, 0) - y(0, 0)) * u + (y(0, 1) - y(0, 0)) * w;
+    return y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - u) + (y(1, 0) - y(1, 1)) * (1 - w);
+  };
+  const distAt = (x, z) => {
+    const gx = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL));
+    const gz = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL));
+    const i = Math.floor(gx);
+    const j = Math.floor(gz);
+    const u = gx - i;
+    const w = gz - j;
+    const k = j * nx + i;
+    return (dist[k] * (1 - u) + dist[k + 1] * u) * (1 - w) + (dist[k + nx] * (1 - u) + dist[k + nx + 1] * u) * w;
+  };
+  const land = makeLand({ heightAt, distAt, groundY, open, nearLine });
+
+  // The fields' colours: standing hay pale and tawny, new-mown paler still,
+  // pasture darker and greener, corn a deep green, the woods' floor in shade.
+  const tint = [
+    [1.32, 1.16, 0.82],
+    [0.8, 0.94, 0.78],
+    [1.4, 1.3, 1.02],
+    [0.62, 0.84, 0.55]
+  ];
+  for (let k = 0; k < nx * nz; k++) {
+    const x = pos[k * 3];
+    const z = pos[k * 3 + 2];
+    const v = 0.94 + 0.12 * noise(x / 260, z / 260);
+    let c = [0.38, 0.58, 0.5];
+    if (land.woodAt(x, z) !== WOODS) {
+      const f = fieldAt(x, z);
+      c = dist[k] < 60 ? tint[0] : tint[f.kind === WOOD ? PASTURE : f.kind];
+    }
+    col[k * 3] = v * c[0];
+    col[k * 3 + 1] = v * c[1];
+    col[k * 3 + 2] = v * c[2];
+  }
   const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
   let n = 0;
   for (let j = 0; j < nz - 1; j++)
@@ -304,21 +312,9 @@ export function paintedTerrain(flatPts, groundY, lakeFade) {
   map.repeat.set(1, 1);
   const mesh = new THREE.Mesh(geo, std({ map, vertexColors: true }));
   mesh.receiveShadow = true;
-  // The ground's height anywhere, on the same triangles the mesh is drawn with,
-  // so trees stand on it.
-  mesh.userData.heightAt = (x, z) => {
-    const gx = (x - x0) / CELL;
-    const gz = (z - z0) / CELL;
-    const i = Math.floor(gx);
-    const j = Math.floor(gz);
-    if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return groundY;
-    const u = gx - i;
-    const w = gz - j;
-    const y = (ii, jj) => pos[((j + jj) * nx + i + ii) * 3 + 1];
-    // triangles (a, a+nx, a+1) and (a+1, a+nx, a+nx+1)
-    if (u + w <= 1) return y(0, 0) + (y(1, 0) - y(0, 0)) * u + (y(0, 1) - y(0, 0)) * w;
-    return y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - u) + (y(1, 0) - y(1, 1)) * (1 - w);
-  };
+  mesh.userData.heightAt = heightAt;
+  mesh.userData.land = land;
+  mesh.userData.bounds = { x0, z0, x1: x0 + (nx - 1) * CELL, z1: z0 + (nz - 1) * CELL };
   return mesh;
 }
 

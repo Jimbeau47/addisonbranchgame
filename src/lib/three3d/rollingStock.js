@@ -39,6 +39,7 @@ const IRON = 0x9aa2a8;
 const BRASS = 0xc19b45;
 const CAB = 0x2e3235;
 const STEEL = 0x26282a;
+const SIDE_T = 0x3a3e42;
 const SANS = "Helvetica, Arial, sans-serif";
 
 const hex = (c, fallback) => (typeof c === "string" && c[0] === "#" ? parseInt(c.slice(1), 16) : fallback);
@@ -78,22 +79,23 @@ function wheel(p, x, z, r, kind, phase = 0) {
   p.add(g);
   cyl(g, r, r, 0.42, 0x2b2e31, 0, 0, 0, { axis: "z" });
   cyl(g, r + 0.14, r + 0.14, 0.1, 0x2b2e31, 0, 0, -s * 0.2, { axis: "z", ol: false });
-  torus(g, r - 0.06, 0.05, 0x9aa1a7, 0, 0, s * 0.22);
+  // drivers have their tire rims picked out; car wheels are plain rusty steel
+  torus(g, r - 0.06, 0.05, kind === "car" ? 0x4a423b : 0x9aa1a7, 0, 0, s * 0.22);
   if (kind === "drv" || kind === "lead") {
     cyl(g, r * 0.84, r * 0.84, 0.44, 0x24272a, 0, 0, 0, { axis: "z", ol: false });
     const n = kind === "drv" ? 8 : 5;
     for (let i = 0; i < n; i++) box(g, r * 1.62, kind === "drv" ? 0.2 : 0.16, 0.5, 0x474d53, 0, 0, s * 0.03, { rz: (i * Math.PI) / n, ol: false });
     if (kind === "drv") {
       box(g, r * 0.5, r * 1.05, 0.56, 0x1f2224, -Math.cos(phase) * r * 0.5, -Math.sin(phase) * r * 0.5, s * 0.04, { rz: phase, t: 0.05 });
-      cyl(g, 0.22, 0.22, 1.1, 0xb7bcc0, Math.cos(phase) * 1.1, Math.sin(phase) * 1.1, s * 0.6, { axis: "z", t: 0.05 });
+      cyl(g, 0.22, 0.22, 1.1, 0xb7bcc0, Math.cos(phase) * THROW, Math.sin(phase) * THROW, s * 0.6, { axis: "z", t: 0.05 });
     }
     cyl(g, r * 0.24, r * 0.24, 0.66, 0x6c7277, 0, 0, s * 0.06, { axis: "z", t: 0.05 });
   } else {
     cyl(g, r * 0.84, r * 0.84, 0.46, 0x2f3236, 0, 0, 0, { axis: "z", ol: false });
-    torus(g, r * 0.5, 0.06, 0x50565c, 0, 0, s * 0.24);
+    torus(g, r * 0.5, 0.06, 0x3c3a37, 0, 0, s * 0.24);
     for (let i = 0; i < 3; i++) {
       const a = (i * Math.PI * 2) / 3;
-      cyl(g, 0.13, 0.13, 0.5, 0x50565c, Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36, s * 0.06, { axis: "z", ol: false });
+      cyl(g, 0.13, 0.13, 0.5, 0x3c3a37, Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36, s * 0.06, { axis: "z", ol: false });
     }
     cyl(g, r * 0.2, r * 0.2, 0.6, 0x3a3f43, 0, 0, s * 0.06, { axis: "z", t: 0.05 });
   }
@@ -144,30 +146,45 @@ function paxTruck(p, x) {
   box(p, 1.6, 0.8, 5.8, STEEL, x, r + 1.4, 0);
 }
 
+// A knuckle coupler, its centre 34 1/2 in over the rail, and the air hose.
 function coupler(p, x, dir) {
-  box(p, 1.6, 0.45, 0.55, 0x2a2c2e, x + dir * 0.8, 3.35, 0, { t: 0.05 });
-  box(p, 0.5, 0.75, 0.9, 0x2a2c2e, x + dir * 1.6, 3.35, 0, { t: 0.05 });
-  tube(p, [x + dir * 0.4, 3.0, 0.8], [x + dir * 1.3, 2.3, 0.9], 0.08, 0x1a1a1a, { t: 0.03 });
+  box(p, 1.6, 0.45, 0.55, 0x2a2c2e, x + dir * 0.8, 2.9, 0, { t: 0.05 });
+  box(p, 0.5, 0.75, 0.9, 0x2a2c2e, x + dir * 1.6, 2.9, 0, { t: 0.05 });
+  tube(p, [x + dir * 0.4, 2.6, 0.8], [x + dir * 1.3, 1.9, 0.9], 0.08, 0x1a1a1a, { t: 0.03 });
 }
 
 // ---------------------------------------------------------------------------
-// Rutland Mogul No. 145 (2-6-0). The engine content is laid out with the middle
-// driver at x = 0, exactly as the rods are worked out.
+// Rutland Mogul No. 145 (2-6-0), drawn to her photographs: small drivers set
+// well apart, a fat boiler riding high over the frames, tall domes, a big
+// square-windowed cab hung low, and a tall tender. The engine is laid out with
+// the middle driver at x = 0, exactly as the rods are worked out.
 
-export const DRIVER_R = 2.6;
-const DRV = [-5.4, 0, 5.4];
-const BY = 7.2;
+export const DRIVER_R = 2.35;
+const DRV = [-7.3, 0, 7.3];
 const PH = { 1: 0, [-1]: Math.PI / 2 };
-// The engine piece runs from the pilot coupler (+21.6) back to the cab (-13.6).
-const ENG_CENTRE = 4.0;
-// The boiler rides well clear of the drivers, daylight between, as on the real
-// engine: its centre 8.4 ft over the rail, the stack's lip 15 ft, the cab roof
-// 14.9. Everything above the frames is built in a lifted frame of its own.
-const LIFT = 1.2;
-const BR = 2.7;
-const ON_TOP = LIFT + (BR - 2.45);
-const CAB_LIFT = 1.0;
-const STACK = new THREE.Vector3(15.3 - ENG_CENTRE, 13.5 + ON_TOP, 0);
+// the boiler's centre over the rail, its radius, and the smokebox's
+const BY = 9.3;
+const BR = 2.95;
+const SBR = 3.1;
+// the rods: crank throw, main rod, guide line, and the back cylinder head
+const THROW = 1.0;
+const MAIN = 9.4;
+const GUIDE = 3.0;
+const CYL_REAR = 11.3;
+// The engine runs from her coupler face (+22) back to the cab (-17); the piece
+// is centred between them.
+const ENG_FRONT = 22.0;
+const ENG_CENTRE = 2.5;
+const STACK = new THREE.Vector3(11.2 - ENG_CENTRE, 15.8, 0);
+// the cab: back and front, half its width, and its heights
+const CX1 = -17.0;
+const CX0 = -8.4;
+const CW = 4.7;
+const CAB_LOW = 6.1;
+const SILL = 9.2;
+const HEAD = 11.8;
+const EAVE = 13.4;
+const CROWN = 14.7;
 
 function buildEngine(number) {
   const { soot, grime } = textures();
@@ -175,119 +192,153 @@ function buildEngine(number) {
   const loco = new THREE.Group();
   loco.position.x = -ENG_CENTRE;
   piece.add(loco);
-  const up = new THREE.Group();
-  up.position.y = LIFT;
-  loco.add(up);
-  const top = new THREE.Group();
-  top.position.y = ON_TOP;
-  loco.add(top);
+  const SIDE = 0x3a3e42;
+  const PIPE = 0x4a4e52;
 
-  // bar frames, inside the wheels, with daylight between them and the boiler
-  [1, -1].forEach((s) => box(loco, 23, 1.3, 0.45, BLK2, 4.5, 3.65, s * 1.45));
-  [-3, 3.2, 9].forEach((x) => box(loco, 0.5, 0.9, 2.5, BLK2, x, 3.7, 0, { ol: false }));
-  box(loco, 3.4, 2.2, 3.4, BLK2, 13.4, 5.15, 0);
-  // the firebox drops between the frames over the rear drivers, its ash pan below
-  box(loco, 4.4, BY + LIFT - 3.9, 3.2, BLK2, -3.9, (BY + LIFT + 3.9) / 2, 0, { tex: soot });
-  box(loco, 4.0, 0.9, 2.8, 0x1d1f21, -3.9, 3.5, 0);
-  box(loco, 0.9, 1.1, 7.6, BLK2, 17.7, 3.35, 0);
+  // bar frames inside the wheels, the driving boxes and springs over each axle
+  [1, -1].forEach((s) => box(loco, 31, 1.8, 0.5, BLK2, 3.2, 3.6, s * 1.45));
+  [-10, -3.6, 3.6, 10.5].forEach((x) => box(loco, 0.5, 1.2, 2.5, BLK2, x, 3.6, 0, { ol: false }));
+  DRV.forEach((x) =>
+    [1, -1].forEach((s) => {
+      box(loco, 1.1, 1.3, 0.6, 0x303336, x, DRIVER_R + 0.25, s * 1.45);
+      box(loco, 3.2, 0.32, 0.55, SIDE, x, 4.75, s * 1.45, { t: 0.04 });
+    })
+  );
+  // the firebox drops between the frames behind the drivers, its ash pan below
+  box(loco, 8.4, 7.0, 5.6, BLK2, -9.2, 8.1, 0, { tex: soot });
+  box(loco, 7.2, 1.0, 4.4, 0x1d1f21, -9.0, 4.1, 0);
+  // waist sheets and the guide yoke, which fill in under the boiler
+  [-1.2, 3.8].forEach((x) => box(loco, 0.35, 2.6, 3.4, BLK2, x, 5.6, 0, { ol: false }));
+  box(loco, 0.45, 4.4, 7.2, BLK2, 7.6, 5.7, 0);
+  // the boiler's underside and the far frame, in shadow between the drivers
+  box(loco, 15, 2.0, 2.2, 0x1b1d1f, 0.6, 5.4, 0, { ol: false });
+  // the saddle under the smokebox, between the cylinders
+  box(loco, 3.6, 2.8, 3.6, BLK2, 13.0, 5.2, 0, { tex: soot });
+
+  // pilot beam, the slatted pilot and the front coupler
+  box(loco, 1.1, 1.4, 8.2, BLK2, 19.4, 3.4, 0);
   for (let i = 0; i <= 8; i++) {
     const zz = -3.3 + i * 0.825;
-    tube(loco, [17.9, 2.85, zz * 0.92], [20.0, 0.38, zz * 1.06], 0.11, 0x33373b, { t: 0.04 });
+    tube(loco, [19.9, 2.75, zz * 0.92], [21.8, 0.35, zz * 1.06], 0.11, 0x33373b, { t: 0.04 });
   }
-  tube(loco, [20.0, 0.38, -3.55], [20.0, 0.38, 3.55], 0.13, 0x33373b);
-  tube(loco, [17.9, 2.85, -3.1], [17.9, 2.85, 3.1], 0.13, 0x33373b);
-  coupler(loco, 18.1, 1);
-  [1, -1].forEach((s) => box(loco, 1.0, 0.18, 1.2, 0x33373b, 17.6, 2.3, s * 3.5, { t: 0.05 }));
+  tube(loco, [21.8, 0.35, -3.55], [21.8, 0.35, 3.55], 0.13, 0x33373b);
+  tube(loco, [19.9, 2.75, -3.1], [19.9, 2.75, 3.1], 0.13, 0x33373b);
+  coupler(loco, 20.2, 1);
+  [1, -1].forEach((s) => box(loco, 1.0, 0.18, 1.2, SIDE, 19.6, 2.3, s * 3.6, { t: 0.05 }));
 
-  // boiler, bands, smokebox, door and number plate
-  cyl(up, BR, BR, 18.6, BLK, 3.2, BY, 0, { axis: "x", tex: soot, rep: 3 });
-  [-4.2, 0.6, 5.4, 10.2].forEach((x) => cyl(up, BR + 0.05, BR + 0.05, 0.28, 0x5e656b, x, BY, 0, { axis: "x", t: 0.04 }));
-  cyl(up, BR + 0.17, BR + 0.17, 4.6, BLK2, 14.8, BY, 0, { axis: "x", tex: soot });
-  cyl(up, BR + 0.21, BR + 0.21, 0.3, BLK2, 12.6, BY, 0, { axis: "x", t: 0.05 });
-  cyl(up, BR - 0.27, BR - 0.27, 0.3, 0x30353a, 17.2, BY, 0, { axis: "x" });
+  // boiler, bands, smokebox, its door, the number plate
+  cyl(loco, BR, BR, 18.4, BLK, 0.2, BY, 0, { axis: "x", tex: soot, rep: 3 });
+  [-6.2, -1.6, 3.0, 7.4].forEach((x) => cyl(loco, BR + 0.05, BR + 0.05, 0.28, 0x5e656b, x, BY, 0, { axis: "x", t: 0.04 }));
+  cyl(loco, SBR, SBR, 7.2, BLK2, 13.0, BY, 0, { axis: "x", tex: soot });
+  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, BLK2, 9.55, BY, 0, { axis: "x", t: 0.05 });
+  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, BLK2, 16.45, BY, 0, { axis: "x", t: 0.05 });
+  cyl(loco, SBR - 0.5, SBR - 0.5, 0.3, 0x30353a, 16.75, BY - 0.2, 0, { axis: "x" });
   rivets(
-    up,
-    Array.from({ length: 28 }, (_, i) => {
-      const a = (i / 28) * Math.PI * 2;
-      return [17.12, BY + Math.sin(a) * BR, Math.cos(a) * BR];
+    loco,
+    Array.from({ length: 30 }, (_, i) => {
+      const a = (i / 30) * Math.PI * 2;
+      return [16.65, BY + Math.sin(a) * (SBR - 0.2), Math.cos(a) * (SBR - 0.2)];
     }),
     0x5a6066
   );
-  [0.65, -0.65].forEach((dy) => box(up, 0.1, 0.22, 3.6, 0x5b6268, 17.4, BY + dy, -0.4, { t: 0.04 }));
-  cyl(up, 0.18, 0.18, 0.9, IRON, 17.7, BY - 0.95, 0, { axis: "x", t: 0.04 });
-  cyl(up, 0.82, 0.82, 0.14, 0x1e2022, 17.38, BY + 0.6, 0, { axis: "x", t: 0.05 });
-  face(up, paint([{ t: number, size: 0.62, y: 0.54 }], 1.3, 1.3, { col: "#e9dfc4" }), 1.3, 1.3, 17.46, BY + 0.6, 0);
+  [0.5, -0.9].forEach((dy) => box(loco, 0.1, 0.22, 3.4, 0x5b6268, 16.95, BY - 0.2 + dy, -0.4, { t: 0.04 }));
+  cyl(loco, 0.18, 0.18, 0.9, IRON, 17.2, BY - 1.6, 0, { axis: "x", t: 0.04 });
+  cyl(loco, 0.72, 0.72, 0.14, 0x1e2022, 16.95, BY - 0.6, 0, { axis: "x", t: 0.05 });
+  face(loco, paint([{ t: number, size: 0.62, y: 0.54 }], 1.2, 1.2, { col: "#e9dfc4" }), 1.2, 1.2, 17.03, BY - 0.6, 0);
 
-  // stack, headlight, bell, domes, whistle, pops
-  cyl(top, 1.08, 0.78, 3.6, BLK2, 15.3, 11.5, 0, { tex: soot });
-  cyl(top, 1.22, 1.22, 0.35, BLK2, 15.3, 13.35, 0);
-  cyl(top, 1.0, 1.0, 0.3, 0x111111, 15.3, 13.4, 0, { ol: false });
-  box(top, 0.5, 1.2, 0.5, BLK2, 16.6, 10.0, 0);
-  box(top, 1.8, 1.9, 1.8, 0x34393d, 16.6, 11.4, 0);
-  box(top, 1.9, 0.25, 2.0, 0x34393d, 16.6, 12.45, 0);
-  cyl(top, 0.18, 0.22, 0.7, 0x34393d, 16.4, 12.9, 0);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.68, 20), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
-  lens.position.set(17.52, 11.4, 0);
+  // the headlight on the smokebox front with its number board under it
+  box(loco, 1.5, 0.35, 1.6, BLK2, 17.2, 10.15, 0);
+  box(loco, 1.9, 2.0, 1.9, 0x34393d, 17.6, 11.3, 0);
+  box(loco, 2.0, 0.25, 2.1, 0x34393d, 17.6, 12.4, 0);
+  cyl(loco, 0.18, 0.22, 0.7, 0x34393d, 17.4, 12.85, 0);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.72, 20), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
+  lens.position.set(18.57, 11.3, 0);
   lens.rotation.y = Math.PI / 2;
-  top.add(lens);
-  torus(top, 0.7, 0.07, 0x8d949a, 17.53, 11.4, 0, { ry: Math.PI / 2 });
-  sides(top, paint([{ t: number, size: 0.7, y: 0.55, font: SANS }], 1.2, 0.6, { bg: "#141414", col: "#f2efe6", wear: false }), 1.2, 0.6, 16.6, 11.4, 0.92);
-  box(top, 0.4, 0.9, 0.12, BLK2, 10.0, 10.25, 0, { t: 0.04 });
-  cyl(top, 0.36, 0.62, 0.85, BRASS, 10.0, 10.45, 0, { t: 0.06 });
-  torus(top, 0.62, 0.05, 0xd8b45a, 10.0, 10.04, 0, { rx: Math.PI / 2 });
-  cyl(top, 1.05, 1.15, 1.9, BLK, 5.4, 10.0, 0, { tex: soot });
-  sph(top, 1.05, BLK, 5.4, 10.95, 0, 0.55);
-  cyl(top, 1.2, 1.3, 1.8, BLK, -0.6, 9.9, 0, { tex: soot });
-  sph(top, 1.2, BLK, -0.6, 10.8, 0, 0.55);
-  cyl(top, 0.26, 0.26, 0.8, BRASS, -3.6, 9.9, 0.4, { t: 0.05 });
-  cyl(top, 0.26, 0.26, 0.8, BRASS, -3.6, 9.9, -0.4, { t: 0.05 });
-  cyl(top, 0.16, 0.22, 1.2, BRASS, -5.0, 10.3, 0, { t: 0.05 });
-  cyl(top, 0.22, 0.22, 0.25, BRASS, -5.0, 11.0, 0, { t: 0.04 });
+  loco.add(lens);
+  torus(loco, 0.74, 0.07, 0x8d949a, 18.58, 11.3, 0, { ry: Math.PI / 2 });
+  sides(loco, paint([{ t: number, size: 0.7, y: 0.55, font: SANS }], 1.3, 0.62, { bg: "#141414", col: "#f2efe6", wear: false }), 1.3, 0.62, 17.6, 11.3, 0.97);
 
-  // handrails, piping, check valves, sand pipes, running boards, air pump
+  // the stack, straight and plain, on the smokebox
+  const TOP = BY + SBR;
+  cyl(loco, 1.15, 1.15, 0.45, BLK2, 11.2, TOP - 0.05, 0, { tex: soot });
+  cyl(loco, 0.86, 0.76, 3.4, BLK2, 11.2, TOP + 1.6, 0, { tex: soot });
+  cyl(loco, 1.0, 0.95, 0.32, BLK2, 11.2, 15.62, 0);
+  cyl(loco, 0.74, 0.74, 0.3, 0x111111, 11.2, 15.68, 0, { ol: false });
+  // turbo-generator behind the stack
+  cyl(loco, 0.45, 0.45, 1.4, 0x3d4246, 8.8, BY + BR + 0.55, 0.6, { axis: "x", t: 0.05 });
+  cyl(loco, 0.15, 0.15, 0.7, 0x3d4246, 8.8, BY + BR + 1.1, 0.6, { t: 0.04 });
+
+  // two tall domes, the bell between them, whistle and pops by the cab
+  const BT = BY + BR;
+  // each dome flares into the boiler at its foot and rounds off on top
+  const dome = (x, r, h) => {
+    cyl(loco, r + 0.05, r + 0.6, 0.9, BLK, x, BT + 0.05, 0, { tex: soot });
+    cyl(loco, r, r + 0.05, h - 1.0, BLK, x, BT + 0.5 + (h - 1.0) / 2, 0, { tex: soot });
+    sph(loco, r, BLK, x, BT + h - 0.5, 0, 0.75);
+  };
+  dome(5.6, 1.25, 2.6);
+  dome(-2.2, 1.35, 2.75);
+  box(loco, 0.4, 0.9, 0.12, BLK2, 1.8, BT + 0.4, 0, { t: 0.04 });
+  cyl(loco, 0.36, 0.62, 0.85, BRASS, 1.8, BT + 0.6, 0, { t: 0.06 });
+  torus(loco, 0.62, 0.05, 0xd8b45a, 1.8, BT + 0.19, 0, { rx: Math.PI / 2 });
+  cyl(loco, 0.26, 0.26, 0.8, BRASS, -5.4, BT + 0.2, 0.45, { t: 0.05 });
+  cyl(loco, 0.26, 0.26, 0.8, BRASS, -5.4, BT + 0.2, -0.45, { t: 0.05 });
+  cyl(loco, 0.16, 0.22, 1.2, BRASS, -6.9, BT + 0.4, 0, { t: 0.05 });
+  cyl(loco, 0.22, 0.22, 0.25, BRASS, -6.9, BT + 1.1, 0, { t: 0.04 });
+
+  // running boards at the boiler's waist, handrails, piping and the air brake
+  const RB = 7.9;
   [1, -1].forEach((s) => {
-    tube(up, [-5.9, 8.75, s * 2.95], [16.8, 8.75, s * 2.95], 0.07, IRON, { t: 0.03 });
-    for (let x = -5; x <= 16; x += 3.5) box(up, 0.12, 0.12, 0.62, IRON, x, 8.75, s * 2.62, { ol: false });
-    tube(up, [-6, 6.0, s * 2.78], [10.2, 6.0, s * 2.78], 0.12, 0x55595d, { t: 0.04 });
-    tube(up, [10.2, 6.0, s * 2.78], [10.6, 7.6, s * 2.5], 0.12, 0x55595d, { t: 0.04 });
-    box(up, 0.5, 0.45, 0.4, BRASS, 10.6, 7.75, s * 2.42, { t: 0.04 });
-    tube(loco, [5.0, 9.4 + ON_TOP, s * 1.1], [3.4, 5.9 + LIFT, s * 2.95], 0.07, 0x55595d, { t: 0.03 });
-    tube(loco, [3.4, 5.4 + LIFT, s * 2.95], [3.0, 2.9, s * 2.95], 0.07, 0x55595d, { t: 0.03 });
-    box(up, 21, 0.18, 1.35, 0x3a3e42, 4.6, 5.62, s * 3.3, { t: 0.05 });
-    box(up, 21, 0.3, 0.08, 0x2a2d30, 4.6, 5.45, s * 3.98, { ol: false });
-    [-2.5, 5, 12].forEach((x) => box(up, 0.12, 1.2, 0.12, 0x2a2d30, x, 5.0, s * 3.5, { ol: false }));
-    box(loco, 0.12, 2.8, 0.12, 0x3a3e42, -5.8, 5.4, s * 3.75, { t: 0.04 });
-    [4.0, 5.3].forEach((y) => box(loco, 0.9, 0.12, 0.8, 0x3a3e42, -5.8, y, s * 3.75, { t: 0.04 }));
+    box(loco, 24.6, 0.18, 1.3, SIDE, 4.0, RB - 0.09, s * 3.65, { t: 0.05 });
+    box(loco, 24.6, 0.38, 0.1, 0x2a2d30, 4.0, RB - 0.3, s * 4.3, { ol: false });
+    [-6, 0, 6, 12].forEach((x) => box(loco, 0.14, 1.5, 0.14, 0x2a2d30, x, RB - 0.9, s * 3.4, { ol: false }));
+    // the handrail along the boiler, on its stanchions
+    tube(loco, [-8.2, 11.1, s * (BR + 0.32)], [16.0, 11.1, s * (BR + 0.32)], 0.07, IRON, { t: 0.03 });
+    for (let x = -7.5; x <= 15; x += 3.75) box(loco, 0.12, 0.12, 0.38, IRON, x, 11.1, s * (BR + 0.14), { ol: false });
+    // the injector's delivery pipe, falling along the boiler to its check valve
+    tube(loco, [-8.4, 10.3, s * (BR + 0.12)], [-1.0, 9.0, s * (BR + 0.14)], 0.14, PIPE, { t: 0.04 });
+    tube(loco, [-1.0, 9.0, s * (BR + 0.14)], [6.2, 9.0, s * (BR + 0.14)], 0.14, PIPE, { t: 0.04 });
+    tube(loco, [6.2, 9.0, s * (BR + 0.14)], [6.8, 10.4, s * (BR - 0.1)], 0.14, PIPE, { t: 0.04 });
+    box(loco, 0.6, 0.5, 0.45, BRASS, 6.9, 10.55, s * (BR - 0.15), { t: 0.04 });
+    // sand pipes from the sand dome to the drivers
+    tube(loco, [5.3, BT + 0.4, s * 1.1], [4.6, RB + 0.2, s * (BR + 0.2)], 0.07, PIPE, { t: 0.03 });
+    tube(loco, [4.6, RB, s * 3.05], [4.4, DRIVER_R + 0.6, s * 2.95], 0.07, PIPE, { t: 0.03 });
+    // a long air reservoir under the running board
+    cyl(loco, 0.72, 0.72, s > 0 ? 11 : 8, 0x34383c, s > 0 ? 6.4 : 4.6, 7.0, s * 3.4, { axis: "x", tex: soot });
+    // steps up to the running board at the front and the cab
+    [16.4, -8.0].forEach((x) => {
+      box(loco, 0.12, 3.0, 0.12, SIDE, x, RB - 1.6, s * 4.15, { t: 0.04 });
+      [5.6, 4.4].forEach((y) => box(loco, 0.9, 0.12, 0.75, SIDE, x, y, s * 4.15, { t: 0.04 }));
+    });
   });
-  [7.4, 8.5].forEach((x, i) => {
-    cyl(up, 0.46, 0.46, 2.6, i ? 0x3d4246 : 0x34383c, x, 7.0, -3.4, { tex: soot });
-    cyl(up, 0.5, 0.5, 0.2, 0x55595d, x, 8.35, -3.4, { t: 0.04 });
-  });
-  tube(up, [8.0, 8.3, -3.4], [8.0, 8.9, -2.5], 0.08, 0x55595d, { t: 0.03 });
-  cyl(loco, 0.72, 0.72, 6, 0x34383c, 2.0, 6.0, 3.3, { axis: "x", t: 0.06 });
+  // the air pump by the cab on the engineer's side, and the reverse reach rod
+  [0, 1].forEach((i) => cyl(loco, 0.55, 0.55, 1.6, i ? 0x3d4246 : 0x34383c, -6.9, RB + 0.8 + i * 1.6, 3.55, { tex: soot }));
+  cyl(loco, 0.6, 0.6, 0.2, PIPE, -6.9, RB + 3.4, 3.55, { t: 0.04 });
+  tube(loco, [-6.9, RB + 3.4, 3.55], [-6.2, BY + 1.2, 2.9], 0.08, PIPE, { t: 0.03 });
+  tube(loco, [-8.4, 8.6, 3.05], [1.2, 8.6, 3.05], 0.08, SIDE, { t: 0.03 });
 
   // cylinders, steam chests, guides, and the rods, which move every frame
   [1, -1].forEach((s) => {
-    cyl(loco, 1.12, 1.12, 3.6, 0x3a3f43, 11.6, 4.0, s * 3.25, { axis: "x", tex: soot });
-    [9.85, 13.35].forEach((x) => cyl(loco, 1.22, 1.22, 0.22, 0x50565b, x, 4.0, s * 3.25, { axis: "x", t: 0.04 }));
-    box(loco, 3.4, 0.55, 1.6, 0x3a3f43, 11.6, 5.25, s * 3.15, { t: 0.05 });
-    [4.55, 3.45].forEach((y) => box(loco, 3.3, 0.16, 0.22, IRON, 8.2, y, s * 3.42, { t: 0.04 }));
-    box(loco, 0.35, 2.3, 0.3, BLK2, 6.4, 4.4, s * 2.95, { t: 0.04 });
+    cyl(loco, 1.15, 1.15, 3.4, 0x3a3f43, 13.0, GUIDE, s * 3.35, { axis: "x", tex: soot });
+    [CYL_REAR, 14.7].forEach((x) => cyl(loco, 1.25, 1.25, 0.22, 0x50565b, x, GUIDE, s * 3.35, { axis: "x", t: 0.04 }));
+    box(loco, 3.4, 1.1, 1.6, 0x3a3f43, 13.0, GUIDE + 1.6, s * 3.2, { t: 0.05, tex: soot });
+    [GUIDE + 0.55, GUIDE - 0.55].forEach((y) => box(loco, 3.5, 0.16, 0.22, IRON, 9.55, y, s * 3.42, { t: 0.04 }));
     const rod = (o, part) => {
       dynamic(o);
       o.userData.rod = { s, part };
       return o;
     };
-    rod(box(loco, 12.6, 0.42, 0.24, IRON, 0, 0, s * 3.05, { t: 0.06 }), "side");
-    rod(box(loco, 8.4, 0.46, 0.24, IRON, 0, 0, s * 3.42, { t: 0.06 }), "main");
-    rod(box(loco, 1.0, 0.82, 0.5, 0xb5bbbf, 0, 4.0, s * 3.42, { t: 0.05 }), "xh");
-    rod(cyl(loco, 0.13, 0.13, 1, 0xc8ccd0, 0, 4.0, s * 3.42, { axis: "x", t: 0.03, seg: 8 }), "pr");
+    rod(box(loco, DRV[2] - DRV[0] + 1.0, 0.4, 0.24, IRON, 0, 0, s * 3.05, { t: 0.06 }), "side");
+    rod(box(loco, MAIN, 0.44, 0.24, IRON, 0, 0, s * 3.42, { t: 0.06 }), "main");
+    rod(box(loco, 1.0, 0.82, 0.5, 0xb5bbbf, 0, GUIDE, s * 3.42, { t: 0.05 }), "xh");
+    rod(cyl(loco, 0.13, 0.13, 1, 0xc8ccd0, 0, GUIDE, s * 3.42, { axis: "x", t: 0.03, seg: 8 }), "pr");
   });
 
   // wheels: the pony truck and three pairs of drivers
-  cyl(loco, 0.17, 0.17, 4.7, 0x1c1c1c, 13.4, 1.4, 0, { axis: "z", ol: false });
-  wheel(loco, 13.4, 2.35, 1.4, "lead");
-  wheel(loco, 13.4, -2.35, 1.4, "lead");
+  cyl(loco, 0.17, 0.17, 4.7, 0x1c1c1c, 17.2, 1.45, 0, { axis: "z", ol: false });
+  wheel(loco, 17.2, 2.35, 1.45, "lead");
+  wheel(loco, 17.2, -2.35, 1.45, "lead");
+  [1, -1].forEach((s) => box(loco, 2.6, 0.5, 0.4, BLK2, 16.0, 2.1, s * 1.2, { rz: 0.25, t: 0.04 }));
   DRV.forEach((x) => {
     cyl(loco, 0.2, 0.2, 4.7, 0x1c1c1c, x, DRIVER_R, 0, { axis: "z", ol: false });
     [1, -1].forEach((s) => {
@@ -297,79 +348,91 @@ function buildEngine(number) {
   });
 
   // the cab, built from panels so the crew shows through the windows
-  const cab = new THREE.Group();
-  cab.position.y = CAB_LIFT;
-  loco.add(cab);
-  const CX0 = -6.1;
-  const CX1 = -13.6;
   const mid = (CX0 + CX1) / 2;
-  box(cab, 0.25, 8, 8.8, CAB, CX0, 9.0, 0, { tex: grime });
+  const LEN = CX0 - CX1;
+  box(loco, 0.25, EAVE - CAB_LOW, 2 * CW, CAB, CX0, (EAVE + CAB_LOW) / 2, 0, { tex: grime });
+  [1, -1].forEach((s) => box(loco, 0.06, 1.7, 1.3, 0x9fb5bd, CX0 + 0.14, 12.1, s * 3.75, { ol: false }));
   [1, -1].forEach((s) => {
-    const z = s * 4.3;
-    box(cab, 7.5, 4.1, 0.22, CAB, mid, 7.1, z, { tex: grime });
-    box(cab, 7.5, 1.2, 0.22, CAB, mid, 12.4, z, { tex: grime });
-    [[-6.55, 0.8], [-9.65, 0.9], [-13.2, 0.8]].forEach(([x, w]) => box(cab, w, 2.4, 0.22, CAB, x, 10.6, z));
-    box(cab, 7.6, 0.16, 0.34, 0x1c1e20, mid, 9.15, z, { t: 0.04 });
-    box(cab, 1.2, 0.14, 0.9, 0x3a3e42, -12.9, 4.9, s * 4.6, { t: 0.04 });
-    tube(cab, [-13.75, 5.4, s * 4.38], [-13.75, 11.5, s * 4.38], 0.06, IRON, { t: 0.03 });
-    box(cab, 0.06, 1.5, 1.5, 0x9fb5bd, CX0 + 0.08, 11.1, s * 2.95, { ol: false });
+    const z = s * CW;
+    box(loco, LEN, SILL - CAB_LOW, 0.22, CAB, mid, (SILL + CAB_LOW) / 2, z, { tex: grime });
+    box(loco, LEN, EAVE - HEAD, 0.22, CAB, mid, (EAVE + HEAD) / 2, z, { tex: grime });
+    [[CX1 + 0.25, 0.5], [-13.0, 0.7], [CX0 + 0.8, 1.6]].forEach(([x, w]) => box(loco, w, HEAD - SILL, 0.22, CAB, x, (HEAD + SILL) / 2, z));
+    box(loco, LEN + 0.1, 0.16, 0.36, 0x1c1e20, mid, SILL - 0.05, z, { t: 0.04 });
+    box(loco, LEN + 0.1, 0.22, 0.3, 0x1c1e20, mid, CAB_LOW + 0.1, z * 1.01, { t: 0.04 });
+    // the glass of the front window, slid back, and the rear one closed
+    box(loco, 2.3, HEAD - SILL - 0.2, 0.05, 0x9fb5bd, -11.2, (HEAD + SILL) / 2, z * 0.985, { ol: false });
+    box(loco, 1.2, 0.14, 0.9, SIDE, CX1 + 0.4, 4.9, s * (CW + 0.3), { t: 0.04 });
+    tube(loco, [CX1 - 0.12, 5.4, s * (CW - 0.3)], [CX1 - 0.12, 12.4, s * (CW - 0.3)], 0.06, IRON, { t: 0.03 });
   });
-  box(cab, 7.4, 3.0, 8.0, 0x15171a, mid, 10.4, 0, { ol: false });
-  sides(cab, paint([{ t: number, size: 0.8, y: 0.55 }], 3.4, 1.7), 3.4, 1.7, -9.85, 7.35, 4.42);
-  const half = Math.asin(4.8 / 12);
-  [[12, 0x262a2d, 8.6], [11.88, 0x111111, 8.8]].forEach(([r, c, len]) => {
+  // the dark inside, the deck, the number under the window
+  box(loco, LEN - 0.6, 2.4, 2 * CW - 0.6, 0x15171a, mid, 10.6, 0, { ol: false });
+  box(loco, LEN + 1.2, 0.2, 2 * CW - 0.4, 0x2a2c2e, mid - 0.6, CAB_LOW + 0.1, 0, { ol: false });
+  sides(loco, paint([{ t: number, size: 0.8, y: 0.55 }], 3.2, 1.6), 3.2, 1.6, -12.4, 7.65, CW + 0.12);
+  // the roof, an arc from eave to crown, run back over the gangway
+  const span = CW + 0.35;
+  const sag = CROWN - EAVE;
+  const RR = (span * span + sag * sag) / (2 * sag);
+  const half = Math.asin(span / RR);
+  [[RR, 0x262a2d, LEN + 1.0], [RR - 0.12, 0x111111, LEN + 1.2]].forEach(([r, c, len]) => {
     const roof = new THREE.Mesh(
       new THREE.CylinderGeometry(r, r, len, 40, 1, true, Math.PI / 2 - half, half * 2),
       new THREE.MeshToonMaterial({ color: c, gradientMap: gradient(), side: THREE.DoubleSide })
     );
     roof.rotation.z = Math.PI / 2;
-    roof.position.set(mid, 13.9 - 12, 0);
+    roof.position.set(mid - 0.5, CROWN - RR, 0);
     roof.castShadow = true;
-    cab.add(roof);
+    loco.add(roof);
   });
-  box(cab, 1.6, 0.4, 1.0, 0x1f2224, -9.8, 14.0, 0, { t: 0.05 });
+  box(loco, 1.8, 0.45, 1.2, 0x1f2224, mid + 0.6, CROWN + 0.1, 0, { t: 0.05 });
   const crew = (x, z, cap) => {
     const s = Math.sign(z);
-    box(cab, 1.3, 1.5, 1.1, 0x3f5470, x, 9.4, z - s * 0.2, { t: 0.06 });
-    sph(cab, 0.44, 0xe3b48b, x + 0.1, 10.55, z, 1.05);
-    cyl(cab, 0.47, 0.47, 0.42, cap, x + 0.05, 10.95, z, { t: 0.05 });
-    box(cab, 0.5, 0.08, 0.7, cap, x + 0.5, 10.78, z, { t: 0.04 });
-    box(cab, 0.5, 0.5, 0.25, 0xe3b48b, x + 0.6, 9.6, z + s * 0.05, { t: 0.04 });
+    box(loco, 1.3, 1.5, 1.1, 0x3f5470, x, SILL + 0.85, z - s * 0.2, { t: 0.06 });
+    sph(loco, 0.44, 0xe3b48b, x + 0.1, SILL + 2.0, z, 1.05);
+    cyl(loco, 0.47, 0.47, 0.42, cap, x + 0.05, SILL + 2.4, z, { t: 0.05 });
+    box(loco, 0.5, 0.08, 0.7, cap, x + 0.5, SILL + 2.23, z, { t: 0.04 });
+    box(loco, 0.5, 0.5, 0.25, 0xe3b48b, x + 0.6, SILL + 1.05, z + s * 0.05, { t: 0.04 });
   };
-  crew(-11.2, 3.75, 0x5b6d85);
-  crew(-11.0, -3.75, 0x6b5b4a);
+  crew(-14.6, CW - 0.6, 0x5b6d85);
+  crew(-14.4, -(CW - 0.6), 0x6b5b4a);
+  piece.userData.engCentre = ENG_CENTRE;
   return bake(piece);
 }
 
-const TENDER_CENTRE = -22.6;
+// The tender, tall and short, its tank up near the cab's window sills.
+const TL = 13.6;
+const TENDER_CENTRE = CX1 - 0.8 - TL / 2;
 function buildTender() {
   const { grime } = textures();
   const t = new THREE.Group();
-  box(t, 16, 5.6, 8.6, BLK, 0, 7.0, 0, { tex: grime });
-  box(t, 16.1, 0.28, 8.7, 0x262a2d, 0, 9.85, 0, { t: 0.05 });
+  const H0 = 4.2;
+  const H1 = 10.7;
+  box(t, TL, H1 - H0, 9.2, BLK, 0, (H0 + H1) / 2, 0, { tex: grime });
+  box(t, TL + 0.1, 0.28, 9.3, 0x262a2d, 0, H1 + 0.05, 0, { t: 0.05 });
   [1, -1].forEach((s) => {
-    box(t, 9.5, 1.4, 0.2, BLK, 3.0, 10.55, s * 4.55, { rx: s * 0.33, tex: grime });
-    rivets(t, Array.from({ length: 22 }, (_, i) => [-7.6 + i * 0.72, 9.5, s * 4.33]), 0x4b5156);
-    rivets(t, Array.from({ length: 22 }, (_, i) => [-7.6 + i * 0.72, 4.5, s * 4.33]), 0x4b5156);
-    [-4, 0, 4].forEach((x) => rivets(t, Array.from({ length: 7 }, (_, i) => [x, 4.9 + i * 0.66, s * 4.33]), 0x4b5156));
-    box(t, 1.0, 0.14, 0.8, 0x3a3e42, 7.4, 3.8, s * 4.6, { t: 0.04 });
-    tube(t, [7.9, 4.4, s * 4.4], [7.9, 9.4, s * 4.4], 0.06, IRON, { t: 0.03 });
+    box(t, 7.6, 1.3, 0.2, BLK, 2.6, H1 + 0.6, s * 4.75, { rx: s * 0.33, tex: grime });
+    rivets(t, Array.from({ length: 19 }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H1 - 0.3, s * 4.63]), 0x4b5156);
+    rivets(t, Array.from({ length: 19 }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H0 + 0.3, s * 4.63]), 0x4b5156);
+    [-3.4, 0, 3.4].forEach((x) => rivets(t, Array.from({ length: 9 }, (_, i) => [x, H0 + 0.7 + i * 0.66, s * 4.63]), 0x4b5156));
+    box(t, 1.0, 0.14, 0.8, SIDE_T, TL / 2 - 0.6, 3.5, s * 4.85, { t: 0.04 });
+    tube(t, [TL / 2 - 0.2, 4.0, s * 4.7], [TL / 2 - 0.2, 10.4, s * 4.7], 0.06, IRON, { t: 0.03 });
   });
-  box(t, 0.2, 1.4, 8.4, BLK, 7.9, 10.45, 0, { rz: -0.3 });
-  sides(t, paint([{ t: "RUTLAND", size: 0.78, y: 0.55, sp: 14 }], 10.5, 1.8), 10.5, 1.8, 0.2, 7.25, 4.33);
-  coalHeap(t, -1.5, 7.4, 3.9, 9.9, 2.0, 170);
-  cyl(t, 1.0, 1.0, 0.45, BLK2, -5.0, 10.15, 0);
-  cyl(t, 1.1, 1.1, 0.12, 0x3a3e42, -5.0, 10.45, 0, { t: 0.04 });
-  box(t, 0.8, 0.8, 0.9, 0x34393d, -7.9, 10.4, 2.6, { t: 0.05 });
+  box(t, 0.2, 1.3, 8.6, BLK, TL / 2 - 0.1, H1 + 0.6, 0, { rz: -0.3 });
+  sides(t, paint([{ t: "RUTLAND", size: 0.78, y: 0.55, sp: 14 }], 10.2, 1.9), 10.2, 1.9, 0, 7.6, 4.63);
+  coalHeap(t, -1.2, TL / 2 - 0.6, 4.0, H1 - 0.1, 1.7, 160);
+  cyl(t, 1.0, 1.0, 0.45, BLK2, -4.2, H1 + 0.25, 0);
+  cyl(t, 1.1, 1.1, 0.12, 0x3a3e42, -4.2, H1 + 0.5, 0, { t: 0.04 });
+  box(t, 0.8, 0.8, 0.9, 0x34393d, -TL / 2 - 0.3, H1 + 0.4, 2.6, { t: 0.05 });
   const l = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
-  l.position.set(-8.32, 10.4, 2.6);
+  l.position.set(-TL / 2 - 0.72, H1 + 0.4, 2.6);
   l.rotation.y = -Math.PI / 2;
   t.add(l);
-  ladder(t, -8.42, 4.6, 9.8, 0, 1.6);
-  box(t, 16, 0.85, 4.4, BLK2, 0, 3.8, 0);
-  truck(t, -4.4, 1.4, 2.5);
-  truck(t, 4.4, 1.4, 2.5);
-  coupler(t, -8.0, -1);
+  ladder(t, -TL / 2 - 0.12, 4.4, H1, 0, 1.6);
+  box(t, TL, 0.8, 4.4, BLK2, 0, 3.8, 0);
+  [1, -1].forEach((s) => box(t, TL, 0.5, 0.3, BLK2, 0, 3.95, s * 4.5));
+  truck(t, -3.3, 1.4, 2.2);
+  truck(t, 3.3, 1.4, 2.2);
+  coupler(t, -TL / 2, -1);
+  box(t, 1.0, 0.5, 0.8, BLK2, TL / 2 + 0.4, 3.4, 0);
   return bake(t);
 }
 
@@ -405,15 +468,26 @@ function coalHeap(p, x0, x1, halfZ, y0, rise, n) {
 // through everything else.
 function underframe(g, len, trucksAt, kind = "freight") {
   const U = 0x25272a;
-  [1, -1].forEach((s) => box(g, len - 4, 1.0, 0.45, U, 0, 3.95, s * 0.75));
-  trucksAt.forEach((x) => box(g, 1.2, 0.8, 8.2, U, x, 4.0, 0));
-  [-0.22, 0.22].forEach((f) => box(g, 0.5, 0.7, 8.2, U, f * len, 4.05, 0, { ol: false }));
-  cyl(g, 0.55, 0.55, 1.6, 0x2a2c2e, 2.2, 3.25, -1.6, { axis: "x", t: 0.04 });
-  cyl(g, 0.75, 0.75, 3.2, 0x2a2c2e, -2.2, 3.25, -1.7, { axis: "x", t: 0.04 });
-  tube(g, [-len / 2 + 2, 3.5, 1.2], [len / 2 - 2, 3.5, 1.2], 0.06, 0x1d1d1d, { t: 0.03 });
+  [1, -1].forEach((s) => box(g, len - 4, 0.9, 0.45, U, 0, 3.65, s * 0.75));
+  trucksAt.forEach((x) => box(g, 1.2, 0.7, 8.2, U, x, 3.6, 0));
+  [-0.22, 0.22].forEach((f) => box(g, 0.5, 0.6, 8.2, U, f * len, 3.7, 0, { ol: false }));
+  cyl(g, 0.55, 0.55, 1.6, 0x2a2c2e, 2.2, 2.95, -1.6, { axis: "x", t: 0.04 });
+  cyl(g, 0.75, 0.75, 3.2, 0x2a2c2e, -2.2, 2.95, -1.7, { axis: "x", t: 0.04 });
+  tube(g, [-len / 2 + 2, 3.2, 1.2], [len / 2 - 2, 3.2, 1.2], 0.06, 0x1d1d1d, { t: 0.03 });
   trucksAt.forEach((x) => (kind === "pax" ? paxTruck(g, x) : truck(g, x)));
   coupler(g, len / 2 - 2, 1);
   coupler(g, -len / 2 + 2, -1);
+}
+
+// A car body is drawn in a frame of its own, set down so its sills sit close
+// over the trucks as a real car's do; the trucks and couplers keep to the rails.
+const DROP = 0.55;
+function carBody() {
+  const root = new THREE.Group();
+  const g = new THREE.Group();
+  g.position.y = -DROP;
+  root.add(g);
+  return g;
 }
 
 function sillSteps(g, L, zOut) {
@@ -426,7 +500,7 @@ const roadSize = (letters, max) => Math.min(max, letters.length * 0.72 + 1);
 
 function buildBoxcar(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x8b3d2a);
   const D = darker(C, 0.78);
   const L = len - 3;
@@ -492,13 +566,13 @@ function buildBoxcar(spec, len) {
     7.0,
     4.79
   );
-  underframe(g, len, [-(L / 2 - 5.6), L / 2 - 5.6]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 5.6), L / 2 - 5.6]);
+  return bake(g.parent);
 }
 
 function buildMilk(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x4a5a42);
   const L = len - 3;
   const ink = inkCol(spec.ink);
@@ -524,13 +598,13 @@ function buildMilk(spec, len) {
   sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 5.2, 1.9, { col: ink }), 5.2, 1.9, L / 4 + 1.2, 11.1, 4.62);
   tube(g, [-L / 2 - 0.25, 4.6, 2.6], [-L / 2 - 0.25, 13.4, 2.6], 0.08, 0x2a2a2a, { t: 0.03 });
   torus(g, 0.8, 0.08, 0x2a2a2a, -L / 2 - 0.25, 13.6, 2.6, { rx: Math.PI / 2 });
-  underframe(g, len, [-(L / 2 - 6), L / 2 - 6]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 6), L / 2 - 6]);
+  return bake(g.parent);
 }
 
 function buildTank(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x435a3e);
   const L = len - 3;
   const ink = inkCol(spec.ink);
@@ -552,13 +626,13 @@ function buildTank(spec, len) {
   const w = Math.min(T * 0.62, letters.length * 0.62 + 1);
   sides(g, paint([{ t: letters, size: 0.6, y: 0.5, sp: 6 }], w, 1.4, { col: ink }), w, 1.4, -T * 0.12, 9.0, 3.4);
   sides(g, paint([{ t: spec.number, size: 0.75, y: 0.55, sp: 8 }], 3.4, 1.3, { col: ink }), 3.4, 1.3, -T * 0.12, 7.5, 3.4);
-  underframe(g, len, [-(L / 2 - 5), L / 2 - 5]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 5), L / 2 - 5]);
+  return bake(g.parent);
 }
 
 function buildHopper(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x5c3c3a);
   const D = darker(C, 0.75);
   const L = len - 3;
@@ -584,13 +658,13 @@ function buildHopper(spec, len) {
   const w = roadSize(letters, L * 0.35);
   sides(g, paint([{ t: letters, size: 0.66, y: 0.5, sp: 8 }], w, 1.4, { col: ink }), w, 1.4, -L / 4, 10.6, 4.82);
   sides(g, paint([{ t: spec.number, size: 0.72, y: 0.52, sp: 8 }], 4.8, 1.4, { col: ink }), 4.8, 1.4, L / 4, 10.6, 4.82);
-  underframe(g, len, [-(L / 2 - 5), L / 2 - 5]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 5), L / 2 - 5]);
+  return bake(g.parent);
 }
 
 function buildGondola(spec, len) {
   const { boards } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x4e634d);
   const D = darker(C, 0.72);
   const L = len - 3;
@@ -611,13 +685,13 @@ function buildGondola(spec, len) {
   sides(g, paint([{ t: letters, size: 0.66, y: 0.52, sp: 8 }], w, 1.3, { col: ink }), w, 1.3, -L / 4, 7.0, 4.61);
   sides(g, paint([{ t: spec.number, size: 0.72, y: 0.52, sp: 8 }], 4.2, 1.3, { col: ink }), 4.2, 1.3, L / 4, 7.0, 4.61);
   sillSteps(g, L, 4.7);
-  underframe(g, len, [-(L / 2 - 5.5), L / 2 - 5.5]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 5.5), L / 2 - 5.5]);
+  return bake(g.parent);
 }
 
 function buildFlat(spec, len) {
   const { boards } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x4e4a42);
   const L = len - 3;
   const ink = inkCol(spec.ink);
@@ -637,13 +711,13 @@ function buildFlat(spec, len) {
   });
   const letters = `${lettersFor(spec.road)}  ${spec.number}`;
   sides(g, paint([{ t: letters, size: 0.66, y: 0.52, sp: 6, font: SANS }], 9, 0.8, { col: ink }), 9, 0.8, 0, 4.5, 4.77);
-  underframe(g, len, [-(L / 2 - 6), L / 2 - 6]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 6), L / 2 - 6]);
+  return bake(g.parent);
 }
 
 function buildCombine(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0x2f6b3c);
   const D = darker(C, 0.7);
   const B = len - 6;
@@ -679,13 +753,13 @@ function buildCombine(spec, len) {
   sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 18 }], 12, 1.1, { col: "#e6c86e" }), 12, 1.1, -B * 0.12, 11.65, 4.72);
   sides(g, paint([{ t: spec.number, size: 0.75, y: 0.54, sp: 6 }], 2.8, 1.1, { col: "#e6c86e" }), 2.8, 1.1, -B / 2 + 2.2, 6.6, 4.72);
   sides(g, paint([{ t: "BAGGAGE", size: 0.6, y: 0.52, sp: 6 }], 4, 0.8, { col: "#e6c86e" }), 4, 0.8, B / 2 - bag / 2, 12.0, 4.72);
-  underframe(g, len, [-(B / 2 - 5), B / 2 - 5], "pax");
-  return bake(g);
+  underframe(g.parent, len, [-(B / 2 - 5), B / 2 - 5], "pax");
+  return bake(g.parent);
 }
 
 function buildCaboose(spec, len) {
   const { grime } = textures();
-  const g = new THREE.Group();
+  const g = carBody();
   const C = hex(spec.color, 0xc9573d);
   const D = darker(C, 0.7);
   const L = len - 5;
@@ -736,8 +810,8 @@ function buildCaboose(spec, len) {
   const letters = lettersFor(spec.road);
   sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 12 }], 8.2, 1.4, { col: ink }), 8.2, 1.4, 0.2, 6.7, 4.23);
   sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.2, 1.6, { col: ink }), 3.2, 1.6, 0.6, 14.2, 3.42);
-  underframe(g, len, [-(L / 2 - 4), L / 2 - 4]);
-  return bake(g);
+  underframe(g.parent, len, [-(L / 2 - 4), L / 2 - 4]);
+  return bake(g.parent);
 }
 
 const BUILDERS = {
@@ -766,10 +840,11 @@ function prototypeFor(u) {
   let made;
   if (u.type === "loco") {
     // The engine rides ahead of the unit's centre and the tender behind it.
-    const shift = (len - 53.6) / 2 + 5.2;
+    // her coupler face at the front of the unit
+    const shift = len / 2 - ENG_FRONT;
     made = [
-      { obj: buildEngine(spec.number), offset: ENG_CENTRE + shift - 0, half: 9.4, engine: true },
-      { obj: buildTender(), offset: TENDER_CENTRE + shift, half: 4.4 }
+      { obj: buildEngine(spec.number), offset: ENG_CENTRE + shift, half: 9.8, engine: true },
+      { obj: buildTender(), offset: TENDER_CENTRE + shift, half: 3.3 }
     ];
   } else {
     const build = BUILDERS[u.type] || buildBoxcar;
@@ -796,21 +871,23 @@ export function makeUnitModel(u) {
   return { type: u.type, pieces, rot: 0 };
 }
 
-// Work the rods for a driver angle (radians, the drivers' own rotation).
+// Work the rods for a driver angle (radians, the drivers' own rotation): the
+// crank pins on their throw, the main rod to the crosshead on the guide line,
+// the piston rod into the back cylinder head. (The Apple TV app does the same.)
 export function workRods(piece, rot) {
   piece.rods.forEach((o) => {
     const { s, part } = o.userData.rod;
     const a = rot + PH[s];
-    const px = 1.1 * Math.cos(a);
-    const py = DRIVER_R + 1.1 * Math.sin(a);
-    const xh = px + Math.sqrt(8.4 * 8.4 - (4.0 - py) ** 2);
+    const px = THROW * Math.cos(a);
+    const py = DRIVER_R + THROW * Math.sin(a);
+    const xh = px + Math.sqrt(MAIN * MAIN - (GUIDE - py) ** 2);
     if (part === "side") o.position.set(px, py, o.position.z);
     else if (part === "xh") o.position.x = xh;
     else if (part === "main") {
-      o.position.set((px + xh) / 2, (py + 4.0) / 2, o.position.z);
-      o.rotation.z = Math.atan2(4.0 - py, xh - px);
+      o.position.set((px + xh) / 2, (py + GUIDE) / 2, o.position.z);
+      o.rotation.z = Math.atan2(GUIDE - py, xh - px);
     } else if (part === "pr") {
-      const len = Math.max(0.2, 9.85 - xh);
+      const len = Math.max(0.2, CYL_REAR - xh);
       o.scale.y = len;
       o.position.x = xh + len / 2;
     }

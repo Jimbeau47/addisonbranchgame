@@ -17,6 +17,7 @@ import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures } from "@/lib/three3d/toonKit";
 import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
 import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
+import { farmland, edgeTrees, NEAR_TREES, CORN } from "@/lib/three3d/farmland";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
 
 export const GROUND_Y = -1.6;
@@ -517,9 +518,7 @@ function instanced(group, geo, material, mats4, outline) {
 
 const nearAnyStation = (mp, within) => Object.values(STATIONS).some((s) => Math.abs(s.mp - mp) < within);
 
-// Where the painterly trees stand: mostly open hayfields, with hardwood copses
-// here and there, fencerows running back from the line, a lone tree in a
-// field, and now and then a stretch where the woods close in on the track.
+// Where the painterly lone trees stand, out in the fields.
 function treeSpots(mp0, mp1) {
   const spots = [];
   const clear = (mp, lat) => {
@@ -547,33 +546,8 @@ function treeSpots(mp0, mp1) {
   for (let k = Math.floor(mp0 / BUCKET); k < Math.ceil(mp1 / BUCKET); k++) {
     const r = seeded(k * 2654435761 + 17);
     const at = () => k * BUCKET + r() * BUCKET;
-    // a lone field tree, open-grown
-    if (r() < 0.55) add(r, at(), (r() < 0.5 ? -1 : 1) * (60 + r() * r() * 800), 34 + r() * 22);
-    // a wooded stretch, a quarter mile at a time
-    const wooded = seeded(Math.floor((k * BUCKET) / 0.25) * 7919 + 3)() < 0.11;
-    if (wooded) [1, -1].forEach((side) => {
-      for (let i = 0; i < 9; i++) add(r, at(), side * (36 + r() * r() * 240), 42 + r() * 24, 0.15, 2);
-    });
-    [1, -1].forEach((side) => {
-      // a copse of hardwoods
-      if (r() < 0.09) {
-        const cm = at();
-        const cl = side * (70 + r() * r() * 700);
-        const n = 12 + Math.floor(r() * 22);
-        const rad = 50 + r() * 110;
-        for (let i = 0; i < n; i++) {
-          const a = r() * Math.PI * 2;
-          const d = Math.sqrt(r()) * rad;
-          add(r, cm + (Math.cos(a) * d) / FT, cl + Math.sin(a) * d * 0.8, 40 + r() * 24, 0.1, 2);
-        }
-      }
-      // a fencerow running back across the fields
-      if (r() < 0.07) {
-        const fm = at();
-        const to = 220 + r() * 620;
-        for (let l = 40; l < to; l += 26 + r() * 22) add(r, fm + (r() - 0.5) * (12 / FT), side * l, 30 + r() * 26, 0.06, 2);
-      }
-    });
+    // a lone field tree, open-grown; the woods and hedgerows are drawn whole
+    if (r() < 0.22) add(r, at(), (r() < 0.5 ? -1 : 1) * (60 + r() * r() * 800), 34 + r() * 22);
   }
   return spots;
 }
@@ -731,6 +705,39 @@ function nearTrack(x, z, within) {
         const dz = list[k + 1] - z;
         if (dx * dx + dz * dz < w2) return true;
       }
+    }
+  return false;
+}
+
+// Whether a place is within `within` ft (up to 60) of any track, for keeping
+// the woods and the crops off the right of way.
+let lineHash = null;
+const LCELL = 60;
+function nearLine(x, z, within = 48) {
+  if (!lineHash) {
+    lineHash = new Map();
+    laid.forEach((pts) =>
+      pts.forEach((p, i) => {
+        const q = pts[i + 1];
+        const n = q ? Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 8)) : 1;
+        for (let k = 0; k < n; k++) {
+          const px = q ? p.x + ((q.x - p.x) * k) / n : p.x;
+          const pz = q ? p.z + ((q.z - p.z) * k) / n : p.z;
+          const key = `${Math.floor(px / LCELL)},${Math.floor(pz / LCELL)}`;
+          if (!lineHash.has(key)) lineHash.set(key, []);
+          lineHash.get(key).push(px, pz);
+        }
+      })
+    );
+  }
+  const cx = Math.floor(x / LCELL);
+  const cz = Math.floor(z / LCELL);
+  const w2 = within * within;
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      const list = lineHash.get(`${cx + i},${cz + j}`);
+      if (!list) continue;
+      for (let k = 0; k < list.length; k += 2) if ((list[k] - x) ** 2 + (list[k + 1] - z) ** 2 < w2) return true;
     }
   return false;
 }
@@ -915,6 +922,7 @@ export function buildLine() {
   };
   // ground the hills must leave level: the roads and the farmyards
   const level = [];
+  const farmsteads = [];
   CROSSINGS.forEach((c, i) => {
     const pts = [];
     for (let lat = -900; lat <= 900; lat += 30) pts.push(world(c.mp, lat, false));
@@ -936,6 +944,7 @@ export function buildLine() {
     // the yard round the farm buildings
     f.updateMatrixWorld(true);
     [[0, 0], [60, 35], [-26, -4], [90, 50], [30, -40], [-40, 40]].forEach(([x, z]) => level.push(new THREE.Vector3(x, 0, z).applyMatrix4(f.matrixWorld)));
+    farmsteads.push(new THREE.Vector3(30, 0, 20).applyMatrix4(f.matrixWorld));
   });
   WHISTLE_POSTS.forEach((p) => {
     const b = whistleBoard();
@@ -1092,8 +1101,14 @@ export function buildLine() {
     // water is hidden behind the fields until the line is nearly there.
     const shore = world(LAKE_END_MP - 0.012, 0);
     const lakeFade = (x, z) => 1 - smoothstepJS(-3200, -500, (x - shore.x) * shore.tx + (z - shore.z) * shore.tz);
-    const hills = paintedTerrain(flat, GROUND_Y, lakeFade);
+    // stations and farmsteads stand in the open
+    const open = Object.values(STATIONS).map((st) => ({ ...world(st.mp, 0, false), r: 650 }));
+    farmsteads.forEach((f) => open.push({ x: f.x, z: f.z, r: 170 }));
+    const hills = paintedTerrain(flat, GROUND_Y, lakeFade, open, nearLine);
     root.add(hills);
+    const land = hills.userData.land;
+    // the woods, the crops, the herds and the work in the fields
+    farmland(land, hills.userData.bounds).forEach((g) => root.add(g));
     // and the trees stand on it, clear of the buildings
     const v = new THREE.Vector3();
     const clearOf = (t) =>
@@ -1103,8 +1118,19 @@ export function buildLine() {
         const b = o.box;
         return v.x > b.min.x - 12 && v.x < b.max.x + 12 && v.z > b.min.z - 12 && v.z < b.max.z + 12;
       });
+    const inField = (t) => !land.woodAt(t.x, t.z) && land.fieldAt(t.x, t.z).kind !== CORN;
     chunks.forEach((c) => {
-      paintTrees(c, c.userData.treeSpots.filter(clearOf), hills.userData.heightAt);
+      // the hedgerows and the woods' edges near the line, tree by tree
+      const r = seeded(Math.floor(c.userData.mp0 * 1000) + 77);
+      const pts = [];
+      const step = 30 / FT;
+      for (let mp = c.userData.mp0; mp < c.userData.mp1; mp += step)
+        for (let lat = -NEAR_TREES - 60; lat <= NEAR_TREES + 60; lat += 30) {
+          if (Math.abs(lat) < 40) continue;
+          pts.push(world(mp + (r() - 0.5) * step, lat + (r() - 0.5) * 24, false));
+        }
+      c.userData.treeSpots.push(...edgeTrees(land, pts, r).filter((t) => !nearLine(t.x, t.z, t.brush ? 30 : 38)));
+      paintTrees(c, c.userData.treeSpots.filter((t) => clearOf(t) && (t.edge || inField(t))), hills.userData.heightAt);
       delete c.userData.treeSpots;
     });
   }

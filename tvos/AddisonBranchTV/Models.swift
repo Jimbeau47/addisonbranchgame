@@ -291,7 +291,7 @@ final class UnitModel {
         }
     }
 
-    static let driverR: Float = 2.6
+    static let driverR: Float = 2.35
 
     /// Set a piece down and roll its wheels the distance it moved, as the browser does.
     func place(_ piece: Piece, x: Float, z: Float, yaw: Float) {
@@ -312,23 +312,23 @@ final class UnitModel {
         }
     }
 
-    // The browser's workRods: crank pins on a 1.1 ft throw, the main rod 8.4 ft
-    // to the crosshead on the 4.0 ft guide line, the right side a quarter ahead.
+    // The browser's workRods: crank pins on a 1.0 ft throw, the main rod 9.4 ft
+    // to the crosshead on the 3.0 ft guide line, the right side a quarter ahead.
     private func workRods(_ piece: Piece) {
         for r in piece.rods {
             let a = rot + (r.s == 1 ? 0 : .pi / 2)
-            let px = 1.1 * cos(a)
-            let py = UnitModel.driverR + 1.1 * sin(a)
-            let xh = px + sqrt(8.4 * 8.4 - (4.0 - py) * (4.0 - py))
+            let px = 1.0 * cos(a)
+            let py = UnitModel.driverR + 1.0 * sin(a)
+            let xh = px + sqrt(9.4 * 9.4 - (3.0 - py) * (3.0 - py))
             let n = r.node
             switch r.part {
             case "side": n.position = SCNVector3(px, py, n.position.z)
             case "xh": n.position.x = xh
             case "main":
-                n.position = SCNVector3((px + xh) / 2, (py + 4.0) / 2, n.position.z)
-                n.eulerAngles.z = atan2(4.0 - py, xh - px)
+                n.position = SCNVector3((px + xh) / 2, (py + 3.0) / 2, n.position.z)
+                n.eulerAngles.z = atan2(3.0 - py, xh - px)
             case "pr":
-                let len = max(0.2, 9.85 - xh)
+                let len = max(0.2, 11.3 - xh)
                 n.scale.y = len
                 n.position.x = xh + len / 2
             default: break
