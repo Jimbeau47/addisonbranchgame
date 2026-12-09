@@ -23,7 +23,9 @@ final class Core {
         let source = try! String(contentsOf: url, encoding: .utf8)
         context.evaluateScript(source)
         ab = context.objectForKeyedSubscript("AB")
-        ab.invokeMethod("init", withArguments: [])
+        // A test run can start further down the line: AB_START_MP=5.9
+        let startMp = Double(ProcessInfo.processInfo.environment["AB_START_MP"] ?? "") ?? 0
+        ab.invokeMethod("init", withArguments: [startMp])
     }
 
     func step(dt: Double, throttle: Double, brake: Double, reverser: Int) -> Pose {

@@ -1,7 +1,7 @@
 import React from "react";
 import { MAIN_Y, FT_PER_MI } from "@/data/stationSchematic";
 
-const LOCO_FT = 55;
+const LOCO_FT = 60;
 const ZOOM = 2;
 const H = 12 * ZOOM;
 

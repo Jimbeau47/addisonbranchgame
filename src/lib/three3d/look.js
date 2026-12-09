@@ -38,7 +38,7 @@ export function painted(m, scenery = false) {
   const p = new THREE.MeshStandardMaterial({
     color: m.color,
     map: m.map,
-    roughness: dark ? 0.42 : 0.88,
+    roughness: m.userData.water ? 0.3 : dark ? 0.42 : 0.88,
     metalness: 0,
     side: m.side,
     transparent: m.transparent,
@@ -51,7 +51,7 @@ export function painted(m, scenery = false) {
     fog: m.fog,
     vertexColors: m.vertexColors
   });
-  weather(p, !scenery && !m.userData.plain);
+  if (!m.userData.water && !m.userData.unweathered) weather(p, !scenery && !m.userData.plain);
   cache.set(m, p);
   return p;
 }

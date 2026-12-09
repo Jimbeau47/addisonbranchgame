@@ -877,15 +877,17 @@ var AB = (function(exports) {
 		{
 			id: "larrabee-stub",
 			kind: "spur",
-			switchMp: 13.36,
+			switchMp: 13.443,
 			endMp: 13.46,
 			side: "north",
-			offsetFt: 14,
-			easementMp: .012
+			offsetFt: 45,
+			easementMp: .017,
+			angleDeg: 40
 		}
 	];
 	STATIONS.ticonderoga.mp - .027, STATIONS.ticonderoga.mp + .025, STATIONS.ticonderoga.mp - .006;
-	var ROAD_CROSSINGS = [
+	// src/data/branchLandmarks.js
+	var CROSSINGS = [
 		{
 			mp: 1.6,
 			name: "Leicester-Whiting Road"
@@ -938,7 +940,8 @@ var AB = (function(exports) {
 			mp: 13.321,
 			name: "Hanson Road"
 		}
-	].map((c) => c.mp);
+	];
+	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 	var WHISTLE_POST_OFFSET_MP = .15;
 	var YARD_LIMIT_OFFSET_MP = .15;
 	var POST_SWITCH_CLEAR_MP = 100 / 5280;
@@ -962,10 +965,20 @@ var AB = (function(exports) {
 			hi: Math.max(...mps)
 		} : null;
 	}).filter(Boolean);
+	function clearOfRoads(mp, away = 0, halfFt = 2) {
+		const need = (20 + halfFt) / 5280;
+		let out = mp;
+		for (let pass = 0; pass < 3; pass++) CROSSINGS.forEach((c) => {
+			const d = out - c.mp;
+			if (Math.abs(d) < need) out = c.mp + (away || Math.sign(d) || 1) * need;
+		});
+		return out;
+	}
 	function postAhead(crossingMp, dir) {
 		let mp = crossingMp - dir * WHISTLE_POST_OFFSET_MP;
 		const yard = YARD_SPANS.find((y) => mp >= y.lo && mp <= y.hi);
 		if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+		mp = clearOfRoads(mp, -dir);
 		return Math.max(0, Math.min(LAKE_END_MP, mp));
 	}
 	[1, -1].flatMap((dir) => {
@@ -990,11 +1003,11 @@ var AB = (function(exports) {
 	FIRST_SWITCHES.flatMap((s) => [{
 		station: s.key,
 		name: s.name,
-		mp: s.mp - YARD_LIMIT_OFFSET_MP
+		mp: clearOfRoads(s.mp - YARD_LIMIT_OFFSET_MP, 0, 3)
 	}, {
 		station: s.key,
 		name: s.name,
-		mp: s.mp + YARD_LIMIT_OFFSET_MP
+		mp: clearOfRoads(s.mp + YARD_LIMIT_OFFSET_MP, 0, 3)
 	}]);
 	// src/data/junctionYard.js
 	var FT_PER_MI$3 = 5280;
@@ -1748,6 +1761,8 @@ var AB = (function(exports) {
 		points: track.points,
 		bleed: true
 	}))];
+	// src/data/shorehamSiding.js
+	var ANGLED_KNEE = .35;
 	// src/lib/turnoutGeometry.js
 	var LEAD_MIN = 46;
 	var LEAD_MAX = 168;
@@ -1836,6 +1851,21 @@ var AB = (function(exports) {
 	}
 	function sidingPointsFor(t, mainY) {
 		const fromY = t.throatY ?? mainY;
+		if (t.kind === "spur" && t.angleDeg) {
+			const knee = t.x1 + (t.x2 - t.x1) * ANGLED_KNEE;
+			const out = [];
+			for (let i = 0; i <= 20; i++) {
+				const s = i / 20;
+				const a = (1 - s) * (1 - s);
+				const b = 2 * s * (1 - s);
+				const c = s * s;
+				out.push({
+					x: a * t.x1 + b * knee + c * t.x2,
+					y: (a + b) * fromY + c * t.y
+				});
+			}
+			return out;
+		}
 		const { dx, lead } = leadOf(t);
 		const head = leadCurve(t.x1, fromY, dx, t.y - fromY, lead, t.throatSlope || 0);
 		if (t.kind === "spur") {
@@ -1906,12 +1936,14 @@ var AB = (function(exports) {
 			const onParent = parentPts ? yAtX(parentPts, throatX) : null;
 			const throatY = onParent != null ? onParent : parent ? parent.y : null;
 			const throatSlope = parentPts ? slopeAtX(parentPts, throatX) : 0;
+			const angledOff = track.angleDeg ? Math.abs(xOf(track.endMp) - throatX) * (1 - ANGLED_KNEE) * Math.tan(track.angleDeg * Math.PI / 180) / .85 : 0;
 			drawn.push({
 				id: track.id,
 				kind: track.kind,
 				side: track.side,
 				parentId: track.offOf || null,
-				y: track.side === "north" ? 236 - (level - 1) * SIDING_LEVEL_FT : 304 + (level - 1) * SIDING_LEVEL_FT,
+				angleDeg: track.angleDeg || 0,
+				y: angledOff ? 270 + (track.side === "north" ? -angledOff : angledOff) : track.side === "north" ? 236 - (level - 1) * SIDING_LEVEL_FT : 304 + (level - 1) * SIDING_LEVEL_FT,
 				x1: throatX,
 				x2: xOf(track.kind === "spur" ? track.endMp : westMp),
 				throatY,
@@ -2195,7 +2227,7 @@ var AB = (function(exports) {
 	var TOPDOWN = {
 		loco: {
 			url: IMG + "5f2d465b8_generated_image.png",
-			ft: 55
+			ft: 60
 		},
 		combine: {
 			url: IMG + "478d6df28_generated_image.png",
@@ -2339,8 +2371,9 @@ var AB = (function(exports) {
 	var sim;
 	var turnouts;
 	var placed = [];
-	function init() {
-		const start = (unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0)) / 5280;
+	function init(startMp) {
+		const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0);
+		const start = startMp > 0 ? startMp : consistFt / 5280;
 		sim = {
 			mp: start,
 			v: 0,

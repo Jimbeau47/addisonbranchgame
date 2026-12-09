@@ -21,7 +21,7 @@ export const CUT_GAP_FT = 8;
 export const TOUCH_FT = DRAW_GAP_FT + 0.5;
 export const COUPLE_FT = TOUCH_FT;
 
-// A unit's length on the rails in the feet it really occupies — the engine 55,
+// A unit's length on the rails in the feet it really occupies — the engine and tender 60,
 // a boxcar 36. This is the only length the simulation may use: the plan's drawing
 // scale must never reach it, or a train stands twice as long as it is and every
 // clearance, cut and spur is measured against a car that does not exist.

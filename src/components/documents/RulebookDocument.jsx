@@ -20,7 +20,7 @@ const DEFINITIONS = [
 
 const ADDED = [
   [5, "Arrival on time at any station."],
-  [5, "Sound the whistle between the W sign and the highway crossing it guards (each crossing scored once per run)."],
+  [5, "Sound the whistle within 50 yards of the W sign on the right of the track (each crossing scored once per run)."],
   [5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
   [5, "Each car that is correctly spotted per Waybill instructions."],
   [5, "Each time a car or string of cars is coupled at 7 mph or less."],
@@ -29,7 +29,7 @@ const ADDED = [
 
 const SUBTRACTED = [
   [5, "Late Arrival at any station."],
-  [5, "Failure to sound the whistle between the W sign and the highway crossing."],
+  [5, "Failure to sound the whistle within 50 yards of the W sign."],
   [5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
   [5, "Each car that is incorrectly spotted per Waybill instructions."],
   [5, "Each time a car or string of cars is coupled at 8 mph or more."],

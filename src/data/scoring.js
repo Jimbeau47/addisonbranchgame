@@ -19,11 +19,10 @@ export const COUPLE_BAD_MPH = 8;
 export const SPOT_FT = 20;
 // An arrival within five minutes of the timetable is on time.
 export const ON_TIME_MINUTES = 5;
-// A whistle counts for a highway crossing if it is blown between the W sign
-// that governs the approach and the crossing itself. A blow this far short of
-// the sign still counts, so a crew pulling the cord as the board comes up is not
-// marked down for being a few feet early.
-export const WHISTLE_GRACE_MP = 100 / 5280;
+// A whistle counts for a highway crossing if it is blown within 50 yards of the
+// W sign that governs the approach — up to 150 ft short of the board or 150 ft
+// past it.
+export const WHISTLE_GRACE_MP = 150 / 5280;
 // Further than this between two readings of the engine's milepost is not a move
 // over the rails — a new run being set up, or the train turned at the lake — so
 // no crossing is judged across it.

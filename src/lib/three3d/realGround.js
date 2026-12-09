@@ -275,8 +275,13 @@ export function realGround({ track, grade, roads = [], river = [], yards = [], f
     const e = elevation(x, z);
     if (e < DEM.lake + 0.35) return lakeY - 6 - 10 * smooth(DEM.lake + 0.35, DEM.lake - 0.2, e);
     const w = smooth(DEM.lake + 9, DEM.lake + 1, e);
-    // never below the water: dry land stands at least its own height over it
-    return Math.max(RELIEF * (e - (ref * (1 - w) + railEnd * w)) * M, lakeY + 0.5 + RELIEF * (e - DEM.lake) * M);
+    const h = RELIEF * (e - (ref * (1 - w) + railEnd * w)) * M;
+    // Near the lake's level, never below the water: dry land stands at least its
+    // own height over it. Inland, well above the lake, the land is measured from
+    // the rails beside it alone — never from the grade down at the lake shore,
+    // which would stand the whole valley hundreds of feet over the line.
+    if (w <= 0) return h;
+    return Math.max(h, lakeY + 0.5 + RELIEF * (e - DEM.lake) * M);
   };
   const nearOf = (x, z) => {
     const n = track.nearest(x, z);

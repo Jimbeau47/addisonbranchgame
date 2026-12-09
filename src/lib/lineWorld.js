@@ -43,16 +43,24 @@ function rnd(seed) {
 }
 
 // The Lemon Fair: down from the south, under the covered bridge, away north.
+// It comes up from the south, swings in toward the line, passes under the
+// covered bridge at a good angle (about 65 degrees to the rails), and turns
+// away north on the far side.
 export const RIVER = [
   [4.62, 210],
-  [5.10, 168],
-  [5.55, 122],
-  [5.85, 62],
-  [5.94, 8],
-  [6.02, -18],
-  [6.18, -74],
-  [6.45, -142],
-  [6.70, -290],
+  [5.10, 190],
+  [5.55, 175],
+  [5.80, 160],
+  [5.90, 140],
+  [5.945, 100],
+  [5.958, 45],
+  [5.9646, 0],
+  [5.971, -45],
+  [5.985, -100],
+  [6.03, -150],
+  [6.18, -180],
+  [6.45, -200],
+  [6.70, -300],
   [6.95, -540]
 ];
 

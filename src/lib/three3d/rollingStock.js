@@ -398,8 +398,9 @@ function buildEngine(number) {
   return bake(piece);
 }
 
-// The tender, tall and short, its tank up near the cab's window sills.
-const TL = 13.6;
+// The tender: a 20 ft tank on two trucks, its top up near the cab's window
+// sills, the coal heaped in the bunker at the cab end.
+const TL = 20;
 const TENDER_CENTRE = CX1 - 0.8 - TL / 2;
 function buildTender() {
   const { grime } = textures();
@@ -409,18 +410,19 @@ function buildTender() {
   box(t, TL, H1 - H0, 9.2, BLK, 0, (H0 + H1) / 2, 0, { tex: grime });
   box(t, TL + 0.1, 0.28, 9.3, 0x262a2d, 0, H1 + 0.05, 0, { t: 0.05 });
   [1, -1].forEach((s) => {
-    box(t, 7.6, 1.3, 0.2, BLK, 2.6, H1 + 0.6, s * 4.75, { rx: s * 0.33, tex: grime });
-    rivets(t, Array.from({ length: 19 }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H1 - 0.3, s * 4.63]), 0x4b5156);
-    rivets(t, Array.from({ length: 19 }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H0 + 0.3, s * 4.63]), 0x4b5156);
-    [-3.4, 0, 3.4].forEach((x) => rivets(t, Array.from({ length: 9 }, (_, i) => [x, H0 + 0.7 + i * 0.66, s * 4.63]), 0x4b5156));
+    box(t, 9.6, 1.3, 0.2, BLK, TL / 2 - 5.2, H1 + 0.6, s * 4.75, { rx: s * 0.33, tex: grime });
+    const n = Math.round((TL - 1) / 0.7) + 1;
+    rivets(t, Array.from({ length: n }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H1 - 0.3, s * 4.63]), 0x4b5156);
+    rivets(t, Array.from({ length: n }, (_, i) => [-TL / 2 + 0.5 + i * 0.7, H0 + 0.3, s * 4.63]), 0x4b5156);
+    [-6.6, -3.3, 0, 3.3, 6.6].forEach((x) => rivets(t, Array.from({ length: 9 }, (_, i) => [x, H0 + 0.7 + i * 0.66, s * 4.63]), 0x4b5156));
     box(t, 1.0, 0.14, 0.8, SIDE_T, TL / 2 - 0.6, 3.5, s * 4.85, { t: 0.04 });
     tube(t, [TL / 2 - 0.2, 4.0, s * 4.7], [TL / 2 - 0.2, 10.4, s * 4.7], 0.06, IRON, { t: 0.03 });
   });
   box(t, 0.2, 1.3, 8.6, BLK, TL / 2 - 0.1, H1 + 0.6, 0, { rz: -0.3 });
   sides(t, paint([{ t: "RUTLAND", size: 0.78, y: 0.55, sp: 14 }], 10.2, 1.9), 10.2, 1.9, 0, 7.6, 4.63);
-  coalHeap(t, -1.2, TL / 2 - 0.6, 4.0, H1 - 0.1, 1.7, 160);
-  cyl(t, 1.0, 1.0, 0.45, BLK2, -4.2, H1 + 0.25, 0);
-  cyl(t, 1.1, 1.1, 0.12, 0x3a3e42, -4.2, H1 + 0.5, 0, { t: 0.04 });
+  coalHeap(t, TL / 2 - 10.2, TL / 2 - 0.6, 4.0, H1 - 0.1, 1.7, 220);
+  cyl(t, 1.0, 1.0, 0.45, BLK2, -TL / 2 + 3.2, H1 + 0.25, 0);
+  cyl(t, 1.1, 1.1, 0.12, 0x3a3e42, -TL / 2 + 3.2, H1 + 0.5, 0, { t: 0.04 });
   box(t, 0.8, 0.8, 0.9, 0x34393d, -TL / 2 - 0.3, H1 + 0.4, 2.6, { t: 0.05 });
   const l = new THREE.Mesh(new THREE.CircleGeometry(0.3, 12), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
   l.position.set(-TL / 2 - 0.72, H1 + 0.4, 2.6);
@@ -429,8 +431,8 @@ function buildTender() {
   ladder(t, -TL / 2 - 0.12, 4.4, H1, 0, 1.6);
   box(t, TL, 0.8, 4.4, BLK2, 0, 3.8, 0);
   [1, -1].forEach((s) => box(t, TL, 0.5, 0.3, BLK2, 0, 3.95, s * 4.5));
-  truck(t, -3.3, 1.4, 2.2);
-  truck(t, 3.3, 1.4, 2.2);
+  truck(t, -(TL / 2 - 4), 1.4, 2.2);
+  truck(t, TL / 2 - 4, 1.4, 2.2);
   coupler(t, -TL / 2, -1);
   box(t, 1.0, 0.5, 0.8, BLK2, TL / 2 + 0.4, 3.4, 0);
   return bake(t);
@@ -844,7 +846,7 @@ function prototypeFor(u) {
     const shift = len / 2 - ENG_FRONT;
     made = [
       { obj: buildEngine(spec.number), offset: ENG_CENTRE + shift, half: 9.8, engine: true },
-      { obj: buildTender(), offset: TENDER_CENTRE + shift, half: 3.3 }
+      { obj: buildTender(), offset: TENDER_CENTRE + shift, half: TL / 2 - 4 }
     ];
   } else {
     const build = BUILDERS[u.type] || buildBoxcar;

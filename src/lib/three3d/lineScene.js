@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
-import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP } from "@/data/branchLandmarks";
+import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
@@ -940,6 +940,33 @@ export function buildLine() {
       return placed;
     };
   };
+  // Every track's distance from the main line where it runs past a milepost, as
+  // the rails are really laid, so a sign or a crossbuck is stood beyond the
+  // outermost of them and never on a siding.
+  const sideLines = sideTrackLines().map((t) => t.pts.map((p) => ({ mp: p.mp, lat: squeeze(p.lat) })));
+  const tracksAt = (mp, reach = 12) => {
+    const out = [0];
+    const r = reach / FT;
+    sideLines.forEach((pts) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const lo = Math.min(a.mp, b.mp);
+        const hi = Math.max(a.mp, b.mp);
+        if (mp < lo - r || mp > hi + r) continue;
+        const t = hi > lo ? Math.min(1, Math.max(0, (mp - a.mp) / (b.mp - a.mp))) : 0;
+        out.push(a.lat + (b.lat - a.lat) * t);
+      }
+    });
+    return out;
+  };
+  // A sign `halfAcross` ft wide asked for at `lat`, stood clear of the cars on the
+  // outermost track on its side of the line.
+  const beside = (mp, lat, halfAcross = 1.5, reach = 12) => {
+    const s = Math.sign(lat) || 1;
+    const outer = Math.max(0, ...tracksAt(mp, reach).map((l) => s * l));
+    return s * Math.max(Math.abs(lat), outer + 9 + halfAcross);
+  };
   // ground the hills must leave level: the roads and the farmyards
   const level = [];
   const farmsteads = [];
@@ -954,15 +981,31 @@ export function buildLine() {
     road.receiveShadow = true;
     fixed.add(road);
     roads.push({ mesh: road, mp: c.mp, pts: pts.map((p, k) => ({ x: p.x, z: p.z, lat: -900 + k * 30 })) });
-    const planks = new THREE.Group();
-    box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
-    fixed.add(placeOn(planks, c.mp, 0));
-    [1, -1].forEach((s) => fixed.add(placeOn(crossbuck(), c.mp - s * (16 / FT), s * 13, false)));
+    // the plank crossing laid over every track the road crosses
+    new Set(tracksAt(c.mp, 0).map((l) => Math.round(l))).forEach((l) => {
+      const planks = new THREE.Group();
+      box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
+      fixed.add(placeOn(planks, c.mp, l, false));
+    });
+    // a crossbuck each side of the road, beyond the outermost track
+    [1, -1].forEach((s) => fixed.add(placeOn(crossbuck(), c.mp - s * (16 / FT), beside(c.mp, s * 13, 2.5, 20), false)));
     const r = seeded(i * 977 + 5);
     const f = farm(r);
     const side = r() < 0.5 ? 1 : -1;
     const keep = solid(f);
-    keep(placeOn(f, c.mp + (r() < 0.5 ? 1 : -1) * (60 + r() * 60) / FT, side * (150 + r() * 120), false));
+    // The farm stands back from the road along the line, every one of its
+    // buildings clear of the roadway — this road's and any other's.
+    const fb = new THREE.Box3().setFromObject(f);
+    const gapFt = ROAD_HALF_FT + 30 + r() * 60;
+    const at = (way) => c.mp + (way > 0 ? gapFt - fb.min.x : -gapFt - fb.max.x) / FT;
+    const onRoad = (m) =>
+      CROSSINGS.some((o) => {
+        const d = (m - o.mp) * FT;
+        return d + fb.max.x > -(ROAD_HALF_FT + 20) && d + fb.min.x < ROAD_HALF_FT + 20;
+      });
+    let way = r() < 0.5 ? 1 : -1;
+    if (onRoad(at(way))) way = -way;
+    keep(placeOn(f, at(way), side * (150 + r() * 120), false));
     farms.push({ f, occ: occluders.length - 1 });
     fixed.add(f);
     // the yard round the farm buildings
@@ -1044,13 +1087,17 @@ export function buildLine() {
   }
   WHISTLE_POSTS.forEach((p) => {
     const b = whistleBoard();
-    placeOn(b, p.mp, p.dir > 0 ? -19 : 19, false);
+    placeOn(b, p.mp, beside(p.mp, p.dir > 0 ? -19 : 19), false);
     // The W faces the trains it governs: a westbound board faces back down the line.
     if (p.dir < 0) b.rotation.y += Math.PI;
     fixed.add(b);
   });
-  YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, -21, false)));
-  for (let n = 1; n <= Math.floor(LINE_END); n++) if (!nearAnyStation(n, 0.3)) fixed.add(placeOn(milepost(n), n, 13, false));
+  YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
+  for (let n = 1; n <= Math.floor(LINE_END); n++) {
+    if (nearAnyStation(n, 0.3)) continue;
+    const at = clearOfRoads(n, 0, 1);
+    fixed.add(placeOn(milepost(n), at, beside(at, 13, 0.5), false));
+  }
 
   // Telegraph poles every 165 ft north of the line, and the wires between them.
   const poles = [];
@@ -1058,11 +1105,14 @@ export function buildLine() {
   const wire = [];
   const d = new THREE.Object3D();
   let prev = null;
-  for (let mp = 0.06; mp < LINE_END - 0.01; mp += 165 / FT) {
-    if (nearAnyStation(mp, 0.07)) {
+  for (let step = 0.06; step < LINE_END - 0.01; step += 165 / FT) {
+    if (nearAnyStation(step, 0.07)) {
       prev = null;
       continue;
     }
+    // never in a road; over the Lemon Fair the wires take one long span
+    const mp = clearOfRoads(step, 0, 1);
+    if (mp > LEMON_FAIR.bridgeFrom - 70 / FT && mp < LEMON_FAIR.bridgeTo + 70 / FT) continue;
     const p = world(mp, -24, false);
     const yaw = Math.atan2(-p.tz, p.tx);
     const foot = groundAt(p.x, p.z);
@@ -1095,7 +1145,8 @@ export function buildLine() {
       list = [];
     }
     list.forEach((b) => {
-      const mp = st.mp - b.x / FT;
+      // no building stands in a road
+      const mp = b.kind === "turn" ? st.mp - b.x / FT : clearOfRoads(st.mp - b.x / FT, 0, (b.w || 20) / 2);
       if (mp > LINE_END + 0.05) return;
       const near = b.y - MAIN_Y;
       const far = near + b.d;
@@ -1125,10 +1176,14 @@ export function buildLine() {
   });
 
   // The covered bridge over the Lemon Fair, and the river under it
-  const water = new THREE.MeshToonMaterial({ color: 0x5f8fa8, gradientMap: gradient() });
+  const water = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });
+  // water is never weathered with the road dirt of things beside the rails
+  water.userData.water = true;
   const rv = new THREE.Mesh(sweep(river, [[-22, GROUND_Y + 0.09], [22, GROUND_Y + 0.09]], 20), water);
   root.add(rv);
-  const banks = new THREE.Mesh(sweep(river, [[-28, GROUND_Y + 0.06], [28, GROUND_Y + 0.06]], 20), mat(0x6f7f4a));
+  const bankMat = new THREE.MeshToonMaterial({ color: 0x6f7f4a, gradientMap: gradient() });
+  bankMat.userData.unweathered = true;
+  const banks = new THREE.Mesh(sweep(river, [[-28, GROUND_Y + 0.06], [28, GROUND_Y + 0.06]], 20), bankMat);
   root.add(banks);
   // the water in its channel, the banks along it
   if (PAINTERLY)
@@ -1148,14 +1203,18 @@ export function buildLine() {
     const { boards } = textures();
     const red = 0x8a3a2a;
     g.userData.wall = red;
+    // A railroad bridge, built to clear an engine: 17 ft between the walls and
+    // the portal's head beam over 20 ft above the floor, well above #145's
+    // stack. The walls stand 1.5 to 21.5 ft, the roof on them.
+    const TOP = 21.5;
     [1, -1].forEach((s) => {
-      box(g, L, 15, 0.6, red, 0, 9, s * 8.5, { tex: boards });
-      for (let x = -L / 2 + 12; x < L / 2 - 6; x += 18) box(g, 6, 1.6, 0.2, 0x1f1a17, x, 12.5, s * 8.85, { ol: false });
+      box(g, L, TOP - 1.5, 0.6, red, 0, (TOP + 1.5) / 2, s * 8.5, { tex: boards });
+      for (let x = -L / 2 + 12; x < L / 2 - 6; x += 18) box(g, 6, 1.6, 0.2, 0x1f1a17, x, TOP - 5, s * 8.85, { ol: false });
     });
-    gable(g, L, 17, 16.5, 6, 0x4c4a48, 1.6);
+    gable(g, L, 17, TOP, 6, 0x4c4a48, 1.6);
     [-1, 1].forEach((e) => {
-      box(g, 0.6, 3.5, 18, red, (e * L) / 2, 15, 0, { tex: boards });
-      [1, -1].forEach((s) => box(g, 0.6, 13, 2.6, red, (e * L) / 2, 7.5, s * 7.4, { tex: boards }));
+      box(g, 0.6, 3.2, 18, red, (e * L) / 2, TOP - 1.6, 0, { tex: boards });
+      [1, -1].forEach((s) => box(g, 0.6, TOP - 3.2 - 1.5, 2.6, red, (e * L) / 2, (TOP - 3.2 + 1.5) / 2, s * 7.4, { tex: boards }));
       // stone abutments, down to the river's channel
       box(g, 6, 26, 22, 0x8d8a80, (e * L) / 2, -10.5, 0);
     });

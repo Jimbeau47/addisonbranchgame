@@ -141,8 +141,8 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   }, [atStation, clockMinutes, active]);
 
   // The W signs at the highway crossings. A crossing is judged once a leg, as the
-  // engine first passes over it: a whistle blown between the W board governing
-  // that approach and the crossing earns the points, none loses them. Time plays
+  // engine first passes over it: a whistle blown within 50 yards of the W board
+  // governing that approach earns the points, none loses them. Time plays
   // no part — a slow approach, a stop or a pause between the board and the road
   // is still the same approach.
   useEffect(() => {
@@ -166,11 +166,9 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
       w.judged.add(crossing);
       const post = whistlePostFor(crossing, dir);
       if (!post) return;
-      const from = post.mp - dir * WHISTLE_GRACE_MP;
+      // Only a blow made on this approach, within 50 yards of the board.
       const since = w.armed[`${dir}:${post.mp}`] || 0;
-      const blown = w.blows
-        .slice(since)
-        .some((b) => (dir > 0 ? b >= from && b <= crossing : b <= from && b >= crossing));
+      const blown = w.blows.slice(since).some((b) => Math.abs(b - post.mp) <= WHISTLE_GRACE_MP);
       if (blown) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
       else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
     });

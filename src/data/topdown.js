@@ -3,7 +3,7 @@ const IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
 // Overhead views of every unit in the game's consist (front of each unit at the top),
 // with prototype lengths in feet for c. 1910 Rutland equipment.
 export const TOPDOWN = {
-  loco: { url: IMG + "5f2d465b8_generated_image.png", ft: 55 },
+  loco: { url: IMG + "5f2d465b8_generated_image.png", ft: 60 },
   combine: { url: IMG + "478d6df28_generated_image.png", ft: 50 },
   milk: { url: IMG + "73834eba5_generated_image.png", ft: 40 },
   boxcar: { url: IMG + "0a061ddf8_generated_image.png", ft: 36 },

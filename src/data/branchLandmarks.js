@@ -45,8 +45,10 @@ const POST_SWITCH_CLEAR_MP = 100 / 5280;
 // away north.
 export const LEMON_FAIR = {
   southFrom: 4.7,
-  bridgeFrom: 5.95,
-  bridgeTo: 6.0,
+  // the East Shoreham covered railroad bridge, a 109 ft Howe truss, centred
+  // where the river passes under the line
+  bridgeFrom: 5.9543,
+  bridgeTo: 5.975,
   northTo: 6.5
 };
 
@@ -80,12 +82,34 @@ const YARD_SPANS = STATION_KEYS.map((key) => {
   return mps.length ? { lo: Math.min(...mps), hi: Math.max(...mps) } : null;
 }).filter(Boolean);
 
+// Half the width of a country road where it crosses the line, and how far clear
+// of its edge a sign beside the rails must stand.
+export const ROAD_HALF_FT = 10;
+const SIGN_CLEAR_FT = 10;
+
+// A sign's milepost moved, if it must be, so it stands off every road: it is
+// shifted the way `away` points (+1 up the line, -1 down it), or, with no way
+// given, to whichever side of the road it already stands on.
+export function clearOfRoads(mp, away = 0, halfFt = 2) {
+  const need = (ROAD_HALF_FT + SIGN_CLEAR_FT + halfFt) / 5280;
+  let out = mp;
+  for (let pass = 0; pass < 3; pass++) {
+    CROSSINGS.forEach((c) => {
+      const d = out - c.mp;
+      if (Math.abs(d) < need) out = c.mp + (away || Math.sign(d) || 1) * need;
+    });
+  }
+  return out;
+}
+
 // The whistle post for a train running `dir` (+1 westbound, rising mileposts;
 // -1 eastbound), standing ahead of `crossingMp` on that train's approach.
 function postAhead(crossingMp, dir) {
   let mp = crossingMp - dir * WHISTLE_POST_OFFSET_MP;
   const yard = YARD_SPANS.find((y) => mp >= y.lo && mp <= y.hi);
   if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+  // never on another road: set further back on the approach
+  mp = clearOfRoads(mp, -dir);
   return Math.max(0, Math.min(LAKE_END_MP, mp));
 }
 
@@ -119,7 +143,8 @@ export function whistlePostFor(crossingMp, dir) {
 }
 
 // Every yard limit sign: two to a station, one each side of its first switch.
+// None stands in a road.
 export const YARD_LIMITS = FIRST_SWITCHES.flatMap((s) => [
-  { station: s.key, name: s.name, mp: s.mp - YARD_LIMIT_OFFSET_MP },
-  { station: s.key, name: s.name, mp: s.mp + YARD_LIMIT_OFFSET_MP }
+  { station: s.key, name: s.name, mp: clearOfRoads(s.mp - YARD_LIMIT_OFFSET_MP, 0, 3) },
+  { station: s.key, name: s.name, mp: clearOfRoads(s.mp + YARD_LIMIT_OFFSET_MP, 0, 3) }
 ]);

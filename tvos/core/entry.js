@@ -19,11 +19,12 @@ let sim;
 let turnouts;
 let placed = [];
 
-export function init() {
+export function init(startMp) {
   // As in the web game: the rear of the caboose touches MP 0.0, so the engine
-  // stands the length of its train west of it.
+  // stands the length of its train west of it. A test run may be started
+  // further down the line.
   const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + DRAW_GAP_FT, 0);
-  const start = consistFt / 5280;
+  const start = startMp > 0 ? startMp : consistFt / 5280;
   sim = { mp: start, v: 0, track: null, pol: 1, path: [{ track: null, from: start - 0.35, to: start }] };
   turnouts = initTurnouts();
   place();
