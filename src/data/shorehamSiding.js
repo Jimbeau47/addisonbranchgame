@@ -74,9 +74,24 @@ export function sidingPath(mi, { switchMps, offsetFt = 14, easementMp = 0.02, si
 
 export const buildSidingByMp = (mi, track) => sidingPath(mi, track).positions;
 
+// A spur laid off at an angle (`angleDeg`) leaves its switch along the track it
+// stands on and bends onto a straight line out to its end: a quadratic curve
+// from the points to the end, its middle control point this far along the run.
+export const ANGLED_KNEE = 0.35;
+
+// How far across a spur laid off at an angle has come, from 0 at its switch to 1
+// at its end, `u` of the way along it.
+export function angledRamp(u) {
+  const k = ANGLED_KNEE;
+  const v = Math.min(1, Math.max(0, u));
+  const s = (-2 * k + Math.sqrt(4 * k * k + 4 * (1 - 2 * k) * v)) / (2 * (1 - 2 * k));
+  return s * s;
+}
+
 // A stub spur: it leaves the track its switch stands on (the main line, or the
-// siding given by `fromOffsetFt`) and runs parallel to a dead end.
-export function spurPath(mi, { switchMp, endMp, offsetFt = 14, fromOffsetFt = 0, easementMp = 0.012, side = "north" }) {
+// siding given by `fromOffsetFt`) and runs parallel to a dead end, or, given
+// `angleDeg`, angles straight off to it.
+export function spurPath(mi, { switchMp, endMp, offsetFt = 14, fromOffsetFt = 0, easementMp = 0.012, side = "north", angleDeg = 0 }) {
   const dir = endMp >= switchMp ? 1 : -1;
   const offFt = drawnFtToGeoFt(offsetFt, mi);
   const sgn = sideSign((switchMp + endMp) / 2, side);
@@ -90,6 +105,14 @@ export function spurPath(mi, { switchMp, endMp, offsetFt = 14, fromOffsetFt = 0,
     pts.push([p.lat, p.lng]);
     mps.push(mp);
   };
+  if (angleDeg) {
+    const n = Math.max(2, Math.ceil(Math.abs(endMp - switchMp) / STEP));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      at(switchMp + (endMp - switchMp) * u, fromOffsetFt + (offFt - fromOffsetFt) * angledRamp(u));
+    }
+    return { positions: pts, mps };
+  }
   // Turnout easement: the parent track's offset -> parallel (full offset)
   for (let mp = switchMp; dir > 0 ? mp <= frog + 1e-9 : mp >= frog - 1e-9; mp += STEP * dir) {
     at(mp, fromOffsetFt + (offFt - fromOffsetFt) * smoothstep((mp - switchMp) / (frog - switchMp)));

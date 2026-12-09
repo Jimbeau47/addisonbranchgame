@@ -31,10 +31,12 @@ export const SIDE_TRACKS = [
   // Hough's Crossing: the 850 ft stub south of the main line.
   { id: "houghs-stub", kind: "spur", switchMp: 10.07, endMp: 10.07 + 850 / FT_PER_MI, side: "south", offsetFt: 14, easementMp: 0.012, spotStation: "houghs" },
 
-  // Larrabee's Point: passing track south of the main line, and the spur to the
-  // north that ends at the turntable.
+  // Larrabee's Point: passing track south of the main line, and the short spur
+  // that angles off to the north, about 40 degrees, to the hand-turned
+  // ("Armstrong") turntable. `angleDeg` lays a spur off at that angle instead of
+  // parallel to the main line.
   { id: "larrabee-siding", kind: "siding", switchMps: [13.27, 13.41], side: "south", offsetFt: 14, easementMp: 0.012, spotStation: "larrabee" },
-  { id: "larrabee-stub", kind: "spur", switchMp: 13.36, endMp: 13.46, side: "north", offsetFt: 14, easementMp: 0.012 }
+  { id: "larrabee-stub", kind: "spur", switchMp: 13.443, endMp: 13.46, side: "north", offsetFt: 45, easementMp: 0.017, angleDeg: 40 }
 ];
 
 // The named structures standing along the branch, each with the milepost the
@@ -51,7 +53,7 @@ export const SIDE_INDUSTRIES = [
   { id: "houghs-creamery", name: "Huff's Crossing Creamery", mp: 10.18, lengthMi: 0.015, widthMi: 0.005, offsetFt: 34, side: "south" },
   { id: "larrabee-creamery", name: "Lakeshore creamery", mp: 13.365, lengthMi: 0.015, widthMi: 0.005, offsetFt: 34, side: "south" },
   { id: "larrabee-fuels", name: "Lake Champlain Fuels", mp: 13.325, lengthMi: 0.018, widthMi: 0.005, offsetFt: 32, side: "south" },
-  { id: "larrabee-turntable", name: "Turntable", mp: 13.46, lengthMi: 0.012, widthMi: 0.012, offsetFt: 26, side: "north", shape: "circle" },
+  { id: "larrabee-turntable", name: "Turntable", mp: 13.46, lengthMi: 0.009, widthMi: 0.009, offsetFt: 45, side: "north", shape: "circle" },
   { id: "ticonderoga-station", name: "Fort Ticonderoga station", mp: STATIONS.ticonderoga.mp - 0.027, lengthMi: 0.015, widthMi: 0.005, offsetFt: 30, side: "north" },
   { id: "ticonderoga-freight", name: "D&H interchange freight house", mp: STATIONS.ticonderoga.mp + 0.025, lengthMi: 0.014, widthMi: 0.005, offsetFt: 30, side: "north" },
   { id: "ticonderoga-water", name: "Water tank", mp: STATIONS.ticonderoga.mp - 0.006, lengthMi: 0.006, widthMi: 0.005, offsetFt: 26, side: "south", shape: "circle" }

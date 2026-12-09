@@ -27,9 +27,12 @@ export const HAZE = 0xc3d2db;
 
 // Toon materials become matte painted ones of the same colour and texture; ink
 // outlines are put away.
-const swapped = new Map();
-export function painted(m) {
-  if (swapped.has(m)) return swapped.get(m);
+// Scenery stands on land of every height, so it is spared the dirt that is
+// reckoned from the height of the rails.
+const swapped = [new Map(), new Map()];
+export function painted(m, scenery = false) {
+  const cache = swapped[scenery ? 1 : 0];
+  if (cache.has(m)) return cache.get(m);
   // Black paint and iron keep a little sheen, so a boiler shows its roundness.
   const dark = m.color.r + m.color.g + m.color.b < 0.12;
   const p = new THREE.MeshStandardMaterial({
@@ -43,12 +46,13 @@ export function painted(m) {
     depthWrite: m.depthWrite,
     polygonOffset: m.polygonOffset,
     polygonOffsetFactor: m.polygonOffsetFactor,
+    polygonOffsetUnits: m.polygonOffsetUnits,
     alphaTest: m.alphaTest,
     fog: m.fog,
     vertexColors: m.vertexColors
   });
-  weather(p);
-  swapped.set(m, p);
+  weather(p, !scenery && !m.userData.plain);
+  cache.set(m, p);
   return p;
 }
 
@@ -56,7 +60,7 @@ export function painted(m) {
 // rain streaks run down the sides, and paint that varies from panel to panel. The height is taken in
 // the world, so dirt sits low on a car however it is built; the mottling is
 // taken on the thing itself, so it rides along with a moving train.
-function weather(p) {
+function weather(p, low = true) {
   p.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace("void main() {", "varying float vGrimeY;\nvarying vec3 vGrimeAt;\nvoid main() {")
@@ -80,7 +84,7 @@ function weather(p) {
         {
           vec3 c = floor(vGrimeAt * 0.7);
           float n = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          float low = 1.0 - smoothstep(-1.2, 6.5, vGrimeY);
+          float low = ${low ? "1.0 - smoothstep(-1.2, 6.5, vGrimeY)" : "0.0"};
           // rain streaks: a column here and there runs darker down the side
           float col = fract(sin(dot(floor(vGrimeAt.xz * 1.4), vec2(41.3, 17.9))) * 9631.7);
           float streak = smoothstep(0.55, 1.0, col) * (0.6 + 0.4 * sin(vGrimeAt.y * 0.8 + col * 6.0)) * 0.16;
@@ -91,11 +95,11 @@ function weather(p) {
         }`
       );
   };
-  p.customProgramCacheKey = () => "weathered";
+  p.customProgramCacheKey = () => (low ? "weathered" : "weathered-high");
   p.userData.weather = true;
 }
 
-export function realize(root) {
+export function realize(root, scenery = false) {
   const ink = inkMat();
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -103,8 +107,8 @@ export function realize(root) {
       o.visible = false;
       return;
     }
-    if (Array.isArray(o.material)) o.material = o.material.map((m) => (m.isMeshToonMaterial ? painted(m) : m));
-    else if (o.material && o.material.isMeshToonMaterial) o.material = painted(o.material);
+    if (Array.isArray(o.material)) o.material = o.material.map((m) => (m.isMeshToonMaterial ? painted(m, scenery) : m));
+    else if (o.material && o.material.isMeshToonMaterial) o.material = painted(o.material, scenery);
   });
   return root;
 }

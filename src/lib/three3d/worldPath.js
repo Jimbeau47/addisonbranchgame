@@ -24,6 +24,10 @@ const LO = Math.min(TRACK_MIN_MP, -0.3) - 0.2;
 const HI = Math.max(TRACK_MAX_MP, 13.6) + 0.4;
 const ORIGIN = trackPointAt(7);
 const COS = Math.cos((ORIGIN.lat * Math.PI) / 180);
+// Where a world point is on the map: feet east and south of the milepost 7 origin.
+export function toLatLng(x, z) {
+  return { lat: ORIGIN.lat - z / FT_PER_DEG, lng: ORIGIN.lng + x / (FT_PER_DEG * COS) };
+}
 
 // The centre line, sampled every 5 ft of milepost and smoothed.
 const N = Math.ceil(((HI - LO) * FT) / STEP_FT) + 1;

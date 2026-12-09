@@ -4,6 +4,7 @@
 // through the same angle. That is the reverse curve a crossover, or a siding
 // leaving the main line, really is, and drawn that way the rails run smooth the
 // whole way through instead of hooking back at the far end.
+import { ANGLED_KNEE } from "@/data/shorehamSiding";
 
 // How much room a turnout lead takes. Long enough that the curve reads as a
 // switch rather than a bend, short enough that the track keeps its working
@@ -99,6 +100,20 @@ export function leadCurve(x0, y0, dx, dy, lead, slope = 0, samples = SAMPLES) {
 // direction that rail runs there.
 export function sidingPointsFor(t, mainY) {
   const fromY = t.throatY ?? mainY;
+  if (t.kind === "spur" && t.angleDeg) {
+    // Laid off at an angle: away from the points along the through track, then
+    // bending onto a straight line out to the end.
+    const knee = t.x1 + (t.x2 - t.x1) * ANGLED_KNEE;
+    const out = [];
+    for (let i = 0; i <= SAMPLES * 2; i++) {
+      const s = i / (SAMPLES * 2);
+      const a = (1 - s) * (1 - s);
+      const b = 2 * s * (1 - s);
+      const c = s * s;
+      out.push({ x: a * t.x1 + b * knee + c * t.x2, y: (a + b) * fromY + c * t.y });
+    }
+    return out;
+  }
   const { dx, lead } = leadOf(t);
   const head = leadCurve(t.x1, fromY, dx, t.y - fromY, lead, t.throatSlope || 0);
   if (t.kind === "spur") {

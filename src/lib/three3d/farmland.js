@@ -7,7 +7,7 @@
 //
 // Everything is the game's own art, painted and built here in code.
 import * as THREE from "three";
-import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTex, seeded, box, cyl, sph, torus, tube, bake } from "@/lib/three3d/toonKit";
 
 export function hash2(i, j) {
@@ -79,12 +79,14 @@ export function fieldAt(x, z) {
 
 // The land: its height, how far each place is from the level ground of the
 // line, the roads and the farmyards, and where the woods grow. `open` lists
-// circles kept clear of woods (stations, farmsteads).
+// circles kept clear of woods (stations, farmsteads); `wet` says where the lake
+// is, where nothing of the farms stands.
 export const NO_WOOD = 0;
 export const HEDGE = 1;
 export const WOODS = 2;
-export function makeLand({ heightAt, distAt, groundY, open = [], nearLine = () => false }) {
+export function makeLand({ heightAt, distAt, groundY, open = [], nearLine = () => false, wet = () => false }) {
   const woodAt = (x, z) => {
+    if (wet(x, z)) return NO_WOOD;
     const d = distAt(x, z);
     if (d < 150 && nearLine(x, z, 50)) return NO_WOOD;
     for (const o of open) if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.r * o.r) return NO_WOOD;
@@ -97,7 +99,7 @@ export function makeLand({ heightAt, distAt, groundY, open = [], nearLine = () =
     if (((f.hedgeU && f.eu < hw) || (f.hedgeV && f.ev < hw)) && noise(x / 85 + 2, z / 85) > 0.3) return HEDGE;
     return NO_WOOD;
   };
-  return { heightAt, distAt, groundY, woodAt, fieldAt, nearLine };
+  return { heightAt, distAt, groundY, woodAt, fieldAt, nearLine, wet };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,84 +212,130 @@ function textures() {
 
 const TILE = 1200;
 // within this of the line, the hedgerows and the woods' edges are real trees
-export const NEAR_TREES = 150;
-// and out to this, they are rounded crowns; beyond, the canopy is a surface
-export const BLOBS = 1300;
+export const NEAR_TREES = 300;
 const interior = (land, x, z, m = 30) =>
   land.woodAt(x + m, z) && land.woodAt(x - m, z) && land.woodAt(x, z + m) && land.woodAt(x, z - m);
 
-// A few lumpy crown shapes, smooth-shaded, wrapped in leaf clumps.
-let blobKit = null;
-function blobs() {
-  if (blobKit) return blobKit;
-  const r = seeded(4471);
-  const geos = [0, 1, 2].map(() => {
-    let g = new THREE.IcosahedronGeometry(1, 1);
-    g.deleteAttribute("normal");
-    g.deleteAttribute("uv");
-    g = mergeVertices(g);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const k = 0.82 + r() * 0.34;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
-    }
-    const uv = new Float32Array(p.count * 2);
-    for (let i = 0; i < p.count; i++) {
-      uv[i * 2] = Math.atan2(p.getZ(i), p.getX(i)) * 0.9;
-      uv[i * 2 + 1] = p.getY(i) * 0.9;
-    }
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    return g;
+// Beyond the real trees and out to this, the hedgerows and the woods' edges are
+// painted trees, each two crossed cards; past it the canopy is a surface.
+export const CARDS = 1800;
+
+// Three hardwoods painted side by side, a round-headed maple, a taller,
+// vase-shaped elm, and an edge tree leafed to the ground, as the trees along a
+// wood's edge grow, in leaf clumps lit from the upper left.
+let cardKit = null;
+function cardTrees() {
+  if (cardKit) return cardKit;
+  const r = seeded(9091);
+  const map = canvasTex(768, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const tree = (cx, crowns, trunkTop) => {
+      g.fillStyle = "#3b2f25";
+      g.beginPath();
+      g.moveTo(cx - 7, h);
+      g.lineTo(cx - 4, trunkTop);
+      g.lineTo(cx + 4, trunkTop);
+      g.lineTo(cx + 8, h);
+      g.fill();
+      g.strokeStyle = "#3b2f25";
+      g.lineWidth = 4;
+      [-1, 1, -0.4].forEach((s, i) => {
+        g.beginPath();
+        g.moveTo(cx, trunkTop + 30 - i * 12);
+        g.lineTo(cx + s * 34, trunkTop - 20 - i * 10);
+        g.stroke();
+      });
+      const inside = (x, y) => crowns.some(([ox, oy, rad]) => (x - cx - ox) ** 2 + (y - oy) ** 2 < rad * rad);
+      for (let i = 0; i < 2600; i++) {
+        const x = cx + (r() - 0.5) * 240;
+        const y = r() * h * 0.86;
+        if (!inside(x, y)) continue;
+        // lighter up and to the left, darker underneath
+        const lit = Math.max(0, Math.min(1, 0.65 - (y / h) * 0.7 - ((x - cx) / 240) * 0.35 + (r() - 0.5) * 0.35));
+        const R = Math.round(48 + 70 * lit);
+        const G = Math.round(70 + 85 * lit);
+        const B = Math.round(30 + 40 * lit);
+        g.fillStyle = `rgb(${R},${G},${B})`;
+        g.beginPath();
+        g.ellipse(x, y, 4 + r() * 6, 3 + r() * 5, r() * 3, 0, 7);
+        g.fill();
+      }
+    };
+    tree(128, [[0, 95, 70], [-48, 115, 50], [50, 112, 52], [-20, 60, 48], [25, 62, 46], [0, 140, 46]], 150);
+    tree(384, [[0, 70, 62], [-52, 92, 52], [54, 88, 50], [-30, 40, 40], [30, 38, 40], [0, 118, 40]], 160);
+    tree(640, [[0, 90, 72], [-56, 150, 60], [56, 146, 62], [-30, 55, 52], [30, 52, 52], [-10, 200, 54], [20, 205, 52]], 230);
   });
-  blobKit = { geos, material: std({ map: textures().canopy.map, roughness: 0.95 }) };
-  return blobKit;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  const geos = [0, 1 / 3, 2 / 3].map((u0) => {
+    const pos = [];
+    const uv = [];
+    const nrm = [];
+    [0, Math.PI / 2].forEach((a) => {
+      const dx = Math.cos(a) * 0.5;
+      const dz = Math.sin(a) * 0.5;
+      const q = [
+        [-dx, 0, -dz, u0, 0],
+        [dx, 0, dz, u0 + 1 / 3, 0],
+        [dx, 1, dz, u0 + 1 / 3, 1],
+        [-dx, 1, -dz, u0, 1]
+      ];
+      // both faces wound to the front, lit alike from above
+      [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2].forEach((k) => {
+        pos.push(q[k][0], q[k][1], q[k][2]);
+        uv.push(q[k][3], q[k][4]);
+        // lit as a whole crown is, from above, not as a flat card
+        nrm.push(0, 1, 0);
+      });
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+    return geo;
+  });
+  cardKit = { geos, material: std({ map, alphaTest: 0.5, roughness: 0.95 }) };
+  return cardKit;
 }
 
-// The hedgerows and the woods' edges in the middle distance, crown by crown.
-function blobTile(land, tx, tz) {
-  const kit = blobs();
+// The painted trees along the hedgerows and the woods' edges in a tile.
+function cardTile(land, tx, tz) {
+  const kit = cardTrees();
   const lists = kit.geos.map(() => []);
-  const cols = kit.geos.map(() => []);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const S = 40;
+  const S = 34;
   for (let j = 0; j < TILE / S; j++)
     for (let i = 0; i < TILE / S; i++) {
-      const gi = tx * (TILE / S) + i;
-      const gj = tz * (TILE / S) + j;
+      const gi = tx * Math.round(TILE / S) + i;
+      const gj = tz * Math.round(TILE / S) + j;
       const x = (gi + 0.2 + 0.6 * hash2(gi, gj * 3 + 1)) * S;
       const z = (gj + 0.2 + 0.6 * hash2(gi * 5 + 2, gj)) * S;
       const d = land.distAt(x, z);
-      if (d < NEAR_TREES || d > BLOBS + 200) continue;
+      if (d < NEAR_TREES || d > CARDS) continue;
       const kind = land.woodAt(x, z);
-      if (!kind || (kind === WOODS && interior(land, x, z))) continue;
+      if (!kind) continue;
+      const inside = kind === WOODS && interior(land, x, z);
       const t = hash2(gi * 7 + 3, gj * 11 + 5);
       const t2 = hash2(gi * 13 + 1, gj * 7 + 9);
-      const g = land.heightAt(x, z);
-      const k = Math.floor(t * 3) % 3;
-      const put = (y, rx, ry, shade) => {
-        q.setFromAxisAngle(up, t2 * 6.28);
-        m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(rx, ry, rx * (0.85 + 0.3 * t)));
-        lists[k].push(m.clone());
-        const c = greens[Math.floor(t2 * 3.999)];
-        cols[k].push([c[0] * shade * 1.05, c[1] * shade * 1.05, c[2] * shade * 1.05]);
-      };
-      const tall = kind === HEDGE ? 34 + 14 * t : 40 + 14 * t;
-      // a full crown down to the brush at its foot, as a hedgerow reads from afar
-      put(g + tall * 0.52, 19 + 7 * t2, tall * 0.52, 0.9 + 0.25 * t);
+      const tall = (kind === HEDGE ? 36 : 44) + 18 * t;
+      q.setFromAxisAngle(up, t2 * 6.28);
+      m.compose(new THREE.Vector3(x, land.heightAt(x, z) - 0.5, z), q, new THREE.Vector3(tall * 0.95, tall, tall * 0.95));
+      // a wood's edge leafed to the ground; inside, and along the hedgerows, the
+      // maples and elms
+      const v = kind === WOODS && !inside ? (t2 < 0.75 ? 2 : 0) : kind === HEDGE && t2 < 0.3 ? 2 : t2 < 0.6 ? 0 : 1;
+      lists[v].push([m.clone(), (inside ? 0.7 : 0.8) + 0.4 * t]);
     }
   const out = [];
   const col = new THREE.Color();
   kit.geos.forEach((geo, k) => {
     if (!lists[k].length) return;
     const im = new THREE.InstancedMesh(geo, kit.material, lists[k].length);
-    lists[k].forEach((mm, i) => {
+    lists[k].forEach(([mm, shade], i) => {
       im.setMatrixAt(i, mm);
-      im.setColorAt(i, col.setRGB(...cols[k][i]));
+      im.setColorAt(i, col.setRGB(shade, shade, shade * 0.95));
     });
-    im.castShadow = true;
     im.receiveShadow = true;
     im.computeBoundingSphere();
     out.push(im);
@@ -305,9 +353,11 @@ export function edgeTrees(land, pts, r) {
     const kind = land.woodAt(p.x, p.z);
     if (!kind) return;
     if (kind === WOODS && interior(land, p.x, p.z)) return;
+    // the trees stand well spaced along the line, every other one or so
+    if (r() < 0.5) return;
     const tall = kind === HEDGE ? 38 + r() * 22 : 46 + r() * 18;
     out.push({ x: p.x, z: p.z, tall, edge: true, fir: r() < 0.07, spin: r() * Math.PI * 2, pick: r() });
-    if (r() < 0.3) {
+    if (r() < 0.2) {
       const a = r() * Math.PI * 2;
       const d = 6 + r() * 10;
       out.push({ x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, tall: 10 + r() * 9, brush: true, edge: true, spin: r() * Math.PI * 2, pick: r() });
@@ -349,10 +399,10 @@ function woodsTile(land, tx, tz, res, ri) {
       // canopy here is only the woods' inside, out of their way
       const kind = land.woodAt(cx, cz);
       if (!kind) continue;
-      if (land.distAt(cx, cz) < BLOBS && !(kind === WOODS && interior(land, cx, cz, 50))) continue;
+      if (land.distAt(cx, cz) < CARDS) continue;
       const t = hash2(ci + 31, cj * 3 + 7);
       // inside woods edged with crowns, the canopy stands a little lower
-      crowns[k] = land.distAt(cx, cz) < BLOBS ? 32 + 8 * t : 38 + 12 * t;
+      crowns[k] = land.distAt(cx, cz) < 1300 ? 32 + 8 * t : 38 + 12 * t;
       crowns[k + 1] = cx;
       crowns[k + 2] = cz;
       crowns[k + 3] = S * (1.05 + 0.25 * hash2(ci * 3 + 1, cj + 17));
@@ -464,6 +514,7 @@ function cornBlock(land, iu, iv) {
     const f = fieldAt(x, z);
     if (f.iu !== iu || f.iv !== iv || f.eu < 7 || f.ev < 7) return false;
     if (land.distAt(x, z) < 150 && land.nearLine(x, z, 30)) return false;
+    if (land.wet(x, z)) return false;
     return !((f.eu < 32 || f.ev < 32) && land.woodAt(x, z));
   };
   for (let b = (iv - 0.3) * BH; b < (iv + 1.3) * BH; b += 4.5) {
@@ -505,7 +556,7 @@ function hayBlock(land, iu, iv) {
   const r = seeded(iu * 7919 + iv * 104729 + 5);
   const inside = (x, z, e) => {
     const f = fieldAt(x, z);
-    return f.iu === iu && f.iv === iv && f.eu > e && f.ev > e && !land.nearLine(x, z, 40) && !land.woodAt(x, z);
+    return f.iu === iu && f.iv === iv && f.eu > e && f.ev > e && !land.nearLine(x, z, 40) && !land.woodAt(x, z) && !land.wet(x, z);
   };
   const geos = [];
   if (hash2(iu * 3, iv * 5) < 0.6) {
@@ -642,7 +693,7 @@ function herd(land, iu, iv) {
     const p = fromAB(cx + (r() - 0.5) * 320, cz + (r() - 0.5) * 220);
     const f = fieldAt(p.x, p.z);
     if (f.iu !== iu || f.iv !== iv || f.eu < 15 || f.ev < 15) continue;
-    if (land.nearLine(p.x, p.z, 55) || land.woodAt(p.x, p.z)) continue;
+    if (land.nearLine(p.x, p.z, 55) || land.woodAt(p.x, p.z) || land.wet(p.x, p.z)) continue;
     const g = cowGeos[Math.floor(r() * 3)].clone();
     const du = r();
     const dv = r() * 0.5;
@@ -668,7 +719,7 @@ function herd(land, iu, iv) {
 // mower in the standing hay or a rack wagon loaded with loose hay.
 
 const IRON = 0x2b2a28;
-function tractor(paintCol) {
+export function tractor(paintCol) {
   const g = new THREE.Group();
   const dark = 0x1d1c1b;
   [1, -1].forEach((s) => {
@@ -735,7 +786,7 @@ function machineScene(land, kind, iu, iv) {
   const r = seeded(iu * 104729 + iv * 1299709 + 3);
   const p = fromAB((iu + 0.3 + 0.4 * r()) * BW, (iv + 0.3 + 0.4 * r()) * BH);
   const f = fieldAt(p.x, p.z);
-  if (f.iu !== iu || f.iv !== iv || f.eu < 40 || f.ev < 40 || land.woodAt(p.x, p.z)) return null;
+  if (f.iu !== iu || f.iv !== iv || f.eu < 40 || f.ev < 40 || land.woodAt(p.x, p.z) || land.wet(p.x, p.z)) return null;
   const g = new THREE.Group();
   const paints = [0x9c3b2a, 0x8f3326, 0x55603f, 0x7a7d78];
   g.add(tractor(paints[Math.floor(r() * paints.length)]));
@@ -777,7 +828,7 @@ export function farmland(land, bounds) {
       if (ri < 0) continue;
       const w = woodsTile(land, tx, tz, RES[ri], ri);
       if (w) groupAt(tx, tz).add(Object.assign(w, { name: "woods" }));
-      if (near < BLOBS + 200) blobTile(land, tx, tz).forEach((b) => groupAt(tx, tz).add(Object.assign(b, { name: "crowns" })));
+      if (near < CARDS + 200) cardTile(land, tx, tz).forEach((b) => groupAt(tx, tz).add(Object.assign(b, { name: "cards" })));
       // the field blocks near the line, for the crops, the herds and the work
       if (near < 1100)
         for (let z = tz * TILE; z < (tz + 1) * TILE; z += 90)

@@ -12,15 +12,21 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
 import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP } from "@/data/branchLandmarks";
+import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures } from "@/lib/three3d/toonKit";
 import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
 import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
-import { farmland, edgeTrees, NEAR_TREES, CORN } from "@/lib/three3d/farmland";
+import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
+import { pickup, sedan, milkTruck, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
+import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
 
 export const GROUND_Y = -1.6;
+// The height of the ground at a place: level everywhere in the toon look, the
+// real lie of the land in the painterly one, once it is laid.
+let groundAt = () => GROUND_Y;
 const RAIL_GAUGE = 2.36;
 const LINE_START = BRANCH_EAST_MP;
 const LINE_END = LAKE_END_MP;
@@ -406,13 +412,26 @@ function coalShed(W, D) {
   return g;
 }
 
-function turntable(D) {
+// A hand-turned ("Armstrong") turntable: a shallow pit inside a low stone curb,
+// a ring rail round its floor, and a timber bridge carrying the track across,
+// pushed round by the crew on a long bar at each end. The bridge lies `yaw` off
+// the main line, lined up with the track that comes onto it.
+function turntable(D, yaw = 0) {
   const g = new THREE.Group();
   g.userData.wall = 0x7a7a74;
-  cyl(g, D / 2, D / 2, 1.2, 0x7a7a74, 0, 0.2, 0, { seg: 40 });
-  cyl(g, D / 2 - 1.2, D / 2 - 1.2, 0.5, 0x3a352f, 0, 0.6, 0, { seg: 40, ol: false });
-  box(g, D - 2, 1.4, 8, 0x4a3b2c, 0, 1.3, 0);
-  [1, -1].forEach((s) => box(g, D - 2, 0.4, 0.4, 0x8a9096, 0, 2.2, s * RAIL_GAUGE, { ol: false }));
+  cyl(g, D / 2 + 1.2, D / 2 + 1.2, 0.9, 0x86837a, 0, 0.35, 0, { seg: 48 });
+  cyl(g, D / 2, D / 2, 0.95, 0x4a4238, 0, 0.4, 0, { seg: 48, ol: false });
+  cyl(g, D / 2 - 1.5, D / 2 - 1.5, 0.98, 0x6d6862, 0, 0.42, 0, { seg: 48, ol: false });
+  cyl(g, D / 2 - 2.1, D / 2 - 2.1, 1.0, 0x4a4238, 0, 0.43, 0, { seg: 48, ol: false });
+  cyl(g, 2.2, 2.2, 1.3, 0x5a554e, 0, 0.5, 0, { seg: 16 });
+  const bridge = new THREE.Group();
+  box(bridge, D - 1, 1.1, 9, 0x5e4a35, 0, 1.45, 0);
+  for (let x = -(D - 2) / 2; x <= (D - 2) / 2; x += 2) box(bridge, 0.9, 0.35, 8.6, 0x6b5136, x, 2.15, 0, { ol: false });
+  [1, -1].forEach((s) => box(bridge, D - 1, 0.45, 0.4, 0x8a9096, 0, 2.55, s * RAIL_GAUGE, { ol: false }));
+  // the push bars, one at each end, angled out over the curb
+  [1, -1].forEach((e) => box(bridge, 14, 0.5, 0.5, 0x7a6248, e * (D / 2 + 4.5), 3.2, e * 2.2, { ry: e * 0.35 }));
+  bridge.rotation.y = yaw;
+  g.add(bridge);
   return g;
 }
 
@@ -773,7 +792,7 @@ function growGrass(chunk, occluders) {
       if (nearTrack(p.x, p.z, 8.2)) continue;
       if (blocked(p.x, p.z)) continue;
       const big = 0.65 + r() * 0.7 + (Math.abs(lat) < 14 ? 0.25 : 0);
-      d.position.set(p.x, GROUND_Y - 0.05, p.z);
+      d.position.set(p.x, groundAt(p.x, p.z) - 0.05, p.z);
       d.rotation.set(0, r() * Math.PI, 0);
       d.scale.set(big, big * (0.8 + r() * 0.5), big);
       d.updateMatrix();
@@ -848,7 +867,8 @@ export function buildLine() {
   // under the painted hills the old flat ground drops a foot out of their way
   ground.position.set(c7.x, GROUND_Y - (PAINTERLY ? 1 : 0), c7.z);
   ground.receiveShadow = true;
-  root.add(ground);
+  // the painted land lays its own, round its edges, once it knows them
+  if (!PAINTERLY) root.add(ground);
 
   // The main line, in half-mile stretches with their trees and fields.
   for (let mp = LINE_START; mp < LINE_END; mp += CHUNK_MI) {
@@ -923,6 +943,8 @@ export function buildLine() {
   // ground the hills must leave level: the roads and the farmyards
   const level = [];
   const farmsteads = [];
+  const roads = [];
+  const farms = [];
   CROSSINGS.forEach((c, i) => {
     const pts = [];
     for (let lat = -900; lat <= 900; lat += 30) pts.push(world(c.mp, lat, false));
@@ -931,6 +953,7 @@ export function buildLine() {
     // the sweep's across-direction is square to the road, which runs across the line
     road.receiveShadow = true;
     fixed.add(road);
+    roads.push({ mesh: road, mp: c.mp, pts: pts.map((p, k) => ({ x: p.x, z: p.z, lat: -900 + k * 30 })) });
     const planks = new THREE.Group();
     box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
     fixed.add(placeOn(planks, c.mp, 0));
@@ -940,12 +963,85 @@ export function buildLine() {
     const side = r() < 0.5 ? 1 : -1;
     const keep = solid(f);
     keep(placeOn(f, c.mp + (r() < 0.5 ? 1 : -1) * (60 + r() * 60) / FT, side * (150 + r() * 120), false));
+    farms.push({ f, occ: occluders.length - 1 });
     fixed.add(f);
     // the yard round the farm buildings
     f.updateMatrixWorld(true);
     [[0, 0], [60, 35], [-26, -4], [90, 50], [30, -40], [-40, 40]].forEach(([x, z]) => level.push(new THREE.Vector3(x, 0, z).applyMatrix4(f.matrixWorld)));
     farmsteads.push(new THREE.Vector3(30, 0, 20).applyMatrix4(f.matrixWorld));
+    farms[farms.length - 1].yard = farmsteads[farmsteads.length - 1];
   });
+
+  // The Lemon Fair's course
+  const river = RIVER.map(([mp, lat]) => ({ ...world(mp, lat, false), mp }));
+
+  // The land, in the painterly look the real lie of it, laid now so all that
+  // stands on it can stand at its height.
+  let hills = null;
+  if (PAINTERLY) {
+    const flat = [];
+    laid.forEach((pts) => pts.forEach((p, i) => i % 6 || flat.push(p)));
+    river.forEach((p, i) => {
+      const q = river[i + 1];
+      if (!q) return;
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 60);
+      for (let k = 0; k < n; k++) flat.push({ x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n });
+    });
+    level.forEach((p) => flat.push(p));
+    const track = trackIndex(LINE_START - 0.3, LINE_END);
+    const grade = railGrade(LINE_START - 0.3, LINE_END, LAKE_END_MP);
+    const ground = realGround({
+      track,
+      grade,
+      roads,
+      river,
+      yards: farms.map((f) => ({ x: f.yard.x, z: f.yard.z, r: 85 })),
+      // the station grounds level with the rails, the junction's the widest
+      flats: [
+        ...Object.keys(STATIONS).map((k) => ({ ...world(STATIONS[k].mp, 0, false), r: k === "leicester" ? 520 : 360 })),
+        ...spurFlats()
+      ],
+      bridge: { mp0: LEMON_FAIR.bridgeFrom, mp1: LEMON_FAIR.bridgeTo }
+    });
+    // stations and farmsteads stand in the open
+    const open = Object.values(STATIONS).map((st) => ({ ...world(st.mp, 0, false), r: 650 }));
+    farmsteads.forEach((f) => open.push({ x: f.x, z: f.z, r: 170 }));
+    hills = paintedTerrain({ flatPts: flat, groundY: GROUND_Y, ground, strip: { mp0: LINE_START, mp1: LINE_END, at: CROSSINGS.map((c) => c.mp) }, open, nearLine });
+    root.add(hills);
+    groundAt = hills.userData.heightAt;
+    // the old level country round the edges of the land
+    const b = hills.userData.bounds;
+    const far = 80000;
+    [
+      [b.x0 - far, b.z0 - far, b.x1 + far, b.z0],
+      [b.x0 - far, b.z1, b.x1 + far, b.z1 + far],
+      [b.x0 - far, b.z0, b.x0, b.z1],
+      [b.x1, b.z0, b.x1 + far, b.z1]
+    ].forEach(([ax, az, bx, bz]) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az), paintedGround());
+      m.rotation.x = -Math.PI / 2;
+      m.position.set((ax + bx) / 2, GROUND_Y, (az + bz) / 2);
+      m.receiveShadow = true;
+      root.add(m);
+    });
+    // the farms on their own levelled yards, the roads over the rises
+    farms.forEach(({ f, occ }) => {
+      f.position.y = groundAt(f.position.x, f.position.z);
+      f.updateMatrixWorld(true);
+      occluders[occ].inv = f.matrixWorld.clone().invert();
+      occluders[occ].at = f.position.clone();
+    });
+    roads.forEach(({ mesh }) => {
+      const a = mesh.geometry.attributes.position;
+      for (let k = 0; k < a.count; k++) a.setY(k, groundAt(a.getX(k), a.getZ(k)) + 0.12);
+      a.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      // drawn over the land it lies on, which is itself drawn forward of the
+      // country under it
+      mesh.material = mesh.material.clone();
+      Object.assign(mesh.material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    });
+  }
   WHISTLE_POSTS.forEach((p) => {
     const b = whistleBoard();
     placeOn(b, p.mp, p.dir > 0 ? -19 : 19, false);
@@ -969,15 +1065,16 @@ export function buildLine() {
     }
     const p = world(mp, -24, false);
     const yaw = Math.atan2(-p.tz, p.tx);
-    d.position.set(p.x, GROUND_Y + 11, p.z);
+    const foot = groundAt(p.x, p.z);
+    d.position.set(p.x, foot + 11, p.z);
     d.rotation.set(0, yaw, 0);
     d.scale.set(1, 1, 1);
     d.updateMatrix();
     poles.push(d.matrix.clone());
-    d.position.y = GROUND_Y + 20.5;
+    d.position.y = foot + 20.5;
     d.updateMatrix();
     arms.push(d.matrix.clone());
-    const ends = [-2.2, -0.8, 0.8, 2.2].map((o) => new THREE.Vector3(p.x + o * -p.tz, GROUND_Y + 21, p.z + o * p.tx));
+    const ends = [-2.2, -0.8, 0.8, 2.2].map((o) => new THREE.Vector3(p.x + o * -p.tz, foot + 21, p.z + o * p.tx));
     if (prev) ends.forEach((e, k) => wire.push(prev[k], e));
     prev = ends;
   }
@@ -1019,7 +1116,7 @@ export function buildLine() {
       else if (b.kind === "freight") g = freightHouse(b.w, depth, toward);
       else if (b.kind === "creamery") g = creamery(b.name || "Creamery", b.w, depth, toward);
       else if (b.kind === "coal") g = coalShed(b.w, depth);
-      else if (b.kind === "turn") g = turntable(b.d || 46);
+      else if (b.kind === "turn") g = turntable(b.d || 46, ((b.yawDeg || 0) * Math.PI) / 180);
       else return;
       const keep = solid(g);
       keep(placeOn(g, mp, lat, false));
@@ -1028,12 +1125,21 @@ export function buildLine() {
   });
 
   // The covered bridge over the Lemon Fair, and the river under it
-  const river = RIVER.map(([mp, lat]) => world(mp, lat, false));
   const water = new THREE.MeshToonMaterial({ color: 0x5f8fa8, gradientMap: gradient() });
   const rv = new THREE.Mesh(sweep(river, [[-22, GROUND_Y + 0.09], [22, GROUND_Y + 0.09]], 20), water);
   root.add(rv);
   const banks = new THREE.Mesh(sweep(river, [[-28, GROUND_Y + 0.06], [28, GROUND_Y + 0.06]], 20), mat(0x6f7f4a));
   root.add(banks);
+  // the water in its channel, the banks along it
+  if (PAINTERLY)
+    [
+      [rv, 0.09],
+      [banks, 0.06]
+    ].forEach(([m, lift]) => {
+      const a = m.geometry.attributes.position;
+      for (let k = 0; k < a.count; k++) a.setY(k, groundAt(a.getX(k), a.getZ(k)) + lift);
+      a.needsUpdate = true;
+    });
   {
     const a = world(LEMON_FAIR.bridgeFrom, 0);
     const b = world(LEMON_FAIR.bridgeTo, 0);
@@ -1050,7 +1156,8 @@ export function buildLine() {
     [-1, 1].forEach((e) => {
       box(g, 0.6, 3.5, 18, red, (e * L) / 2, 15, 0, { tex: boards });
       [1, -1].forEach((s) => box(g, 0.6, 13, 2.6, red, (e * L) / 2, 7.5, s * 7.4, { tex: boards }));
-      box(g, 6, 12, 22, 0x8d8a80, (e * L) / 2, -3.5, 0);
+      // stone abutments, down to the river's channel
+      box(g, 6, 26, 22, 0x8d8a80, (e * L) / 2, -10.5, 0);
     });
     box(g, L, 1.2, 18, 0x4a3b2c, 0, 0.7, 0);
     const mid = world((LEMON_FAIR.bridgeFrom + LEMON_FAIR.bridgeTo) / 2, 0);
@@ -1077,35 +1184,51 @@ export function buildLine() {
     const lg = new THREE.BufferGeometry();
     lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     lg.computeVertexNormals();
-    const lake = new THREE.Mesh(lg, new THREE.MeshToonMaterial({ color: 0x4d7896, gradientMap: gradient(), side: THREE.DoubleSide }));
+    const lake = new THREE.Mesh(hills ? hills.userData.lakeGeo : lg, new THREE.MeshToonMaterial({ color: 0x4d7896, gradientMap: gradient(), side: THREE.DoubleSide }));
     root.add(lake);
     fixed.add(placeOn(bumperPost(), LAKE_END_MP + 6 / FT, 0));
     const pier = new THREE.Group();
     box(pier, 220, 1.2, 28, 0x7a6248, 0, 2.6, 0);
-    for (let x = -105; x <= 105; x += 15) [1, -1].forEach((s) => cyl(pier, 0.6, 0.6, 6, 0x5a4330, x, -0.6, s * 12, { seg: 8 }));
+    // the piles down through the water to the lake's bed
+    for (let x = -105; x <= 105; x += 15) [1, -1].forEach((s) => cyl(pier, 0.6, 0.6, 22, 0x5a4330, x, -8.6, s * 12, { seg: 8 }));
     fixed.add(placeOn(pier, LAKE_END_MP + 0.025, 0));
   }
 
-  // Hills beyond the line, flat along the track and the river.
+  // Traffic waiting at about half the crossings for the train to go by, pulled
+  // up in its own lane a few lengths back from the rails.
+  CROSSINGS.forEach((c, i) => {
+    const r = seeded((i + 1) * 104729 + 118785);
+    if (r() > 0.5) return;
+    const side = r() < 0.5 ? 1 : -1;
+    const pick = r();
+    const kind = pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
+    const v =
+      kind === "sedan"
+        ? sedan(SEDAN_PAINTS[Math.floor(r() * SEDAN_PAINTS.length)])
+        : kind === "pickup"
+          ? pickup(TRUCK_PAINTS[Math.floor(r() * TRUCK_PAINTS.length)])
+          : kind === "milk"
+            ? milkTruck(TRUCK_PAINTS[Math.floor(r() * TRUCK_PAINTS.length)])
+            : tractor([0x9c3b2a, 0x55603f][Math.floor(r() * 2)]);
+    const back = kind === "milk" ? 52 : 40;
+    const lat = side * (back + r() * 22);
+    const w = world(c.mp, lat, false);
+    // heading for the rails, keeping to the right of the road
+    const dx = -side * w.tz;
+    const dz = side * w.tx;
+    const x = w.x - dz * 5;
+    const z = w.z + dx * 5;
+    const fy = groundAt(x + dx * 6, z + dz * 6);
+    const ry = groundAt(x - dx * 6, z - dz * 6);
+    v.rotation.order = "YZX";
+    v.rotation.y = Math.atan2(-dz, dx);
+    v.rotation.z = Math.atan2(fy - ry, 12);
+    v.position.set(x, (fy + ry) / 2 + 0.1, z);
+    fixed.add(v);
+  });
+
+  // The woods and fields on the land, and the trees on it
   if (PAINTERLY) {
-    const flat = [];
-    laid.forEach((pts) => pts.forEach((p, i) => i % 6 || flat.push(p)));
-    river.forEach((p, i) => {
-      const q = river[i + 1];
-      if (!q) return;
-      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 60);
-      for (let k = 0; k < n; k++) flat.push({ x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n });
-    });
-    level.forEach((p) => flat.push(p));
-    // The land falls to the lake only over the last half mile or so, so the
-    // water is hidden behind the fields until the line is nearly there.
-    const shore = world(LAKE_END_MP - 0.012, 0);
-    const lakeFade = (x, z) => 1 - smoothstepJS(-3200, -500, (x - shore.x) * shore.tx + (z - shore.z) * shore.tz);
-    // stations and farmsteads stand in the open
-    const open = Object.values(STATIONS).map((st) => ({ ...world(st.mp, 0, false), r: 650 }));
-    farmsteads.forEach((f) => open.push({ x: f.x, z: f.z, r: 170 }));
-    const hills = paintedTerrain(flat, GROUND_Y, lakeFade, open, nearLine);
-    root.add(hills);
     const land = hills.userData.land;
     // the woods, the crops, the herds and the work in the fields
     farmland(land, hills.userData.bounds).forEach((g) => root.add(g));
@@ -1139,7 +1262,7 @@ export function buildLine() {
   bake(fixed);
   root.add(fixed);
 
-  if (PAINTERLY) realize(root);
+  if (PAINTERLY) realize(root, true);
   built = {
     root,
     stands,
@@ -1147,9 +1270,28 @@ export function buildLine() {
     occluders,
     grow: PAINTERLY ? (x, z) => grow(chunks, occluders, x, z) : () => {},
     // one stretch's grass, for the Apple TV export
-    grassFor: (c) => growGrass(c, occluders)
+    grassFor: (c) => growGrass(c, occluders),
+    // the height of the ground at a place
+    groundAt: (x, z) => groundAt(x, z)
   };
   return built;
+}
+
+// The ground a spur laid off at an angle stands on, level with the rails, and
+// the turntable's pit just past its end, on its line.
+function spurFlats() {
+  const out = [];
+  sideTrackLines().forEach((t) => {
+    const spec = SIDE_TRACKS.find((s) => s.id === t.id);
+    if (!spec || !spec.angleDeg) return;
+    const w = t.pts.map((p) => world(p.mp, p.lat));
+    w.forEach((p, i) => i % 3 || out.push({ x: p.x, z: p.z, r: 24 }));
+    const a = w[w.length - 2];
+    const b = w[w.length - 1];
+    const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    out.push({ x: b.x + ((b.x - a.x) / L) * 25, z: b.z + ((b.z - a.z) / L) * 25, r: 42 });
+  });
+  return out;
 }
 
 // Set every stand's target to show how its switch is lined.
@@ -1157,7 +1299,7 @@ export function showSwitches(stands, turnouts = {}) {
   stands.forEach((s) => {
     const lined = (turnouts[s.id] || "main") === "main";
     const m = mat(lined ? 0x3d9a4a : 0xc9302c);
-    s.target.material = PAINTERLY ? painted(m) : m;
+    s.target.material = PAINTERLY ? painted(m, true) : m;
   });
 }
 

@@ -8,6 +8,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTex, seeded } from "@/lib/three3d/toonKit";
 import { noise, smooth, makeLand, fieldAt, WOODS, WOOD, PASTURE } from "@/lib/three3d/farmland";
+import { world } from "@/lib/three3d/worldPath";
+import { isLake } from "@/lib/three3d/realGround";
 
 const R = seeded(424242);
 const rr = (a, b) => a + R() * (b - a);
@@ -161,15 +163,21 @@ export function paintedGround() {
   return std({ map: t });
 }
 
-// Vermont dairy country: the line keeps to the low ground along the streams, and
-// the hayfields roll up from it on either hand into hills that break up the
-// view, grown up to woods on their upper slopes. Level ground is kept only
-// along the track and the river, the roads and the farmyards; the land fades
-// flat again at the edge and down to the lake shore. The fields' layout, the
-// woods and what stands in the fields are farmland.js's.
-export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine = () => false) {
+// Vermont dairy country, on the real lie of the land: the USGS's survey of the
+// ground round the branch, measured from the railroad's grade (realGround.js).
+// The country is a grid 120 ft apart out to the hills; along the line a finer
+// strip carries the roadbed's cuts and fills, the road shelves and the river's
+// channel. The fields' layout, the woods and what stands in the fields are
+// farmland.js's.
+//  flatPts - the tracks, roads and farmyards, for how far land is from them
+//  ground  - realGround()
+//  strip   - { mp0, mp1, at } the main line the fine strip follows, and the
+//            mileposts where roads cross it, closer there to carry their cuts
+export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nearLine = () => false }) {
   const CELL = 120;
   const MARGIN = 9000;
+  const STRIP = 330;
+  const { track, grade } = ground;
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
@@ -184,66 +192,102 @@ export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine =
   const z0 = minZ - MARGIN;
   const nx = Math.ceil((maxX - minX + 2 * MARGIN) / CELL) + 1;
   const nz = Math.ceil((maxZ - minZ + 2 * MARGIN) / CELL) + 1;
+  const N = nx * nz;
 
-  // How far each corner is from the nearest flat ground, by two sweeps.
-  const dist = new Float32Array(nx * nz).fill(1e9);
-  flatPts.forEach((p) => {
-    const i = Math.round((p.x - x0) / CELL);
-    const j = Math.round((p.z - z0) / CELL);
-    if (i >= 0 && i < nx && j >= 0 && j < nz) dist[j * nx + i] = 0;
-  });
-  const D = CELL * Math.SQRT2;
-  const relax = (k, k2, c) => {
-    if (dist[k2] + c < dist[k]) dist[k] = dist[k2] + c;
+  // How far each corner is from the nearest of a set of points, by two sweeps,
+  // carrying along a value of the nearest.
+  const sweep = (seeds, carry) => {
+    const dist = new Float32Array(N).fill(1e9);
+    seeds.forEach((p, n) => {
+      const i = Math.round((p.x - x0) / CELL);
+      const j = Math.round((p.z - z0) / CELL);
+      if (i < 0 || i >= nx || j < 0 || j >= nz) return;
+      dist[j * nx + i] = 0;
+      if (carry) carry[j * nx + i] = p.v ?? n;
+    });
+    const D = CELL * Math.SQRT2;
+    const relax = (k, k2, c) => {
+      if (dist[k2] + c < dist[k]) {
+        dist[k] = dist[k2] + c;
+        if (carry) carry[k] = carry[k2];
+      }
+    };
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (i > 0) relax(k, k - 1, CELL);
+        if (j > 0) {
+          relax(k, k - nx, CELL);
+          if (i > 0) relax(k, k - nx - 1, D);
+          if (i < nx - 1) relax(k, k - nx + 1, D);
+        }
+      }
+    for (let j = nz - 1; j >= 0; j--)
+      for (let i = nx - 1; i >= 0; i--) {
+        const k = j * nx + i;
+        if (i < nx - 1) relax(k, k + 1, CELL);
+        if (j < nz - 1) {
+          relax(k, k + nx, CELL);
+          if (i < nx - 1) relax(k, k + nx + 1, D);
+          if (i > 0) relax(k, k + nx - 1, D);
+        }
+      }
+    return dist;
   };
-  for (let j = 0; j < nz; j++)
+  const dist = sweep(flatPts);
+  // the grade the land is measured from: the nearest milepost's out to a few
+  // hundred feet, blending into the grade of the line as a whole beyond
+  const P = track.points;
+  const seeds = [];
+  for (let i = 0; i < P.n; i += 3) seeds.push({ x: P.X[i], z: P.Z[i], v: grade(P.MP[i]) });
+  const near = new Float32Array(N);
+  const dLine = sweep(seeds, near);
+  const blur = (src, r) => {
+    const a = new Float32Array(N);
+    const b = new Float32Array(N);
+    for (let j = 0; j < nz; j++) {
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += src[j * nx + Math.min(nx - 1, Math.max(0, i))];
+      for (let i = 0; i < nx; i++) {
+        a[j * nx + i] = s / (2 * r + 1);
+        s += src[j * nx + Math.min(nx - 1, i + r + 1)] - src[j * nx + Math.max(0, i - r)];
+      }
+    }
     for (let i = 0; i < nx; i++) {
-      const k = j * nx + i;
-      if (i > 0) relax(k, k - 1, CELL);
-      if (j > 0) {
-        relax(k, k - nx, CELL);
-        if (i > 0) relax(k, k - nx - 1, D);
-        if (i < nx - 1) relax(k, k - nx + 1, D);
+      let s = 0;
+      for (let j = -r; j <= r; j++) s += a[Math.min(nz - 1, Math.max(0, j)) * nx + i];
+      for (let j = 0; j < nz; j++) {
+        b[j * nx + i] = s / (2 * r + 1);
+        s += a[Math.min(nz - 1, j + r + 1) * nx + i] - a[Math.max(0, j - r) * nx + i];
       }
     }
-  for (let j = nz - 1; j >= 0; j--)
-    for (let i = nx - 1; i >= 0; i--) {
-      const k = j * nx + i;
-      if (i < nx - 1) relax(k, k + 1, CELL);
-      if (j < nz - 1) {
-        relax(k, k + nx, CELL);
-        if (i < nx - 1) relax(k, k + nx + 1, D);
-        if (i > 0) relax(k, k + nx - 1, D);
-      }
-    }
+    return b;
+  };
+  const wide = blur(blur(near, 12), 12);
+  const inStrip = (n) => n && n.d < STRIP && n.mp > strip.mp0 + 0.02 && n.mp < strip.mp1 - 0.02;
 
-  const pos = new Float32Array(nx * nz * 3);
-  const uv = new Float32Array(nx * nz * 2);
-  const col = new Float32Array(nx * nz * 3);
+  const pos = new Float32Array(N * 3);
+  const uv = new Float32Array(N * 2);
+  const col = new Float32Array(N * 3);
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       const x = x0 + i * CELL;
       const z = z0 + j * CELL;
       const edge = Math.min(i, j, nx - 1 - i, nz - 1 - j) * CELL;
-      const d = dist[k];
-      const keep = smooth(0, 2500, edge) * lakeFade(x, z);
-      // the fields swell up from the low ground by the line, 10 to 95 ft
-      const roll = 0.45 * noise(x / 1300 + 3, z / 1300) + 0.55 * noise(x / 520, z / 520 + 5);
-      const near = (0.1 + 0.9 * roll) * 95 * smooth(110, 480, d);
-      // hills within half a mile that close off the view
-      const m = 0.6 * noise(x / 2600 + 1, z / 2600 - 2) + 0.4 * noise(x / 1100 + 4, z / 1100);
-      const mid = Math.max(0, m - 0.36) * 640 * smooth(450, 2000, d);
-      // and beyond, the higher hills
-      const f = 0.55 * noise(x / 5200, z / 5200) + 0.3 * noise(x / 2100 + 7, z / 2100) + 0.15 * noise(x / 800, z / 800 + 3);
-      const far = Math.max(0, f - 0.22) * 330 * smooth(1600, 4200, d);
+      const w = smooth(340, 3000, dLine[k]);
+      const ref = near[k] * (1 - w) + wide[k] * w;
+      const n = dLine[k] < 700 ? track.nearest(x, z) : null;
+      let g = ground.shape(x, z, ground.natural(x, z, ref), n);
+      // under the fine strip the coarse land stands well down out of its way
+      if (inStrip(n) && n.d < 150) g -= 80;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = groundY + (near + mid + far) * keep;
+      pos[k * 3 + 1] = groundY + g * smooth(0, 2500, edge);
       pos[k * 3 + 2] = z;
       uv[k * 2] = x / 32;
       uv[k * 2 + 1] = z / 32;
     }
-  const heightAt = (x, z) => {
+  const gridAt = (x, z) => {
     const gx = (x - x0) / CELL;
     const gz = (z - z0) / CELL;
     const i = Math.floor(gx);
@@ -256,6 +300,22 @@ export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine =
     if (u + w <= 1) return y(0, 0) + (y(1, 0) - y(0, 0)) * u + (y(0, 1) - y(0, 0)) * w;
     return y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - u) + (y(1, 0) - y(1, 1)) * (1 - w);
   };
+  // the height of the land anywhere: the fine strip's own along the line
+  const lineDist = (x, z) => {
+    const gx = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL));
+    const gz = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL));
+    const i = Math.floor(gx);
+    const j = Math.floor(gz);
+    const k = j * nx + i;
+    return Math.min(dLine[k], dLine[k + 1], dLine[k + nx], dLine[k + nx + 1]);
+  };
+  const heightAt = (x, z) => {
+    if (lineDist(x, z) < STRIP + 200) {
+      const ng = ground.nearGround(x, z);
+      if (ng && inStrip(ng.near)) return groundY + ng.g;
+    }
+    return gridAt(x, z);
+  };
   const distAt = (x, z) => {
     const gx = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL));
     const gz = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL));
@@ -266,7 +326,7 @@ export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine =
     const k = j * nx + i;
     return (dist[k] * (1 - u) + dist[k + 1] * u) * (1 - w) + (dist[k + nx] * (1 - u) + dist[k + nx + 1] * u) * w;
   };
-  const land = makeLand({ heightAt, distAt, groundY, open, nearLine });
+  const land = makeLand({ heightAt, distAt, groundY, open, nearLine, wet: isLake });
 
   // The fields' colours: standing hay pale and tawny, new-mown paler still,
   // pasture darker and greener, corn a deep green, the woods' floor in shade.
@@ -276,19 +336,18 @@ export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine =
     [1.4, 1.3, 1.02],
     [0.62, 0.84, 0.55]
   ];
-  for (let k = 0; k < nx * nz; k++) {
-    const x = pos[k * 3];
-    const z = pos[k * 3 + 2];
+  const paint = (x, z, d, out, k) => {
     const v = 0.94 + 0.12 * noise(x / 260, z / 260);
     let c = [0.38, 0.58, 0.5];
     if (land.woodAt(x, z) !== WOODS) {
       const f = fieldAt(x, z);
-      c = dist[k] < 60 ? tint[0] : tint[f.kind === WOOD ? PASTURE : f.kind];
+      c = d < 60 ? tint[0] : tint[f.kind === WOOD ? PASTURE : f.kind];
     }
-    col[k * 3] = v * c[0];
-    col[k * 3 + 1] = v * c[1];
-    col[k * 3 + 2] = v * c[2];
-  }
+    out[k * 3] = v * c[0];
+    out[k * 3 + 1] = v * c[1];
+    out[k * 3 + 2] = v * c[2];
+  };
+  for (let k = 0; k < N; k++) paint(pos[k * 3], pos[k * 3 + 2], dist[k], col, k);
   const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
   let n = 0;
   for (let j = 0; j < nz - 1; j++)
@@ -310,10 +369,92 @@ export function paintedTerrain(flatPts, groundY, lakeFade, open = [], nearLine =
   const base = paintedGround();
   const map = base.map.clone();
   map.repeat.set(1, 1);
-  const mesh = new THREE.Mesh(geo, std({ map, vertexColors: true }));
+  const material = std({ map, vertexColors: true });
+  const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
+
+  // The fine strip along the line: close across the roadbed and its slopes,
+  // opening out toward the fields, every 25 ft along.
+  const LATS = [0, 6, 12, 17, 20, 23, 27, 32, 38, 45, 54, 65, 78, 94, 113, 136, 163, 195, 233, 280, STRIP];
+  const cross = [...LATS.slice(1).reverse().map((l) => -l), ...LATS];
+  const rows = [];
+  for (let mp = strip.mp0; mp < strip.mp1; mp += 25 / 5280) rows.push(mp);
+  rows.push(strip.mp1);
+  (strip.at || []).forEach((c) =>
+    [0, 5, 9, 12, 14, 17, 21, 26, 33].forEach((f) =>
+      [1, -1].forEach((s) => {
+        const mp = c + (s * f) / 5280;
+        if (mp > strip.mp0 && mp < strip.mp1) rows.push(mp);
+      })
+    )
+  );
+  rows.sort((a, b) => a - b);
+  for (let k = rows.length - 1; k > 0; k--) if (rows[k] - rows[k - 1] < 1.5 / 5280) rows.splice(k, 1);
+  const nc = cross.length;
+  const sp = new Float32Array(rows.length * nc * 3);
+  const su = new Float32Array(rows.length * nc * 2);
+  const sc = new Float32Array(rows.length * nc * 3);
+  rows.forEach((mp, r) => {
+    const c = world(mp, 0);
+    cross.forEach((l, ci) => {
+      const k = r * nc + ci;
+      const x = c.x + l * c.tz;
+      const z = c.z - l * c.tx;
+      const ng = ground.nearGround(x, z);
+      sp[k * 3] = x;
+      sp[k * 3 + 1] = groundY + (ng ? ng.g : gridAt(x, z) - groundY);
+      sp[k * 3 + 2] = z;
+      su[k * 2] = x / 32;
+      su[k * 2 + 1] = z / 32;
+      paint(x, z, distAt(x, z), sc, k);
+    });
+  });
+  const sIndex = [];
+  for (let r = 0; r < rows.length - 1; r++)
+    for (let ci = 0; ci < nc - 1; ci++) {
+      const a = r * nc + ci;
+      sIndex.push(a, a + nc, a + 1, a + 1, a + nc, a + nc + 1);
+    }
+  const sGeo = new THREE.BufferGeometry();
+  sGeo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+  sGeo.setAttribute("uv", new THREE.BufferAttribute(su, 2));
+  sGeo.setAttribute("color", new THREE.BufferAttribute(sc, 3));
+  sGeo.setIndex(sIndex);
+  sGeo.computeVertexNormals();
+  const sMat = material.clone();
+  // where it overlaps the country's own grid, the strip is the one seen
+  Object.assign(sMat, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const stripMesh = new THREE.Mesh(sGeo, sMat);
+  stripMesh.receiveShadow = true;
+  stripMesh.castShadow = true;
+  mesh.add(stripMesh);
+
+  // Lake Champlain, where the survey has the water: a run of 60 ft cells at a
+  // time across each row, tucked a cell in under the shore.
+  const LC = 60;
+  const lakePos = [];
+  const lakeTop = groundY + ground.lakeY + 0.4;
+  for (let z = z0; z < z0 + (nz - 1) * CELL; z += LC) {
+    let start = null;
+    for (let x = x0; x <= x0 + (nx - 1) * CELL; x += LC) {
+      const wet = isLake(x, z) || isLake(x, z + LC);
+      if (wet && start === null) start = x - LC;
+      if ((!wet || x + LC > x0 + (nx - 1) * CELL) && start !== null) {
+        const e = x + LC;
+        const zb = z + LC * 1.5;
+        const za = z - LC * 0.5;
+        lakePos.push(start, lakeTop, za, start, lakeTop, zb, e, lakeTop, za, e, lakeTop, za, start, lakeTop, zb, e, lakeTop, zb);
+        start = null;
+      }
+    }
+  }
+  const lakeGeo = new THREE.BufferGeometry();
+  lakeGeo.setAttribute("position", new THREE.Float32BufferAttribute(lakePos, 3));
+  lakeGeo.computeVertexNormals();
+
   mesh.userData.heightAt = heightAt;
   mesh.userData.land = land;
+  mesh.userData.lakeGeo = lakeGeo;
   mesh.userData.bounds = { x0, z0, x1: x0 + (nx - 1) * CELL, z1: z0 + (nz - 1) * CELL };
   return mesh;
 }

@@ -8,6 +8,7 @@
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { STATION_EXTRAS } from "@/data/stationExtras";
+import { ANGLED_KNEE } from "@/data/shorehamSiding";
 import { sidingPointsFor, slopeAtX, yAtX } from "@/lib/turnoutGeometry";
 
 export const SCHEMATIC_HALF_FT = 620;
@@ -61,7 +62,10 @@ export const STATION_GROUNDS = {
     // line rather than taking the usual set-back. The turntable sits on the end of
     // the spur, and the fuels dealer and the creamery work the south-side siding.
     { kind: "depot", name: "Larrabee's Point station", mp: STATIONS.larrabee.mp, side: "north", w: 76, d: 28, dy: -58, style: "larrabee", label: false },
-    { kind: "turn", name: "Turntable", mp: 13.46, side: "north", d: 46, dy: -57 },
+    // the turntable at the end of the short spur, its bridge lined up with it
+    // the pit just beyond the end of the spur, on its line: the scene centres a
+    // structure across its depth, so the outline is set out from that centre
+    { kind: "turn", name: "Turntable", mp: 13.4636, side: "north", d: 50, dy: -101.5, yawDeg: -40 },
     { kind: "freight", name: "Lake Champlain Fuels", mp: 13.325, side: "south", w: 96, d: 30 },
     { kind: "creamery", name: "Lakeshore creamery", mp: 13.365, side: "south", w: 104, d: 34 }
   ],
@@ -103,12 +107,21 @@ export function stationTracks(stationKey) {
     // leave along it rather than cutting across its curve.
     const throatSlope = parentPts ? slopeAtX(parentPts, throatX) : 0;
 
+    // A spur laid off at an angle ends as far out as its angle carries it. The
+    // scene squeezes the plan's first feet off the main line and draws the rest
+    // at 0.85 of the plan, so the plan's angle is opened out to match.
+    const angledOff = track.angleDeg
+      ? Math.abs(xOf(track.endMp) - throatX) * (1 - ANGLED_KNEE) * Math.tan((track.angleDeg * Math.PI) / 180) / 0.85
+      : 0;
     drawn.push({
       id: track.id,
       kind: track.kind,
       side: track.side,
       parentId: track.offOf || null,
-      y: track.side === "north"
+      angleDeg: track.angleDeg || 0,
+      y: angledOff
+        ? MAIN_Y + (track.side === "north" ? -angledOff : angledOff)
+        : track.side === "north"
         ? MAIN_Y - FIRST_LEVEL_FT - (level - 1) * SIDING_LEVEL_FT
         : MAIN_Y + FIRST_LEVEL_FT + (level - 1) * SIDING_LEVEL_FT,
       x1: throatX,
