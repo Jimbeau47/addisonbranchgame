@@ -1,0 +1,2474 @@
+var AB = (function(exports) {
+	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+	// src/data/historicalMaps.js
+	var HISTORICAL_MAPS = [{
+		name: "Brandon, VT 1904",
+		url: "https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/HistoricalTopo/GeoTIFF/VT/VT_Brandon_337857_1904_62500_geo.tif",
+		lon0: -73.125,
+		lat0: 0,
+		neatline: [[43.75, -73.25], [44, -73]],
+		pixelWindow: [
+			560,
+			306,
+			4365,
+			5556
+		]
+	}, {
+		name: "Ticonderoga, NY 1902",
+		url: "https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/HistoricalTopo/GeoTIFF/NY/NY_Ticonderoga_144329_1902_62500_geo.tif",
+		lon0: -73.375,
+		lat0: 43.75,
+		neatline: [[43.75, -73.5], [44, -73.25]],
+		pixelWindow: [
+			582,
+			333,
+			4387,
+			5583
+		]
+	}];
+	// src/data/historicalRouteTrace.js
+	var HISTORICAL_ROUTE_TRACE = [{
+		quad: 0,
+		points: [
+			[
+				1506,
+				2989.2,
+				"leicester"
+			],
+			[1495.5, 2982.9],
+			[1487.2, 2978.1],
+			[1467.9, 2968.6],
+			[1443.8, 2960.2],
+			[1430.1, 2959],
+			[1424, 2959],
+			[1418, 2960],
+			[1406.3, 2960.7],
+			[1376.4, 2963.9],
+			[1370.8, 2964.9],
+			[1338.9, 2968],
+			[1324, 2970.5],
+			[1293.8, 2973.9],
+			[1247, 2980.6],
+			[1209.3, 2984.9],
+			[1181.9, 2989.5],
+			[1171.4, 2994.8],
+			[1166.6, 2998],
+			[1145.2, 3009.8],
+			[1135.8, 3016.3],
+			[1097.2, 3039.1],
+			[1034.6, 3083.7],
+			[1007.8, 3101.8],
+			[1000.3, 3104.8],
+			[994.4, 3106.4],
+			[979.1, 3108.6],
+			[968, 3108.9],
+			[949.5, 3107.1],
+			[940, 3105],
+			[935.1, 3102.6],
+			[930.4, 3099.4],
+			[926.3, 3096],
+			[921.7, 3090.2],
+			[916.2, 3085.1],
+			[888.7, 3056.6],
+			[865.7, 3030.9],
+			[858.2, 3024.2],
+			[853.2, 3020.6],
+			[839.8, 3013],
+			[802.8, 2993.9],
+			[
+				736.5,
+				2962.1,
+				"whiting"
+			],
+			[730, 2958.3],
+			[724.8, 2956.2],
+			[717.1, 2952.2],
+			[705.8, 2943.3],
+			[697.3, 2934.9],
+			[690.3, 2926.4],
+			[686.5, 2920.4],
+			[684.8, 2917.4],
+			[679.5, 2903.5],
+			[671.3, 2865.7],
+			[667.6, 2854.5],
+			[662.2, 2845.1],
+			[653.1, 2832.6],
+			[643.7, 2823.9],
+			[635, 2820],
+			[627.9, 2818],
+			[611.4, 2815.4],
+			[587.1, 2816.2],
+			[560.3, 2819],
+			[515.4, 2824.5],
+			[500.4, 2827.1],
+			[484.9, 2828.4],
+			[473.6, 2830.4],
+			[460.3, 2831.6],
+			[441.2, 2834.4],
+			[417.1, 2841.5],
+			[400.3, 2849.3],
+			[389.4, 2856.1],
+			[376.4, 2867.3],
+			[368, 2875.4],
+			[358.5, 2885.4],
+			[342.1, 2904.8],
+			[336.5, 2910.3],
+			[330.8, 2915.1],
+			[324.3, 2918.6],
+			[315.2, 2922.1],
+			[304.2, 2925.2],
+			[287.5, 2929.3],
+			[278.1, 2930.9],
+			[252.2, 2937.8],
+			[205.2, 2953.1],
+			[186.9, 2956.5],
+			[164.7, 2958.2],
+			[155.6, 2958.3],
+			[135.2, 2956.3],
+			[122.1, 2952.6],
+			[100.2, 2942.6],
+			[83.1, 2932.9],
+			[69.1, 2927.7],
+			[56.1, 2924.4],
+			[39.2, 2922],
+			[16.7, 2920],
+			[0, 2919.5]
+		]
+	}, {
+		quad: 1,
+		points: [
+			[3805, 2919.5],
+			[3797.3, 2924],
+			[
+				3773.9,
+				2936.9,
+				"bridge"
+			],
+			[3768.8, 2940],
+			[3759.6, 2943.9],
+			[
+				3745.6,
+				2951.3,
+				"shoreham"
+			],
+			[3714, 2968.3],
+			[3704.3, 2973.8],
+			[3691.8, 2982],
+			[3685, 2985.2],
+			[3673.7, 2991.7],
+			[3645.7, 3004.5],
+			[3621.5, 3012.3],
+			[3592, 3019.9],
+			[3565.5, 3027.4],
+			[3552.1, 3030.4],
+			[3541.7, 3033.5],
+			[3530.4, 3038.9],
+			[3516.2, 3048.8],
+			[3509.7, 3054.5],
+			[3497.1, 3067.2],
+			[3475.8, 3092.4],
+			[3470, 3098],
+			[3463.7, 3105.7],
+			[3443.9, 3126.9],
+			[3406.9, 3169.1],
+			[3401.1, 3174.6],
+			[3392.2, 3185.3],
+			[3361.9, 3219.5],
+			[3357.4, 3225.9],
+			[3353, 3234.4],
+			[3351.1, 3239.7],
+			[3346.8, 3247.7],
+			[3342.7, 3258.9],
+			[3335.6, 3273.3],
+			[3325.6, 3296.3],
+			[3313.8, 3321.6],
+			[3304.6, 3335.9],
+			[3299.6, 3342],
+			[3296.6, 3344.7],
+			[3277.3, 3357.8],
+			[3270.9, 3359.4],
+			[3265.8, 3361.7],
+			[3254.8, 3364.7],
+			[3247.9, 3368.2],
+			[
+				3237,
+				3372,
+				"orwell"
+			],
+			[3222.1, 3377.7],
+			[3173.7, 3392.6],
+			[3157.3, 3399.4],
+			[3153.1, 3402.6],
+			[3143.1, 3412.8],
+			[3128.4, 3436],
+			[3123.3, 3442.3],
+			[3116.2, 3446.8],
+			[3107.4, 3450.1],
+			[3094.6, 3452.5],
+			[3087.1, 3453.2],
+			[3077.9, 3453.5],
+			[3060.1, 3453],
+			[3046.7, 3451.5],
+			[3021.7, 3447.5],
+			[3015.9, 3447.1],
+			[2990.9, 3443.1],
+			[2979, 3442.5],
+			[2969, 3443.1],
+			[2963.1, 3444.1],
+			[2946.3, 3448.5],
+			[2939.4, 3451.1],
+			[2924.6, 3458.2],
+			[2900, 3473.3],
+			[2884.6, 3484.4],
+			[2878.9, 3489.4],
+			[2860.7, 3507.9],
+			[2837.9, 3535.7],
+			[2828.9, 3548.3],
+			[2816.5, 3570],
+			[2808.4, 3586.1],
+			[2799.5, 3599.3],
+			[2789.4, 3608.4],
+			[2781.6, 3614.3],
+			[2775.3, 3618.8],
+			[2767.5, 3622.9],
+			[2764.1, 3624.1],
+			[2755.4, 3625.7],
+			[2750, 3625.9],
+			[2741, 3625],
+			[2728.5, 3622.3],
+			[2716.6, 3617.5],
+			[2704.9, 3611.8],
+			[2694.6, 3604.6],
+			[2683.4, 3592.5],
+			[2670, 3573.3],
+			[2659.6, 3555.7],
+			[2655.2, 3547.3],
+			[2642.6, 3517],
+			[2632.7, 3488.4],
+			[2629.5, 3477.2],
+			[2625.1, 3460.3],
+			[2621.5, 3438.1],
+			[2619.2, 3430.5],
+			[2608.9, 3411.8],
+			[2592.1, 3383.7],
+			[2588, 3375.1],
+			[2584.8, 3370.3],
+			[2555.2, 3318.8],
+			[2550.9, 3312.8],
+			[2546.1, 3307.5],
+			[2534.3, 3300.1],
+			[2502, 3285],
+			[2459.5, 3268.7],
+			[2441.6, 3260.9],
+			[2398.7, 3243.3],
+			[2390, 3238.8],
+			[2355.5, 3225.1],
+			[2294.8, 3195.6],
+			[2277.1, 3187.9],
+			[2271.7, 3185.8],
+			[2266.2, 3184.4],
+			[2255.1, 3183.4],
+			[2235.1, 3185.4],
+			[2198.8, 3190.5],
+			[2181.4, 3191],
+			[2166.2, 3188.7],
+			[2156.8, 3186.8],
+			[2144, 3182.8],
+			[2136.9, 3180.1],
+			[2113.4, 3169.4],
+			[2100.5, 3165.5],
+			[2090.9, 3163.9],
+			[2081.2, 3163.7],
+			[2077.2, 3164.1],
+			[2065.6, 3166.9],
+			[2060.2, 3167.4],
+			[2039.2, 3174.9],
+			[2018.9, 3180.2],
+			[1994.5, 3183.7],
+			[
+				1942.2,
+				3188.5,
+				"larrabee"
+			],
+			[1910, 3191],
+			[1898.9, 3193.6],
+			[1893.3, 3193.2],
+			[1886, 3194],
+			[1878.8, 3193.9],
+			[1818.9, 3199.4],
+			[1802.2, 3198.6],
+			[1796.8, 3197.4],
+			[1789.6, 3195.1],
+			[1781.1, 3190.9],
+			[1766.2, 3181.9],
+			[1752.6, 3171],
+			[1730.3, 3154.7],
+			[1723.7, 3148.2],
+			[1720.9, 3143.2],
+			[1712.4, 3136.9],
+			[1697.7, 3120],
+			[1691.6, 3111.9],
+			[
+				1683.4,
+				3111.6,
+				"ticonderoga"
+			]
+		]
+	}].flatMap(({ quad, points }) => points.map(([x, y, landmark]) => ({
+		quad,
+		x,
+		y,
+		landmark
+	})));
+	var ROUTE_LANDMARKS = [
+		{
+			id: "leicester",
+			key: "leicester",
+			name: "Leicester Junction Station",
+			mp: 0
+		},
+		{
+			id: "whiting",
+			key: "whiting",
+			name: "Whiting Station",
+			mp: 2.9682
+		},
+		{
+			id: "bridge",
+			key: null,
+			name: "East Shoreham Covered Railroad Bridge",
+			mp: 6.0082
+		},
+		{
+			id: "shoreham",
+			key: "shoreham",
+			name: "Shoreham Station",
+			mp: 5.83
+		},
+		{
+			id: "orwell",
+			key: "orwell",
+			name: "Orwell Station",
+			mp: 8.13
+		},
+		{
+			id: "houghs",
+			key: "houghs",
+			name: "Hough's Crossing Station",
+			mp: 10.1
+		},
+		{
+			id: "larrabee",
+			key: "larrabee",
+			name: "Larrabee's Point Station & Crossing",
+			mp: 13.33
+		},
+		{
+			id: "ticonderoga",
+			key: "ticonderoga",
+			name: "Ticonderoga Station"
+		}
+	];
+	// src/lib/datum.js
+	var DEG = Math.PI / 180;
+	var A_S = 6378206.4;
+	var F_S = 1 / 294.9786982;
+	var DY = 160;
+	var DZ = 176;
+	var E2 = 2 * F_S - F_S * F_S;
+	function nad27ToWgs84(lat, lng) {
+		const ph = lat * DEG, la = lng * DEG;
+		const sP = Math.sin(ph), cP = Math.cos(ph), sL = Math.sin(la), cL = Math.cos(la);
+		const M = A_S * .9932313420023904 / Math.pow(1 - E2 * sP * sP, 1.5);
+		const N = A_S / Math.sqrt(1 - E2 * sP * sP);
+		const dPhi = (-8 * sP * cL - DY * sP * sL + DZ * cP + -237.91683236479966 * Math.sin(2 * ph)) / M;
+		const dLam = (-8 * sL + DY * cL) / (N * cP);
+		return [+(lat + dPhi / DEG).toFixed(6), +(lng + dLam / DEG).toFixed(6)];
+	}
+	// src/lib/historicalMapCoordinates.js
+	var RAD = Math.PI / 180;
+	var mercatorY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2));
+	var latitude = (y) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) / RAD;
+	function historicalMapBounds(quad) {
+		return quad.neatline.map(([lat, lng]) => nad27ToWgs84(lat, lng));
+	}
+	function historicalMapPixelToLatLng(quad, x, y) {
+		const [[south, west], [north, east]] = historicalMapBounds(quad);
+		const [left, top, right, bottom] = quad.pixelWindow;
+		const width = right - left;
+		const height = bottom - top;
+		const northY = mercatorY(north);
+		return {
+			lat: latitude(northY + (mercatorY(south) - northY) * y / height),
+			lng: west + (east - west) * x / width
+		};
+	}
+	// src/lib/polyline.js
+	function smoothChaikin(points, iterations = 2) {
+		let pts = points.map((p) => [...p]);
+		for (let it = 0; it < iterations; it++) {
+			const next = [pts[0]];
+			for (let i = 0; i < pts.length - 1; i++) {
+				const a = pts[i], b = pts[i + 1];
+				next.push([.75 * a[0] + .25 * b[0], .75 * a[1] + .25 * b[1]]);
+				next.push([.25 * a[0] + .75 * b[0], .25 * a[1] + .75 * b[1]]);
+			}
+			next.push(pts[pts.length - 1]);
+			pts = next;
+		}
+		return pts;
+	}
+	// src/data/connectingRailroads.js
+	var PIXEL_LINES = [
+		{
+			name: "Rutland Railroad",
+			quad: 0,
+			smooth: 0,
+			points: [
+				[1344.2, 2456],
+				[1344.1, 2461.9],
+				[1346.1, 2479.3],
+				[1350.4, 2533.7],
+				[1353.6, 2561.3],
+				[1355.4, 2569.6],
+				[1359.3, 2583],
+				[1374.1, 2620.2],
+				[1376.1, 2627.7],
+				[1378, 2631.2],
+				[1382.8, 2643.9],
+				[1387.5, 2658.7],
+				[1400.7, 2695.6],
+				[1404.6, 2708.8],
+				[1408.8, 2717.7],
+				[1424.1, 2760.5],
+				[1435.4, 2789.7],
+				[1444.4, 2816],
+				[1454.5, 2841],
+				[1465.7, 2874.3],
+				[1467.5, 2877.9],
+				[1470.7, 2887.2],
+				[1472.9, 2894.8],
+				[1479.6, 2912.6],
+				[1482.1, 2922.1],
+				[1486.8, 2934.8],
+				[1488.9, 2942.4],
+				[1504.2, 2983.2],
+				[1505.8, 2988.8],
+				[1506, 2989.2],
+				[1509, 2995.8],
+				[1515.1, 3012.3],
+				[1518.4, 3019.4],
+				[1525.5, 3041.4],
+				[1527.8, 3046.7],
+				[1529.7, 3054.1],
+				[1536.6, 3072],
+				[1547.6, 3105.3],
+				[1554.3, 3121.8],
+				[1560.7, 3140.5],
+				[1564.7, 3149.6],
+				[1569.4, 3164.7],
+				[1575.7, 3181.1],
+				[1590.3, 3223.4],
+				[1596.1, 3238],
+				[1602.3, 3257],
+				[1608.1, 3271.8],
+				[1609.6, 3277.6],
+				[1620.8, 3307.4],
+				[1628, 3330],
+				[1633.3, 3342.8],
+				[1642.9, 3368.7],
+				[1646.1, 3380],
+				[1653.2, 3400.3],
+				[1655.6, 3405.7],
+				[1657.8, 3413.2],
+				[1660.2, 3418.6],
+				[1680.5, 3474.3],
+				[1686, 3487]
+			]
+		},
+		{
+			name: "Delaware & Hudson Railroad",
+			quad: 1,
+			smooth: 0,
+			points: [
+				[1630.7, 2609.4],
+				[1627.6, 2623],
+				[1620.9, 2645.8],
+				[1618.2, 2657.3],
+				[1617.6, 2663.1],
+				[1616.3, 2668.9],
+				[1615.5, 2684.3],
+				[1615.8, 2696.1],
+				[1616.4, 2704.1],
+				[1617.8, 2709.9],
+				[1620, 2744.5],
+				[1621.1, 2749.9],
+				[1620.9, 2767.3],
+				[1616.3, 2794.4],
+				[1614, 2803.9],
+				[1612.7, 2815.4],
+				[1603, 2864.7],
+				[1600.7, 2882.2],
+				[1598.1, 2893.6],
+				[1597, 2902],
+				[1595.5, 2907.4],
+				[1592.4, 2936.7],
+				[1594.3, 2950.2],
+				[1598.9, 2961.3],
+				[1614.8, 2988],
+				[1635.9, 3021.8],
+				[1647.1, 3042.2],
+				[1665.2, 3071.8],
+				[1674.9, 3086.6],
+				[1679.5, 3095.2],
+				[1681.6, 3100.7],
+				[1683.4, 3111.6],
+				[1684.1, 3116.2],
+				[1684.6, 3133.3],
+				[1681.3, 3158.3],
+				[1675.1, 3176.3],
+				[1670.2, 3187.7],
+				[1655.9, 3209.8],
+				[1634.3, 3235.7],
+				[1601.5, 3271.4],
+				[1586.3, 3289.4],
+				[1573.5, 3301.8],
+				[1567.4, 3309.5],
+				[1533.8, 3348],
+				[1530.4, 3352.5],
+				[1520.9, 3362.9],
+				[1513.9, 3372.4],
+				[1508.1, 3382.5]
+			]
+		},
+		{
+			name: "Leicester north connection",
+			quad: 0,
+			smooth: 2,
+			points: [
+				[1435.2, 2959.4],
+				[1437.7, 2959],
+				[1448.4, 2943.6],
+				[1463.9, 2915],
+				[1474.4, 2898.8]
+			]
+		},
+		{
+			name: "Addison Junction south connection",
+			quad: 1,
+			smooth: 2,
+			points: [
+				[1681.5, 3157.1],
+				[1685.5, 3154.3],
+				[1690.6, 3149.4],
+				[1692, 3148.6],
+				[1698.3, 3146.3],
+				[1705.1, 3145.6],
+				[1710.1, 3146.5],
+				[1727.6, 3151.6],
+				[1735.8, 3158.7]
+			]
+		}
+	];
+	var toLatLng = (quad, points) => points.map(([x, y]) => {
+		const { lat, lng } = historicalMapPixelToLatLng(HISTORICAL_MAPS[quad], x, y);
+		return [lat, lng];
+	});
+	PIXEL_LINES.map(({ name, quad, smooth, points }) => ({
+		name,
+		positions: toLatLng(quad, smooth ? smoothChaikin(points, smooth) : points)
+	}));
+	// src/data/routeCoords.js
+	var R = 3958.8;
+	var toRad = (degrees) => degrees * Math.PI / 180;
+	var haversine = (a, b) => {
+		const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+		const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+		return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+	};
+	var MP0_SHIFT = 360 / 5280;
+	var APPROACH_LIMIT = .2;
+	var distance = MP0_SHIFT;
+	var ROUTE_POINTS = HISTORICAL_ROUTE_TRACE.map((pixel, index) => {
+		const point = historicalMapPixelToLatLng(HISTORICAL_MAPS[pixel.quad], pixel.x, pixel.y);
+		if (index > 0) {
+			const previousPixel = HISTORICAL_ROUTE_TRACE[index - 1];
+			const previous = historicalMapPixelToLatLng(HISTORICAL_MAPS[previousPixel.quad], previousPixel.x, previousPixel.y);
+			distance += haversine(previous, point);
+		}
+		return {
+			...point,
+			mp: distance,
+			landmark: pixel.landmark
+		};
+	});
+	var BRANCH_END_MP = ROUTE_POINTS[ROUTE_POINTS.length - 1].mp;
+	function buildApproach(line, anchor, direction) {
+		const anchorIdx = line.points.findIndex((p) => p[0] === anchor[0] && p[1] === anchor[1]);
+		if (anchorIdx < 0) return [];
+		const latlng = (direction < 0 ? line.points.slice(0, anchorIdx + 1) : line.points.slice(anchorIdx)).map(([x, y]) => historicalMapPixelToLatLng(HISTORICAL_MAPS[line.quad], x, y));
+		let cum = 0;
+		return latlng.map((p, i) => {
+			if (i > 0) cum += haversine(latlng[i - 1], p);
+			return {
+				...p,
+				cum
+			};
+		}).map((p) => ({
+			lat: p.lat,
+			lng: p.lng,
+			mp: direction < 0 ? p.cum : BRANCH_END_MP + p.cum
+		}));
+	}
+	function buildSouthApproach(anchor, limitMi) {
+		const idx = RUTLAND.points.findIndex((p) => p[0] === anchor[0] && p[1] === anchor[1]);
+		if (idx < 0) return [];
+		const line = RUTLAND.points.slice(idx).map(([x, y]) => historicalMapPixelToLatLng(HISTORICAL_MAPS[RUTLAND.quad], x, y));
+		const points = [{
+			...line[0],
+			cum: 0
+		}];
+		let cum = 0;
+		for (let i = 1; i < line.length; i++) {
+			const step = haversine(line[i - 1], line[i]);
+			if (cum + step >= limitMi) {
+				const t = (limitMi - cum) / step;
+				points.push({
+					lat: line[i - 1].lat + (line[i].lat - line[i - 1].lat) * t,
+					lng: line[i - 1].lng + (line[i].lng - line[i - 1].lng) * t,
+					cum: limitMi
+				});
+				break;
+			}
+			cum += step;
+			points.push({
+				...line[i],
+				cum
+			});
+		}
+		return points.map((p) => ({
+			lat: p.lat,
+			lng: p.lng,
+			mp: MP0_SHIFT - p.cum
+		})).reverse();
+	}
+	var RUTLAND = PIXEL_LINES.find((l) => l.name === "Rutland Railroad");
+	var DH = PIXEL_LINES.find((l) => l.name === "Delaware & Hudson Railroad");
+	var LEICESTER_PIXEL = HISTORICAL_ROUTE_TRACE[0];
+	var TICONDEROGA_PIXEL = HISTORICAL_ROUTE_TRACE[HISTORICAL_ROUTE_TRACE.length - 1];
+	var SOUTH_APPROACH = buildSouthApproach([LEICESTER_PIXEL.x, LEICESTER_PIXEL.y], .2681818181818182);
+	var WEST_APPROACH = buildApproach(DH, [TICONDEROGA_PIXEL.x, TICONDEROGA_PIXEL.y], 1);
+	var TRACK_MIN_MP = SOUTH_APPROACH.length ? SOUTH_APPROACH[0].mp : MP0_SHIFT;
+	var TRACK_MAX_MP = WEST_APPROACH.length ? Math.min(WEST_APPROACH[WEST_APPROACH.length - 1].mp, BRANCH_END_MP + APPROACH_LIMIT) : BRANCH_END_MP;
+	var TRACK_POINTS = [
+		...SOUTH_APPROACH,
+		...ROUTE_POINTS,
+		...WEST_APPROACH
+	];
+	var POI_ANCHORS = ROUTE_LANDMARKS.map(({ id, mp: overrideMp, ...definition }) => {
+		const point = overrideMp != null ? positionAtMp(overrideMp) : ROUTE_POINTS.find((p) => p.landmark === id);
+		return {
+			...definition,
+			lat: point.lat,
+			lng: point.lng,
+			mp: overrideMp != null ? overrideMp : point.mp
+		};
+	});
+	var STATION_COORDS = Object.fromEntries(POI_ANCHORS.filter((point) => point.key).map(({ key, lat, lng, mp }) => [key, {
+		lat,
+		lng,
+		mp
+	}]));
+	function positionAtMp(mp) {
+		return interpolateTrack(mp);
+	}
+	function interpolateTrack(mp) {
+		const first = TRACK_POINTS[0], last = TRACK_POINTS[TRACK_POINTS.length - 1];
+		if (mp <= first.mp) return {
+			lat: first.lat,
+			lng: first.lng
+		};
+		if (mp >= last.mp) return {
+			lat: last.lat,
+			lng: last.lng
+		};
+		let low = 1, high = TRACK_POINTS.length - 1;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (TRACK_POINTS[middle].mp < mp) low = middle + 1;
+			else high = middle;
+		}
+		const a = TRACK_POINTS[low - 1], b = TRACK_POINTS[low];
+		const t = (mp - a.mp) / (b.mp - a.mp);
+		return {
+			lat: a.lat + (b.lat - a.lat) * t,
+			lng: a.lng + (b.lng - a.lng) * t
+		};
+	}
+	function trackPointAt(mp) {
+		if (mp >= TRACK_MIN_MP && mp <= TRACK_MAX_MP) return interpolateTrack(mp);
+		const span = .01;
+		const [edge, inner, over] = mp < TRACK_MIN_MP ? [
+			TRACK_MIN_MP,
+			TRACK_MIN_MP + span,
+			TRACK_MIN_MP - mp
+		] : [
+			TRACK_MAX_MP,
+			TRACK_MAX_MP - span,
+			mp - TRACK_MAX_MP
+		];
+		const a = interpolateTrack(edge), b = interpolateTrack(inner);
+		return {
+			lat: a.lat + (a.lat - b.lat) * over / span,
+			lng: a.lng + (a.lng - b.lng) * over / span
+		};
+	}
+	// src/data/branch.js
+	var IMG$1 = "https://base44.com";
+	var STATION_RADIUS = .05;
+	var STATIONS = {
+		leicester: {
+			name: "Leicester Junction",
+			mp: STATION_COORDS.leicester.mp,
+			industry: "Rutland main line interchange",
+			interchange: true,
+			photo: IMG$1 + "ec5072002_generated_image.png",
+			trackside: "depot"
+		},
+		whiting: {
+			name: "Whiting",
+			mp: STATION_COORDS.whiting.mp,
+			industry: "Whiting Creamery",
+			photo: IMG$1 + "c410cc96d_generated_image.png",
+			trackside: "depot"
+		},
+		shoreham: {
+			name: "Shoreham",
+			mp: STATION_COORDS.shoreham.mp,
+			industry: "Shoreham creamery",
+			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
+			trackside: "depot"
+		},
+		orwell: {
+			name: "Orwell",
+			mp: STATION_COORDS.orwell.mp,
+			industry: "Orwell creamery",
+			photo: IMG$1 + "3298fdc53_generated_image.png",
+			trackside: "depot"
+		},
+		houghs: {
+			name: "Hough's Crossing",
+			mp: STATION_COORDS.houghs.mp,
+			industry: "Huff's Crossing Creamery",
+			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
+			trackside: "depot"
+		},
+		larrabee: {
+			name: "Larrabee's Point",
+			mp: STATION_COORDS.larrabee.mp,
+			industry: "Lake Champlain Fuels",
+			photo: IMG$1 + "2d01c80c0_generated_image.png",
+			trackside: "lake"
+		},
+		ticonderoga: {
+			name: "Fort Ticonderoga",
+			mp: STATION_COORDS.ticonderoga.mp,
+			industry: "D&H interchange",
+			interchange: true,
+			photo: IMG$1 + "ef4ad60c9_generated_image.png",
+			trackside: "lake"
+		}
+	};
+	var STATION_ORDER = [
+		"leicester",
+		"whiting",
+		"shoreham",
+		"orwell",
+		"houghs",
+		"larrabee",
+		"ticonderoga"
+	];
+	var ROUTE_LIMIT_MP = STATIONS.larrabee.mp;
+	STATION_ORDER.filter((key) => STATIONS[key].mp <= ROUTE_LIMIT_MP + .001);
+	var LIST = STATION_ORDER.map((key) => ({
+		key,
+		...STATIONS[key]
+	}));
+	function stationAt(mp, mph) {
+		if (Math.abs(mph) >= 1) return null;
+		const s = LIST.find((st) => Math.abs(st.mp - mp) < STATION_RADIUS);
+		return s ? s.key : null;
+	}
+	var SIDE_TRACKS = [
+		{
+			id: "leicester-siding",
+			kind: "siding",
+			switchMps: [.1, .2],
+			side: "south",
+			offsetFt: 14,
+			easementMp: .012,
+			spotStation: "leicester"
+		},
+		{
+			id: "leicester-lead",
+			kind: "spur",
+			switchMp: .19,
+			endMp: .19 - 800 / 5280,
+			side: "south",
+			offsetFt: 34,
+			offOf: "leicester-siding",
+			easementMp: .012
+		},
+		{
+			id: "whiting-siding",
+			kind: "siding",
+			switchMps: [2.79, 3.04],
+			side: "south",
+			offsetFt: 14,
+			easementMp: .02,
+			spotStation: "whiting"
+		},
+		{
+			id: "shoreham-siding",
+			kind: "siding",
+			switchMps: [5.72, 5.86],
+			side: "south",
+			offsetFt: 14,
+			easementMp: .012,
+			spotStation: "shoreham"
+		},
+		{
+			id: "orwell-siding",
+			kind: "siding",
+			switchMps: [8.04, 8.22],
+			side: "north",
+			offsetFt: 14,
+			easementMp: .02,
+			spotStation: "orwell"
+		},
+		{
+			id: "orwell-spur",
+			kind: "spur",
+			switchMp: 8,
+			endMp: 8.075757575757576,
+			side: "south",
+			offsetFt: 14,
+			easementMp: .012
+		},
+		{
+			id: "houghs-stub",
+			kind: "spur",
+			switchMp: 10.07,
+			endMp: 10.230984848484848,
+			side: "south",
+			offsetFt: 14,
+			easementMp: .012,
+			spotStation: "houghs"
+		},
+		{
+			id: "larrabee-siding",
+			kind: "siding",
+			switchMps: [13.27, 13.41],
+			side: "south",
+			offsetFt: 14,
+			easementMp: .012,
+			spotStation: "larrabee"
+		},
+		{
+			id: "larrabee-stub",
+			kind: "spur",
+			switchMp: 13.36,
+			endMp: 13.46,
+			side: "north",
+			offsetFt: 14,
+			easementMp: .012
+		}
+	];
+	STATIONS.ticonderoga.mp - .027, STATIONS.ticonderoga.mp + .025, STATIONS.ticonderoga.mp - .006;
+	var ROAD_CROSSINGS = [
+		{
+			mp: 1.6,
+			name: "Leicester-Whiting Road"
+		},
+		{
+			mp: 2.124,
+			name: "Walker Road"
+		},
+		{
+			mp: 2.941,
+			name: "South Main Street"
+		},
+		{
+			mp: 3.312,
+			name: "Shoreham-Whiting Road"
+		},
+		{
+			mp: 4.356,
+			name: "Shoreham-Whiting Road"
+		},
+		{
+			mp: 5.895,
+			name: "Shoreham Depot Road"
+		},
+		{
+			mp: 7.668,
+			name: "Smith Road"
+		},
+		{
+			mp: 8.12,
+			name: "North Orwell Road"
+		},
+		{
+			mp: 9.457,
+			name: "Vermont Route 22A"
+		},
+		{
+			mp: 10.124,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 10.564,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 13.24,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 13.321,
+			name: "Hanson Road"
+		}
+	].map((c) => c.mp);
+	var WHISTLE_POST_OFFSET_MP = .15;
+	var YARD_LIMIT_OFFSET_MP = .15;
+	var POST_SWITCH_CLEAR_MP = 100 / 5280;
+	var LAKE_END_MP = 13.5;
+	var STATION_KEYS$1 = Object.keys(STATIONS);
+	function nearestStationKey$1(mp) {
+		return STATION_KEYS$1.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS$1[0]);
+	}
+	var FIRST_SWITCHES = STATION_KEYS$1.map((key) => {
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$1(m) === key);
+		return mps.length ? {
+			key,
+			name: STATIONS[key].name,
+			mp: Math.min(...mps)
+		} : null;
+	}).filter(Boolean);
+	var YARD_SPANS = STATION_KEYS$1.map((key) => {
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$1(m) === key);
+		return mps.length ? {
+			lo: Math.min(...mps),
+			hi: Math.max(...mps)
+		} : null;
+	}).filter(Boolean);
+	function postAhead(crossingMp, dir) {
+		let mp = crossingMp - dir * WHISTLE_POST_OFFSET_MP;
+		const yard = YARD_SPANS.find((y) => mp >= y.lo && mp <= y.hi);
+		if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+		return Math.max(0, Math.min(LAKE_END_MP, mp));
+	}
+	[1, -1].flatMap((dir) => {
+		const ordered = [...ROAD_CROSSINGS].sort((a, b) => dir * a - dir * b);
+		const posts = [];
+		ordered.forEach((mp) => {
+			const last = posts[posts.length - 1];
+			const prevCrossing = last && last.crossings[last.crossings.length - 1];
+			if (last && (mp - prevCrossing) * dir < .15) {
+				last.crossings.push(mp);
+				return;
+			}
+			posts.push({
+				dir,
+				mp: postAhead(mp, dir),
+				crossing: mp,
+				crossings: [mp]
+			});
+		});
+		return posts;
+	});
+	FIRST_SWITCHES.flatMap((s) => [{
+		station: s.key,
+		name: s.name,
+		mp: s.mp - YARD_LIMIT_OFFSET_MP
+	}, {
+		station: s.key,
+		name: s.name,
+		mp: s.mp + YARD_LIMIT_OFFSET_MP
+	}]);
+	// src/data/junctionYard.js
+	var FT_PER_MI$3 = 5280;
+	var BRANCH_EAST_MP = -300 / FT_PER_MI$3;
+	var WYE_N_BRANCH_X = -1412;
+	var WYE_N_BRANCH_MP = 1412 / FT_PER_MI$3;
+	var T_BOTTOM_DY = 306;
+	var T_TOP_DY = -290;
+	var T_MP_SOUTH = -.28;
+	var T_SWITCH_SOUTH_DY = 112;
+	var T_SWITCH_NORTH_DY = -250;
+	var WYE_S = [
+		[430, T_SWITCH_SOUTH_DY],
+		[428.6, 95.1],
+		[424.5, 79.4],
+		[418.1, 65],
+		[409.6, 51.9],
+		[399.4, 40.1],
+		[387.5, 29.8],
+		[374.4, 20.9],
+		[360.4, 13.5],
+		[345.7, 7.7],
+		[330.5, 3.4],
+		[315.2, .9],
+		[307.6, .2],
+		[300, 0]
+	];
+	var WYE_N = [
+		[430, T_SWITCH_NORTH_DY],
+		[429, -212],
+		[425, -176],
+		[418, -142],
+		[407, -110],
+		[393, -82],
+		[375, -60],
+		[352, -44],
+		[324, -34],
+		[290, -30],
+		[250, -32],
+		[200, -38],
+		[130, -46],
+		[40, -54],
+		[-80, -60],
+		[-220, -64],
+		[-380, -66],
+		[-560, -66],
+		[-740, -64],
+		[-910, -58],
+		[-1060, -48],
+		[-1190, -34],
+		[-1300, -18],
+		[-1380, -4],
+		[WYE_N_BRANCH_X, 0]
+	];
+	var lengthOf = (points) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+	function makeTrack({ id, label, width, points, mpAtStart, mpAtEnd, bleed = false, labelAt, rotate, anchor }) {
+		const lengthFt = lengthOf(points);
+		const mp0 = mpAtStart != null ? mpAtStart : mpAtEnd - lengthFt / FT_PER_MI$3;
+		return {
+			id,
+			label,
+			width,
+			points,
+			lengthFt,
+			mp0,
+			mp1: mp0 + lengthFt / FT_PER_MI$3,
+			bleed,
+			labelAt,
+			rotate,
+			anchor
+		};
+	}
+	var JUNCTION_TRACKS = [
+		makeTrack({
+			id: "lj-ml",
+			label: "Rutland main line (ML)",
+			width: 6,
+			points: [[440, T_BOTTOM_DY], [440, T_TOP_DY]],
+			mpAtStart: -.29000000000000004,
+			bleed: true,
+			labelAt: [458, -200],
+			rotate: true
+		}),
+		makeTrack({
+			id: "lj-t",
+			label: "Team track (T)",
+			width: 5,
+			points: [[430, T_BOTTOM_DY], [430, T_TOP_DY]],
+			mpAtStart: T_MP_SOUTH,
+			bleed: true,
+			labelAt: [412, 240],
+			rotate: true
+		}),
+		makeTrack({
+			id: "lj-wye-s",
+			label: "A · Addison branch",
+			width: 5,
+			points: WYE_S,
+			mpAtEnd: BRANCH_EAST_MP,
+			labelAt: [366, 46]
+		}),
+		makeTrack({
+			id: "lj-wye-n",
+			label: "Wye · north leg",
+			width: 5,
+			points: WYE_N,
+			mpAtEnd: WYE_N_BRANCH_MP,
+			labelAt: [-420, -86]
+		})
+	];
+	var JUNCTION_BLEED = [
+		{
+			id: "lj-t-bleed-s",
+			width: 5,
+			points: [[430, 650], [430, T_BOTTOM_DY]]
+		},
+		{
+			id: "lj-t-bleed-n",
+			width: 5,
+			points: [[430, T_TOP_DY], [430, -620]]
+		},
+		{
+			id: "lj-ml-bleed-s",
+			width: 6,
+			points: [[440, 650], [440, T_BOTTOM_DY]]
+		},
+		{
+			id: "lj-ml-bleed-n",
+			width: 6,
+			points: [[440, T_TOP_DY], [440, -620]]
+		}
+	];
+	var JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));
+	var tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / 596;
+	function mpAtFraction(track, f) {
+		return track.mp0 + (track.mp1 - track.mp0) * f;
+	}
+	function fractionAtMp(track, mp) {
+		const span = track.mp1 - track.mp0;
+		return span ? (mp - track.mp0) / span : 0;
+	}
+	function tangentAt(track, f) {
+		const pts = track.points;
+		const clamped = Math.max(0, Math.min(1, f));
+		let acc = 0;
+		const target = clamped * track.lengthFt;
+		for (let i = 1; i < pts.length; i++) {
+			const a = pts[i - 1];
+			const b = pts[i];
+			const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			if (acc + seg >= target || i === pts.length - 1) {
+				const len = seg || 1;
+				return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+			}
+			acc += seg;
+		}
+		return [1, 0];
+	}
+	var JUNCTION_LINKS = [
+		{
+			id: "lj-branch-joint",
+			kind: "joint",
+			a: {
+				track: null,
+				mp: BRANCH_EAST_MP
+			},
+			b: {
+				track: "lj-wye-s",
+				f: 1
+			}
+		},
+		{
+			id: "lj-t-south",
+			kind: "switch",
+			name: "Team track south switch",
+			diverging: "Wye",
+			a: {
+				track: "lj-t",
+				f: tFractionAtDy(T_SWITCH_SOUTH_DY)
+			},
+			b: {
+				track: "lj-wye-s",
+				f: 0
+			}
+		},
+		{
+			id: "lj-t-north",
+			kind: "switch",
+			name: "Team track north switch",
+			diverging: "Wye",
+			a: {
+				track: "lj-t",
+				f: tFractionAtDy(T_SWITCH_NORTH_DY)
+			},
+			b: {
+				track: "lj-wye-n",
+				f: 0
+			}
+		},
+		{
+			id: "lj-wye-n",
+			kind: "switch",
+			name: "North leg switch",
+			diverging: "Wye",
+			a: {
+				track: null,
+				mp: WYE_N_BRANCH_MP
+			},
+			b: {
+				track: "lj-wye-n",
+				f: 1
+			}
+		}
+	];
+	var STAND_AT = {
+		"lj-t-south": [414, 96],
+		"lj-t-north": [414, -266],
+		"lj-wye-n": [WYE_N_BRANCH_X, 20]
+	};
+	var STAND_ROUTES = {
+		"lj-t-south": [90, 135],
+		"lj-t-north": [90, 135],
+		"lj-wye-n": [0, -45]
+	};
+	var JUNCTION_SWITCHES = JUNCTION_LINKS.filter((l) => l.kind === "switch").map((link) => ({
+		id: link.id,
+		name: link.name,
+		diverging: link.diverging,
+		at: STAND_AT[link.id],
+		mp: link.a.mp,
+		angle: STAND_ROUTES[link.id][0],
+		sidingAngle: STAND_ROUTES[link.id][1]
+	}));
+	// src/lib/routing.js
+	var MAIN_TANGENT = [-1, 0];
+	var MAIN_MP_LO = BRANCH_EAST_MP;
+	var MAIN_MP_HI = Math.min(TRACK_MAX_MP, LAKE_END_MP);
+	function spanOfSide(track) {
+		const mps = track.kind === "spur" ? [track.switchMp, track.endMp] : track.switchMps;
+		return [Math.min(...mps), Math.max(...mps)];
+	}
+	var SPANS = {
+		...Object.fromEntries(SIDE_TRACKS.map((t) => [t.id, spanOfSide(t)])),
+		...Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, [t.mp0, t.mp1]]))
+	};
+	var trackKey = (trackId) => trackId == null || trackId === "main" ? null : trackId;
+	function trackSpan(trackId) {
+		const id = trackKey(trackId);
+		if (id == null) return [MAIN_MP_LO, MAIN_MP_HI];
+		return SPANS[id] || null;
+	}
+	function endpoint(ep) {
+		if (!ep.track) return {
+			track: null,
+			mp: ep.mp,
+			tangent: MAIN_TANGENT,
+			end: null
+		};
+		const junction = JUNCTION_TRACK_BY_ID[ep.track];
+		if (junction) {
+			const f = ep.f != null ? ep.f : fractionAtMp(junction, ep.mp);
+			return {
+				track: junction.id,
+				mp: mpAtFraction(junction, f),
+				tangent: tangentAt(junction, f),
+				end: f <= 1e-6 ? "lo" : f >= 1 - 1e-6 ? "hi" : null
+			};
+		}
+		const span = SPANS[ep.track];
+		const end = Math.abs(ep.mp - span[0]) < 1e-9 ? "lo" : Math.abs(ep.mp - span[1]) < 1e-9 ? "hi" : null;
+		return {
+			track: ep.track,
+			mp: ep.mp,
+			tangent: MAIN_TANGENT,
+			end
+		};
+	}
+	var LINKS = [...SIDE_TRACKS.flatMap((track) => {
+		return (track.kind === "spur" ? [{
+			id: `${track.id}-switch`,
+			mp: track.switchMp
+		}] : track.switchMps.map((mp, i) => ({
+			id: `${track.id}-${i === 0 ? "east" : "west"}`,
+			mp
+		}))).map((point) => ({
+			id: point.id,
+			kind: "switch",
+			diverging: "Siding",
+			a: {
+				track: track.offOf || null,
+				mp: point.mp
+			},
+			b: {
+				track: track.id,
+				mp: point.mp
+			}
+		}));
+	}), ...JUNCTION_LINKS].map((link) => ({
+		...link,
+		a: endpoint(link.a),
+		b: endpoint(link.b)
+	}));
+	function nextNode(track, mp, dir) {
+		let best = null;
+		for (const link of LINKS) for (const [mine, other] of [[link.a, link.b], [link.b, link.a]]) {
+			if (mine.track !== track) continue;
+			const d = (mine.mp - mp) * dir;
+			if (d > 1e-9 && (!best || d < best.d)) best = {
+				d,
+				link,
+				mine,
+				other
+			};
+		}
+		return best;
+	}
+	function joinAtEnd(track, endMp) {
+		for (const link of LINKS) for (const [mine, other] of [[link.a, link.b], [link.b, link.a]]) if (mine.track === track && Math.abs(mine.mp - endMp) <= 1e-7) return {
+			link,
+			mine,
+			other
+		};
+		return null;
+	}
+	function crossing(node, dir, turnouts) {
+		const { link, mine, other } = node;
+		const joint = link.kind === "joint";
+		const open = joint || turnouts?.[link.id] === "siding";
+		const dA = [dir * mine.tangent[0], dir * mine.tangent[1]];
+		const inward = other.end === "lo" ? other.tangent : other.end === "hi" ? [-other.tangent[0], -other.tangent[1]] : null;
+		const canEnter = joint || !inward || dA[0] * inward[0] + dA[1] * inward[1] > 0;
+		const along = dA[0] * other.tangent[0] + dA[1] * other.tangent[1];
+		return {
+			open,
+			canEnter,
+			dirAfter: along > 0 ? 1 : along < 0 ? -1 : dir
+		};
+	}
+	// src/lib/trainPhysics.js
+	var G = 32.174;
+	var MPH_PER_FPS = 3600 / 5280;
+	var LOCO = {
+		weightLb: 132e3,
+		driversLb: 104e3,
+		startingTeLbf: 26e3,
+		horsepower: 1e3
+	};
+	var ROTATING_MASS = 1.06;
+	var BREAKAWAY_LBF_PER_TON = 11;
+	var BRAKE_APPLY_PCT = 45;
+	var BRAKE_RELEASE_PCT = 18;
+	var SUBSTEP = .1;
+	var adhesion = (mph) => .29 - .0013 * Math.min(mph, 40);
+	function resistanceLbf(tons, mph) {
+		return tons * (5.6 + .01 * mph + .001 * mph * mph);
+	}
+	function tractiveEffortLbf(mph) {
+		const boilerLimited = LOCO.horsepower * 375 / Math.max(mph, 3);
+		return Math.min(LOCO.startingTeLbf, boilerLimited);
+	}
+	function integrate(v, s) {
+		const mph = Math.abs(v);
+		const tons = s.tons;
+		const massLb = (LOCO.weightLb + tons * 2e3) * ROTATING_MASS;
+		const pull = s.rev ? s.rev * Math.min(s.throttle / 100 * tractiveEffortLbf(mph), LOCO.driversLb * adhesion(mph)) : 0;
+		const rolling = mph < .6 ? tons * BREAKAWAY_LBF_PER_TON : resistanceLbf(tons, mph);
+		const braking = s.brake / 100 * (tons + LOCO.weightLb / 2e3) * 150;
+		if (mph < 1e-4) {
+			const net = Math.abs(pull) - rolling - braking;
+			if (net <= 0) return 0;
+			const nv = Math.sign(pull) * net * G / massLb * MPH_PER_FPS * s.h;
+			return Math.abs(nv) > 40 ? Math.sign(nv) * 40 : nv;
+		}
+		const sign = Math.sign(v);
+		const nv = v + (pull - sign * (rolling + braking)) * G / massLb * MPH_PER_FPS * s.h;
+		if (Math.sign(nv) !== sign) return 0;
+		return Math.abs(nv) > 40 ? sign * 40 : nv;
+	}
+	function advanceEngine(state, controls, dt) {
+		if (!(dt > 0)) return;
+		const want = Math.max(0, Math.min(100, controls.brake || 0));
+		const was = Math.max(0, Math.min(100, state.brake || 0));
+		const rate = (want > was ? BRAKE_APPLY_PCT : BRAKE_RELEASE_PCT) * dt;
+		state.brake = was + Math.max(-rate, Math.min(rate, want - was));
+		const shared = {
+			tons: Math.max(0, controls.cars || 0) * 62,
+			throttle: Math.max(0, Math.min(100, controls.throttle || 0)),
+			rev: Math.sign(controls.reverser || 0),
+			brake: state.brake,
+			h: SUBSTEP
+		};
+		let v = state.v || 0;
+		let left = dt;
+		while (left > 1e-6) {
+			shared.h = Math.min(SUBSTEP, left);
+			left -= shared.h;
+			v = integrate(v, shared);
+		}
+		state.v = v;
+	}
+	// src/lib/routeDistance.js
+	var FT_PER_MI$2 = 5280;
+	function walkRoute(start, dir, turnouts, maxFt = 2 * FT_PER_MI$2) {
+		const segs = [];
+		let track = trackKey(start.track);
+		let mp = start.mp;
+		let way = Math.sign(dir) || 1;
+		let done = 0;
+		for (let guard = 0; guard < 32 && done < maxFt; guard++) {
+			const span = trackSpan(track);
+			if (!span) break;
+			const endMp = way > 0 ? span[1] : span[0];
+			const toEndFt = Math.abs(endMp - mp) * FT_PER_MI$2;
+			if (toEndFt < 1e-9) {
+				const hop = joinAtEnd(track, endMp);
+				if (!hop) break;
+				const { open, canEnter, dirAfter } = crossing(hop, way, turnouts);
+				if (!open || !canEnter) break;
+				track = hop.other.track;
+				mp = hop.other.mp;
+				way = dirAfter;
+				continue;
+			}
+			const node = nextNode(track, mp, way);
+			const nodeFt = node ? node.d * FT_PER_MI$2 : Infinity;
+			const step = Math.min(maxFt - done, toEndFt, nodeFt);
+			const to = mp + way * (step / FT_PER_MI$2);
+			if (step > 0) segs.push({
+				track,
+				fromMp: mp,
+				toMp: to,
+				startFt: done,
+				way
+			});
+			done += step;
+			mp = to;
+			if (done >= maxFt) break;
+			if (nodeFt <= toEndFt + 1e-9) {
+				const { open, canEnter, dirAfter } = crossing(node, way, turnouts);
+				if (open && canEnter) {
+					track = node.other.track;
+					mp = node.other.mp;
+					way = dirAfter;
+					continue;
+				}
+				if (!open && !node.mine.end) {
+					mp = node.mine.mp + way * 1e-6;
+					continue;
+				}
+				break;
+			}
+			break;
+		}
+		return segs;
+	}
+	// src/lib/consistPath.js
+	var FT_PER_MI$1 = 5280;
+	var KEEP_FT = 2e4;
+	function appendPath(path, seg) {
+		if (!seg || !(Math.abs(seg.to - seg.from) > 1e-12)) return;
+		const last = path[path.length - 1];
+		const atHead = last && last.track === seg.track && Math.abs(last.to - seg.from) < 1e-9;
+		if (atHead && Math.sign(last.to - last.from) === Math.sign(seg.to - seg.from)) {
+			last.to = seg.to;
+			trim(path);
+			return;
+		}
+		if (atHead) {
+			const ranOut = giveBack(path, seg);
+			if (ranOut == null) return;
+			path.push({
+				track: seg.track,
+				from: ranOut,
+				to: seg.to
+			});
+			trim(path);
+			return;
+		}
+		path.push({
+			track: seg.track,
+			from: seg.from,
+			to: seg.to
+		});
+		trim(path);
+	}
+	function giveBack(path, seg) {
+		let left = Math.abs(seg.to - seg.from) * FT_PER_MI$1;
+		let head = seg.from;
+		while (left > 1e-9 && path.length) {
+			const last = path[path.length - 1];
+			if (last.track !== seg.track || Math.abs(last.to - head) > 1e-9) break;
+			const dir = Math.sign(last.to - last.from) || 1;
+			const len = Math.abs(last.to - last.from) * FT_PER_MI$1;
+			const take = Math.min(len, left);
+			last.to -= dir * (take / FT_PER_MI$1);
+			left -= take;
+			head = last.to;
+			if (len - take <= 1e-9) path.pop();
+		}
+		return left > 1e-9 ? head : null;
+	}
+	function trim(path) {
+		let total = 0;
+		for (let i = path.length - 1; i >= 0; i--) {
+			const seg = path[i];
+			const len = Math.abs(seg.to - seg.from) * FT_PER_MI$1;
+			total += len;
+			if (total > KEEP_FT) {
+				const over = total - KEEP_FT;
+				const dir = Math.sign(seg.to - seg.from) || 1;
+				seg.from += dir * (over / FT_PER_MI$1);
+				path.splice(0, i);
+				return;
+			}
+		}
+	}
+	function extendPathBack(path, feet, turnouts) {
+		if (!path.length) return path;
+		const held = path.reduce((sum, seg) => sum + Math.abs(seg.to - seg.from) * FT_PER_MI$1, 0);
+		if (held >= feet) return path;
+		const first = path[0];
+		const way = Math.sign(first.to - first.from);
+		if (!way) return path;
+		const segs = walkRoute({
+			track: first.track,
+			mp: first.from
+		}, -way, turnouts, feet - held + 200);
+		if (!segs.length) return path;
+		return [...segs.map((s) => ({
+			track: s.track,
+			from: s.toMp,
+			to: s.fromMp
+		})).reverse(), ...path];
+	}
+	// src/lib/trainSim.js
+	var CLEAR = 2e-5;
+	function bump(s) {
+		if (Math.abs(s.v) > .5) s.bang = true;
+		s.v = 0;
+	}
+	function moveAlongRail(s, dMp, turnouts) {
+		const trace = {
+			track: trackKey(s.track),
+			mp: s.mp,
+			segs: []
+		};
+		rollRail(s, dMp, turnouts, trace);
+		if (!Array.isArray(s.path)) return;
+		trace.segs.forEach((seg) => appendPath(s.path, seg));
+		appendPath(s.path, {
+			track: trace.track,
+			from: trace.mp,
+			to: s.mp
+		});
+	}
+	function rollRail(s, dMp, turnouts, trace) {
+		s.track = trackKey(s.track);
+		let dir = Math.sign(dMp);
+		if (!dir) return;
+		let left = Math.abs(dMp);
+		const hop = (track, mp) => {
+			trace.segs.push({
+				track: trace.track,
+				from: trace.mp,
+				to: s.mp
+			});
+			trace.track = track;
+			trace.mp = mp;
+		};
+		for (let guard = 0; guard < 16 && left > 0; guard++) {
+			const span = trackSpan(s.track);
+			if (!span) {
+				bump(s);
+				return;
+			}
+			const endMp = dir > 0 ? span[1] : span[0];
+			const endD = (endMp - s.mp) * dir;
+			if (endD <= 1e-9) {
+				const join = joinAtEnd(s.track, endMp);
+				if (join) {
+					const { open, canEnter, dirAfter } = crossing(join, dir, turnouts);
+					if (open && canEnter) {
+						if (dirAfter !== dir) s.pol = -s.pol;
+						dir = dirAfter;
+						hop(join.other.track, join.other.mp);
+						s.track = join.other.track;
+						s.mp = join.other.mp;
+						continue;
+					}
+					bump(s);
+					return;
+				}
+				s.mp = endMp;
+				bump(s);
+				return;
+			}
+			const node = nextNode(s.track, s.mp, dir);
+			const nodeD = node ? node.d : Infinity;
+			const step = Math.min(left, endD, nodeD);
+			s.mp += dir * step;
+			left -= step;
+			if (left <= 1e-9) return;
+			if (nodeD <= endD + 1e-9) {
+				const { open, canEnter, dirAfter } = crossing(node, dir, turnouts);
+				if (open && canEnter) {
+					if (dirAfter !== dir) s.pol = -s.pol;
+					dir = dirAfter;
+					hop(node.other.track, node.other.mp);
+					s.track = node.other.track;
+					s.mp = node.other.mp;
+					continue;
+				}
+				if (open) {
+					s.mp = node.mine.mp - dir * CLEAR;
+					bump(s);
+					return;
+				}
+				if (node.mine.end) {
+					s.mp = node.mine.mp - dir * CLEAR;
+					bump(s);
+					return;
+				}
+				s.mp += dir * 1e-6;
+				continue;
+			}
+			bump(s);
+			return;
+		}
+	}
+	function stepSim(s, c, dt) {
+		if (s.track === void 0) s.track = null;
+		if (s.pol == null) s.pol = 1;
+		advanceEngine(s, c, dt);
+		let dmp = s.v / 3600 * dt * s.pol;
+		const limits = c.limits && c.limits.current;
+		let held = false;
+		const sign = Math.sign(dmp);
+		const lim = sign ? limits && limits[sign] : null;
+		if (lim) {
+			const room = Math.max(0, lim.feet) / 5280;
+			if (Math.abs(dmp) >= room) {
+				dmp = sign * room;
+				held = true;
+			}
+		}
+		moveAlongRail(s, dmp, c.turnouts);
+		if (!held) return;
+		if (lim.rail) bump(s);
+		else s.v = 0;
+	}
+	// src/lib/switchLine.js
+	var SWITCHES = LINKS.filter((l) => l.kind === "switch");
+	var OFFSET_OF = Object.fromEntries(SIDE_TRACKS.map((t) => [t.id, t.offsetFt]));
+	var offsetOf = (trackId) => trackKey(trackId) == null ? 0 : OFFSET_OF[trackId] ?? 0;
+	function diverging(mine, other) {
+		if (JUNCTION_TRACK_BY_ID[other.track]) {
+			const way = other.end === "lo" ? 1 : -1;
+			return [way * other.tangent[0], way * other.tangent[1]];
+		}
+		const out = offsetOf(other.track) - offsetOf(mine.track);
+		return out > 0 ? [0, 1] : out < 0 ? [0, -1] : null;
+	}
+	function nextTurnout({ track, mp, dir }) {
+		const mine = trackKey(track);
+		let best = null;
+		SWITCHES.forEach((link) => {
+			[[link.a, link.b], [link.b, link.a]].forEach(([near, far]) => {
+				if (near.track !== mine) return;
+				const d = (near.mp - mp) * dir;
+				if (d <= 1e-7) return;
+				if (!best || d < best.d) best = {
+					d,
+					link,
+					near,
+					far
+				};
+			});
+		});
+		if (!best) return null;
+		const leave = diverging(best.near, best.far);
+		if (!leave) return null;
+		const travel = [dir * best.near.tangent[0], dir * best.near.tangent[1]];
+		const left = [travel[1], -travel[0]];
+		const leavesLeft = leave[0] * left[0] + leave[1] * left[1] > 0;
+		return {
+			id: best.link.id,
+			courses: leavesLeft ? {
+				left: "siding",
+				right: "main"
+			} : {
+				left: "main",
+				right: "siding"
+			}
+		};
+	}
+	// src/data/turnouts.js
+	var STATION_KEYS = Object.keys(STATIONS);
+	function nearestStationKey(mp) {
+		return STATION_KEYS.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS[0]);
+	}
+	var SIDE_TURNOUTS = SIDE_TRACKS.flatMap((track) => {
+		return (track.kind === "spur" ? [{
+			id: `${track.id}-switch`,
+			end: "switch",
+			mp: track.switchMp
+		}] : track.switchMps.map((mp, i) => ({
+			id: `${track.id}-${i === 0 ? "east" : "west"}`,
+			end: i === 0 ? "east" : "west",
+			mp
+		}))).map((point) => {
+			const station = nearestStationKey(point.mp);
+			return {
+				id: point.id,
+				mp: point.mp,
+				station,
+				trackId: track.id,
+				kind: track.kind,
+				name: `${STATIONS[station].name} ${track.kind} · ${point.end} switch`
+			};
+		});
+	});
+	var JUNCTION_TURNOUTS = JUNCTION_SWITCHES.map((sw) => ({
+		id: sw.id,
+		mp: sw.mp,
+		station: "leicester",
+		trackId: "lj-t",
+		kind: "switch",
+		diverging: sw.diverging,
+		junction: true,
+		name: `Leicester Junction · ${sw.name}`
+	}));
+	var TURNOUTS = [...SIDE_TURNOUTS, ...JUNCTION_TURNOUTS];
+	var WYE_LINED = /* @__PURE__ */ new Set(["lj-t-south"]);
+	function initTurnouts() {
+		return Object.fromEntries(TURNOUTS.map((t) => [t.id, WYE_LINED.has(t.id) ? "siding" : "main"]));
+	}
+	[...JUNCTION_TRACKS.map((track) => ({
+		kind: "track",
+		id: track.id,
+		width: track.width,
+		points: track.points,
+		label: track.label,
+		labelAt: track.labelAt,
+		rotate: track.rotate,
+		anchor: track.anchor,
+		bleed: track.bleed
+	})), ...JUNCTION_BLEED.map((track) => ({
+		kind: "track",
+		id: track.id,
+		width: track.width,
+		points: track.points,
+		bleed: true
+	}))];
+	// src/lib/turnoutGeometry.js
+	var LEAD_MIN = 46;
+	var LEAD_MAX = 168;
+	var SAMPLES = 10;
+	function leadFor(run) {
+		return Math.max(LEAD_MIN, Math.min(run * .32, LEAD_MAX));
+	}
+	function leadOf(t) {
+		const dx = Math.sign(t.x2 - t.x1) || 1;
+		const run = Math.abs(t.x2 - t.x1);
+		return {
+			dx,
+			run,
+			lead: Math.min(leadFor(run), run * (t.kind === "spur" ? .6 : .35))
+		};
+	}
+	function reverseCurve(x0, y0, dx, dy, lead, samples = SAMPLES) {
+		if (!dy || !lead) return [{
+			x: x0,
+			y: y0
+		}, {
+			x: x0 + dx * lead,
+			y: y0 + dy
+		}];
+		const theta = 2 * Math.atan(Math.abs(dy) / lead);
+		const radius = lead / 2 / Math.sin(theta);
+		const sgn = Math.sign(dy);
+		const half = [];
+		for (let i = 0; i <= samples; i++) {
+			const phi = theta * i / samples;
+			half.push({
+				x: x0 + dx * radius * Math.sin(phi),
+				y: y0 + sgn * radius * (1 - Math.cos(phi))
+			});
+		}
+		const mx = x0 + dx * lead / 2;
+		const my = y0 + dy / 2;
+		const out = [...half];
+		for (let i = half.length - 2; i >= 0; i--) out.push({
+			x: 2 * mx - half[i].x,
+			y: 2 * my - half[i].y
+		});
+		return out;
+	}
+	function leadCurve(x0, y0, dx, dy, lead, slope = 0, samples = SAMPLES) {
+		const x3 = x0 + dx * lead;
+		const y3 = y0 + dy;
+		if (!lead || !dy) return [{
+			x: x0,
+			y: y0
+		}, {
+			x: x3,
+			y: y3
+		}];
+		const h = dx * lead / 3;
+		const p0 = {
+			x: x0,
+			y: y0
+		};
+		const p1 = {
+			x: x0 + h,
+			y: y0 + h * slope
+		};
+		const p2 = {
+			x: x3 - h,
+			y: y3
+		};
+		const p3 = {
+			x: x3,
+			y: y3
+		};
+		const out = [];
+		for (let i = 0; i <= samples; i++) {
+			const u = i / samples;
+			const v = 1 - u;
+			const a = v * v * v;
+			const b = 3 * v * v * u;
+			const c = 3 * v * u * u;
+			const d = u * u * u;
+			out.push({
+				x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+				y: a * p0.y + b * p1.y + c * p2.y + d * p3.y
+			});
+		}
+		return out;
+	}
+	function sidingPointsFor(t, mainY) {
+		const fromY = t.throatY ?? mainY;
+		const { dx, lead } = leadOf(t);
+		const head = leadCurve(t.x1, fromY, dx, t.y - fromY, lead, t.throatSlope || 0);
+		if (t.kind === "spur") {
+			head.push({
+				x: t.x2,
+				y: t.y
+			});
+			return head;
+		}
+		head.push({
+			x: t.x2 - dx * lead,
+			y: t.y
+		});
+		head.push(...reverseCurve(t.x2 - dx * lead, t.y, dx, mainY - t.y, lead).slice(1));
+		return head;
+	}
+	function slopeAtX(pts, x) {
+		if (!pts || pts.length < 2) return 0;
+		for (let i = 1; i < pts.length; i++) {
+			const a = pts[i - 1];
+			const b = pts[i];
+			if (x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x)) {
+				const span = b.x - a.x;
+				return Math.abs(span) < 1e-4 ? 0 : (b.y - a.y) / span;
+			}
+		}
+		return 0;
+	}
+	function yAtX(pts, x) {
+		if (!pts || pts.length < 2) return null;
+		const lo = Math.min(pts[0].x, pts[pts.length - 1].x);
+		const hi = Math.max(pts[0].x, pts[pts.length - 1].x);
+		if (x < lo || x > hi) return null;
+		for (let i = 1; i < pts.length; i++) {
+			const a = pts[i - 1];
+			const b = pts[i];
+			if (x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x)) {
+				const span = b.x - a.x;
+				if (Math.abs(span) < 1e-4) return a.y;
+				return a.y + (b.y - a.y) * ((x - a.x) / span);
+			}
+		}
+		return pts[pts.length - 1].y;
+	}
+	var FT_PER_MI = 5280;
+	var SIDING_LEVEL_FT = 28;
+	var TURNOUT_WINDOW_MP = .25;
+	STATIONS.leicester.mp, STATIONS.whiting.mp, STATIONS.shoreham.mp, STATIONS.orwell.mp, STATIONS.houghs.mp, STATIONS.larrabee.mp, STATIONS.ticonderoga.mp, STATIONS.ticonderoga.mp + .025;
+	function stationTracks(stationKey) {
+		const station = STATIONS[stationKey];
+		if (!station) return [];
+		const levels = {
+			north: 0,
+			south: 0
+		};
+		const drawn = [];
+		const xOf = (mp) => (station.mp - mp) * FT_PER_MI;
+		SIDE_TRACKS.filter((track) => {
+			return (track.kind === "spur" ? [track.switchMp, track.endMp] : track.switchMps).some((mp) => Math.abs(mp - station.mp) <= TURNOUT_WINDOW_MP);
+		}).forEach((track) => {
+			const mps = track.kind === "spur" ? [track.switchMp, track.endMp] : track.switchMps;
+			const eastMp = Math.min(...mps);
+			const westMp = Math.max(...mps);
+			const level = levels[track.side] = levels[track.side] + 1;
+			const parent = track.offOf ? drawn.find((t) => t.id === track.offOf) : null;
+			const throatX = xOf(track.kind === "spur" ? track.switchMp : eastMp);
+			const parentPts = parent ? sidingPointsFor(parent, 270) : null;
+			const onParent = parentPts ? yAtX(parentPts, throatX) : null;
+			const throatY = onParent != null ? onParent : parent ? parent.y : null;
+			const throatSlope = parentPts ? slopeAtX(parentPts, throatX) : 0;
+			drawn.push({
+				id: track.id,
+				kind: track.kind,
+				side: track.side,
+				parentId: track.offOf || null,
+				y: track.side === "north" ? 236 - (level - 1) * SIDING_LEVEL_FT : 304 + (level - 1) * SIDING_LEVEL_FT,
+				x1: throatX,
+				x2: xOf(track.kind === "spur" ? track.endMp : westMp),
+				throatY,
+				throatSlope,
+				mpRange: [eastMp, westMp],
+				label: track.kind === "siding" ? "Siding" : "Spur",
+				switches: track.kind === "spur" ? [{
+					id: `${track.id}-switch`,
+					x: throatX,
+					y: throatY ?? 270
+				}] : [{
+					id: `${track.id}-east`,
+					x: throatX,
+					y: 270
+				}, {
+					id: `${track.id}-west`,
+					x: xOf(westMp),
+					y: 270
+				}]
+			});
+		});
+		return drawn;
+	}
+	// src/lib/planTrack.js
+	var sidingPoints = (t) => sidingPointsFor(t, 270);
+	function centerAt(pts, x) {
+		if (!pts || pts.length < 2) return null;
+		const lo = Math.min(pts[0].x, pts[pts.length - 1].x);
+		const hi = Math.max(pts[0].x, pts[pts.length - 1].x);
+		if (x < lo || x > hi) return null;
+		const yAt = (px) => {
+			const cx = Math.min(hi, Math.max(lo, px));
+			for (let i = 1; i < pts.length; i++) {
+				const a = pts[i - 1];
+				const b = pts[i];
+				if (cx >= Math.min(a.x, b.x) && cx <= Math.max(a.x, b.x)) {
+					const span = b.x - a.x;
+					if (Math.abs(span) < 1e-4) return a.y;
+					return a.y + (b.y - a.y) * ((cx - a.x) / span);
+				}
+			}
+			return pts[pts.length - 1].y;
+		};
+		const y = yAt(x);
+		const ahead = yAt(x + 6);
+		const behind = yAt(x - 6);
+		return {
+			y,
+			angle: Math.atan2(ahead - behind, 12) * 180 / Math.PI
+		};
+	}
+	function pointAtFraction(pts, f) {
+		if (!pts || pts.length < 2) return null;
+		const segs = [];
+		let total = 0;
+		for (let i = 1; i < pts.length; i++) {
+			const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+			segs.push(len);
+			total += len;
+		}
+		let target = Math.max(0, Math.min(1, f)) * total;
+		for (let i = 1; i < pts.length; i++) {
+			const seg = segs[i - 1];
+			const a = pts[i - 1];
+			const b = pts[i];
+			if (target <= seg || i === pts.length - 1) {
+				const t = seg ? Math.max(0, Math.min(1, target / seg)) : 0;
+				return {
+					x: a.x + (b.x - a.x) * t,
+					y: a.y + (b.y - a.y) * t,
+					angle: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI
+				};
+			}
+			target -= seg;
+		}
+		return {
+			x: pts[0].x,
+			y: pts[0].y,
+			angle: 0
+		};
+	}
+	// src/lib/planRail.js
+	function buildRail({ junction, side, stationMp, underY = 270 }) {
+		if (junction) {
+			const pts = junction.points.map(([x, dy]) => ({
+				x,
+				y: 270 + dy
+			}));
+			const span = junction.mp1 - junction.mp0;
+			return {
+				pts,
+				at: (mp) => {
+					const f = span ? (mp - junction.mp0) / span : 0;
+					const pos = pointAtFraction(pts, f);
+					if (!pos) return {
+						x: pts[0].x,
+						y: pts[0].y,
+						angle: 0
+					};
+					if (f >= 0 && f <= 1) return pos;
+					const dist = (f < 0 ? -f : f - 1) * junction.lengthFt;
+					const rad = pos.angle * Math.PI / 180;
+					const way = f < 0 ? -1 : 1;
+					return {
+						x: pos.x + Math.cos(rad) * dist * way,
+						y: pos.y + Math.sin(rad) * dist * way,
+						angle: pos.angle
+					};
+				}
+			};
+		}
+		const pts = side ? sidingPoints(side) : null;
+		return {
+			pts,
+			at: (mp) => {
+				const x = (stationMp - mp) * FT_PER_MI;
+				const pos = pts ? centerAt(pts, x) : null;
+				return {
+					x,
+					y: pos ? pos.y : underY,
+					angle: pos ? pos.angle : 0
+				};
+			}
+		};
+	}
+	// src/lib/three3d/worldPath.js
+	var FT = 5280;
+	var FT_PER_DEG = 364e3;
+	var STEP_FT = 5;
+	var SMOOTH = 30;
+	var LO = Math.min(TRACK_MIN_MP, -.3) - .2;
+	var HI = Math.max(TRACK_MAX_MP, 13.6) + .4;
+	var ORIGIN = trackPointAt(7);
+	var COS = Math.cos(ORIGIN.lat * Math.PI / 180);
+	var N = Math.ceil((HI - LO) * FT / STEP_FT) + 1;
+	var CX = new Float64Array(N);
+	var CZ = new Float64Array(N);
+	var TX = new Float64Array(N);
+	var TZ = new Float64Array(N);
+	{
+		const rx = new Float64Array(N);
+		const rz = new Float64Array(N);
+		for (let i = 0; i < N; i++) {
+			const p = trackPointAt(LO + i * STEP_FT / FT);
+			rx[i] = (p.lng - ORIGIN.lng) * FT_PER_DEG * COS;
+			rz[i] = -(p.lat - ORIGIN.lat) * FT_PER_DEG;
+		}
+		const px = new Float64Array(N + 1);
+		const pz = new Float64Array(N + 1);
+		for (let i = 0; i < N; i++) {
+			px[i + 1] = px[i] + rx[i];
+			pz[i + 1] = pz[i] + rz[i];
+		}
+		for (let i = 0; i < N; i++) {
+			const a = Math.max(0, i - SMOOTH);
+			const b = Math.min(N - 1, i + SMOOTH);
+			CX[i] = (px[b + 1] - px[a]) / (b - a + 1);
+			CZ[i] = (pz[b + 1] - pz[a]) / (b - a + 1);
+		}
+		for (let i = 0; i < N; i++) {
+			const a = Math.max(0, i - 2);
+			const b = Math.min(N - 1, i + 2);
+			const dx = CX[b] - CX[a];
+			const dz = CZ[b] - CZ[a];
+			const len = Math.hypot(dx, dz) || 1;
+			TX[i] = dx / len;
+			TZ[i] = dz / len;
+		}
+	}
+	function centre(mp) {
+		const f = Math.max(0, Math.min(N - 1.001, (mp - LO) * FT / STEP_FT));
+		const i = Math.floor(f);
+		const t = f - i;
+		let x = CX[i] + (CX[i + 1] - CX[i]) * t;
+		let z = CZ[i] + (CZ[i + 1] - CZ[i]) * t;
+		const tx = TX[i] + (TX[i + 1] - TX[i]) * t;
+		const tz = TZ[i] + (TZ[i + 1] - TZ[i]) * t;
+		const len = Math.hypot(tx, tz) || 1;
+		const over = mp < LO ? mp - LO : mp > HI ? mp - HI : 0;
+		if (over) {
+			x += tx / len * over * FT;
+			z += tz / len * over * FT;
+		}
+		return {
+			x,
+			z,
+			tx: tx / len,
+			tz: tz / len
+		};
+	}
+	function squeeze(lat) {
+		const a = Math.abs(lat);
+		const r = a <= 34 ? a * 14 / 34 : 14 + (a - 34) * .85;
+		return Math.sign(lat) * r;
+	}
+	function world(mp, lat = 0, squeezed = true) {
+		const c = centre(mp);
+		const l = squeezed ? squeeze(lat) : lat;
+		return {
+			x: c.x + l * c.tz,
+			z: c.z - l * c.tx,
+			tx: c.tx,
+			tz: c.tz
+		};
+	}
+	var rails = /* @__PURE__ */ new Map();
+	function railOf(trackId) {
+		if (rails.has(trackId)) return rails.get(trackId);
+		let made = null;
+		const junction = JUNCTION_TRACK_BY_ID[trackId];
+		if (junction) made = {
+			stationMp: STATIONS.leicester.mp,
+			rail: buildRail({
+				junction,
+				stationMp: STATIONS.leicester.mp
+			})
+		};
+		else {
+			const keys = Object.keys(STATIONS);
+			for (const key of keys) {
+				const tracks = stationTracks(key);
+				const t = tracks.find((tr) => tr.id === trackId);
+				if (!t) continue;
+				const parent = t.parentId ? tracks.find((tr) => tr.id === t.parentId) : null;
+				made = {
+					stationMp: STATIONS[key].mp,
+					rail: buildRail({
+						side: t,
+						stationMp: STATIONS[key].mp,
+						underY: parent ? parent.y : 270
+					})
+				};
+				break;
+			}
+		}
+		rails.set(trackId, made);
+		return made;
+	}
+	function planPoint(trackId, mp) {
+		if (!trackId || trackId === "main") return {
+			mp,
+			lat: 0
+		};
+		const r = railOf(trackId);
+		if (!r) return {
+			mp,
+			lat: 0
+		};
+		const p = r.rail.at(mp);
+		return {
+			mp: r.stationMp - p.x / FT,
+			lat: p.y - 270
+		};
+	}
+	function onTrack(trackId, mp) {
+		const p = planPoint(trackId, mp);
+		return world(p.mp, p.lat);
+	}
+	function sideTrackLines() {
+		const out = [];
+		const seen = /* @__PURE__ */ new Set();
+		Object.keys(STATIONS).forEach((key) => {
+			stationTracks(key).forEach((t) => {
+				if (seen.has(t.id)) return;
+				seen.add(t.id);
+				const r = railOf(t.id);
+				if (!r || !r.rail.pts) return;
+				out.push({
+					id: t.id,
+					pts: r.rail.pts.map((p) => ({
+						mp: r.stationMp - p.x / FT,
+						lat: p.y - 270
+					}))
+				});
+			});
+		});
+		return out;
+	}
+	// src/data/topdown.js
+	var IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
+	var TOPDOWN = {
+		loco: {
+			url: IMG + "5f2d465b8_generated_image.png",
+			ft: 55
+		},
+		combine: {
+			url: IMG + "478d6df28_generated_image.png",
+			ft: 50
+		},
+		milk: {
+			url: IMG + "73834eba5_generated_image.png",
+			ft: 40
+		},
+		boxcar: {
+			url: IMG + "0a061ddf8_generated_image.png",
+			ft: 36
+		},
+		tank: {
+			url: IMG + "18e9d042a_generated_image.png",
+			ft: 32
+		},
+		hopper: { ft: 34 },
+		gondola: { ft: 36 },
+		flat: { ft: 40 },
+		caboose: {
+			url: IMG + "a2cbbe4de_generated_image.png",
+			ft: 26
+		}
+	};
+	var unitLen = (type) => TOPDOWN[type] ? TOPDOWN[type].ft : 40;
+	var cutUnit = (u, len, cut) => ({
+		...u,
+		len,
+		attached: false,
+		mp: cut.mp,
+		track: cut.track,
+		v: cut.v || 0,
+		pol: cut.pol || 1
+	});
+	function positionAlong(head, way, feet, turnouts) {
+		const stepDir = way || 1;
+		const s = {
+			track: trackKey(head.track),
+			mp: head.mp,
+			pol: stepDir,
+			v: 1
+		};
+		moveAlongRail(s, stepDir * feet / 5280, turnouts);
+		return {
+			track: s.track,
+			mp: s.mp,
+			pol: head.pol || 1,
+			away: s.pol,
+			flip: s.pol * stepDir
+		};
+	}
+	function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnouts, standing = {} }) {
+		const locoIdx = Math.max(0, units.findIndex((u) => u.id === "loco"));
+		const loco = units[locoIdx];
+		if (!loco) return [];
+		const locoLen = unitLen(loco.type);
+		const fallback = {
+			track: head.track,
+			mp: head.mp,
+			pol: head.pol || 1
+		};
+		let need = locoLen + 1;
+		units.forEach((u) => {
+			need += unitLen(u.type) + 1;
+		});
+		extendPathBack(path, need + 120, turnouts);
+		const out = [{
+			...loco,
+			len: locoLen,
+			attached: true,
+			mp: head.mp,
+			track: head.track,
+			pol: head.pol || 1
+		}];
+		let back = locoLen / 2 + 1;
+		for (let i = locoIdx + 1; i < units.length; i++) {
+			const u = units[i];
+			const len = unitLen(u.type);
+			const cut = standing[u.id];
+			const centre = back + len / 2 + (slack[u.id] || 0);
+			back += len + 1;
+			if (cut) {
+				out.push(cutUnit(u, len, cut));
+				continue;
+			}
+			const pos = positionAlong(head, -(head.pol || 1), centre, turnouts) || fallback;
+			out.push({
+				...u,
+				len,
+				attached: true,
+				mp: pos.mp,
+				track: pos.track,
+				pol: pos.pol,
+				away: pos.away,
+				flip: pos.flip
+			});
+		}
+		let ahead = locoLen / 2 + 1;
+		const front = [];
+		for (let i = locoIdx - 1; i >= 0; i--) {
+			const u = units[i];
+			const len = unitLen(u.type);
+			const cut = standing[u.id];
+			const centre = ahead + len / 2 + (slack[u.id] || 0);
+			ahead += len + 1;
+			if (cut) {
+				front.unshift(cutUnit(u, len, cut));
+				continue;
+			}
+			const pos = positionAlong(head, head.pol || 1, centre, turnouts) || fallback;
+			front.unshift({
+				...u,
+				len,
+				attached: true,
+				mp: pos.mp,
+				track: pos.track,
+				pol: pos.pol,
+				away: pos.away,
+				flip: pos.flip
+			});
+		}
+		return [...front, ...out];
+	}
+	// tvos/core/entry.js
+	var UNITS = [
+		{
+			id: "loco",
+			type: "loco"
+		},
+		{
+			id: "combine",
+			type: "combine"
+		},
+		{
+			id: "caboose",
+			type: "caboose",
+			number: "45"
+		}
+	];
+	var sim;
+	var turnouts;
+	var placed = [];
+	function init() {
+		const start = (unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0)) / 5280;
+		sim = {
+			mp: start,
+			v: 0,
+			track: null,
+			pol: 1,
+			path: [{
+				track: null,
+				from: start - .35,
+				to: start
+			}]
+		};
+		turnouts = initTurnouts();
+		place();
+	}
+	function place() {
+		placed = placeUnits(UNITS, {
+			path: sim.path,
+			head: sim,
+			turnouts
+		});
+	}
+	function poses(list) {
+		const out = [];
+		for (let i = 0; i < list.length; i += 3) {
+			const u = placed[list[i]];
+			if (!u) {
+				out.push(0, 0, 0);
+				continue;
+			}
+			const pol = u.pol || 1;
+			const c = u.mp + pol * list[i + 1] / FT;
+			const a = onTrack(u.track, c + pol * list[i + 2] / FT);
+			const b = onTrack(u.track, c - pol * list[i + 2] / FT);
+			out.push((a.x + b.x) / 2, (a.z + b.z) / 2, Math.atan2(-(a.z - b.z), a.x - b.x));
+		}
+		return out;
+	}
+	function pose() {
+		const p = onTrack(sim.track, sim.mp);
+		const q = onTrack(sim.track, sim.mp + .002);
+		let hx = q.x - p.x;
+		let hz = q.z - p.z;
+		const len = Math.hypot(hx, hz) || 1;
+		hx = hx / len * sim.pol;
+		hz = hz / len * sim.pol;
+		return {
+			x: p.x,
+			z: p.z,
+			hx,
+			hz
+		};
+	}
+	function step(dt, throttle, brake, reverser) {
+		stepSim(sim, {
+			throttle,
+			brake,
+			reverser,
+			cars: UNITS.length - 1,
+			turnouts
+		}, dt);
+		if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
+		place();
+		const st = stationAt(sim.mp, Math.abs(sim.v));
+		const bang = !!sim.bang;
+		sim.bang = false;
+		return {
+			mp: sim.mp,
+			mph: sim.v,
+			track: sim.track || "main",
+			station: st ? STATIONS[st]?.name || "" : "",
+			bang,
+			...pose()
+		};
+	}
+	function travelDir(reverser) {
+		return (Math.sign(sim.v) || Math.sign(reverser) || 1) * sim.pol;
+	}
+	function throwAhead(reverser) {
+		const t = nextTurnout({
+			track: sim.track,
+			mp: sim.mp,
+			dir: travelDir(reverser)
+		});
+		if (!t) return null;
+		turnouts[t.id] = turnouts[t.id] === "siding" ? "main" : "siding";
+		return {
+			id: t.id,
+			lined: turnouts[t.id]
+		};
+	}
+	function turnoutStates() {
+		return { ...turnouts };
+	}
+	function mainLine(stepFt = 40) {
+		const out = [];
+		for (let mp = TRACK_MIN_MP; mp <= TRACK_MAX_MP; mp += stepFt / 5280) {
+			const c = centre(mp);
+			out.push(c.x, c.z);
+		}
+		return out;
+	}
+	function sideLines() {
+		return sideTrackLines().map((t) => {
+			const out = [];
+			t.pts.forEach((p) => {
+				const w = world(p.mp, p.lat);
+				out.push(w.x, w.z);
+			});
+			return out;
+		});
+	}
+	function stations() {
+		return STATION_ORDER.map((k) => {
+			const w = world(STATIONS[k].mp, -30);
+			return {
+				name: STATIONS[k].name,
+				x: w.x,
+				z: w.z
+			};
+		});
+	}
+	exports.init = init;
+	exports.mainLine = mainLine;
+	exports.poses = poses;
+	exports.sideLines = sideLines;
+	exports.stations = stations;
+	exports.step = step;
+	exports.throwAhead = throwAhead;
+	exports.turnoutStates = turnoutStates;
+	return exports;
+})({});

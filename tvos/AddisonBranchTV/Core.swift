@@ -1,0 +1,84 @@
+import JavaScriptCore
+
+// The web game's own rules, run in JavaScriptCore. core.js is bundled from the
+// repo's src/ by tvos/core (npm run tvos:core), so the physics, the switches and
+// the route here are exactly the web game's.
+struct Pose {
+    var mp = 0.0, mph = 0.0
+    var x = 0.0, z = 0.0, hx = 1.0, hz = 0.0
+    var track = "main", station = ""
+    var bang = false
+}
+
+final class Core {
+    private let context: JSContext
+    private let ab: JSValue
+
+    init() {
+        context = JSContext()!
+        context.exceptionHandler = { _, error in
+            print("core.js error:", error?.toString() ?? "unknown")
+        }
+        let url = Bundle.main.url(forResource: "core", withExtension: "js")!
+        let source = try! String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(source)
+        ab = context.objectForKeyedSubscript("AB")
+        ab.invokeMethod("init", withArguments: [])
+    }
+
+    func step(dt: Double, throttle: Double, brake: Double, reverser: Int) -> Pose {
+        guard let r = ab.invokeMethod("step", withArguments: [dt, throttle, brake, reverser]) else { return Pose() }
+        func num(_ k: String) -> Double { r.forProperty(k).toDouble() }
+        return Pose(
+            mp: num("mp"), mph: num("mph"),
+            x: num("x"), z: num("z"), hx: num("hx"), hz: num("hz"),
+            track: r.forProperty("track").toString(),
+            station: r.forProperty("station").toString(),
+            bang: r.forProperty("bang").toBool()
+        )
+    }
+
+    /// Where each piece stands: `list` is (unit index, offset, half) per piece, in
+    /// feet; the answer is (x, z, yaw) per piece.
+    func poses(_ list: [(unit: Int, offset: Float, half: Float)]) -> [(x: Float, z: Float, yaw: Float)] {
+        let flat = list.flatMap { [Double($0.unit), Double($0.offset), Double($0.half)] }
+        let out = (ab.invokeMethod("poses", withArguments: [flat])?.toArray() ?? []).compactMap { ($0 as? NSNumber)?.floatValue }
+        return stride(from: 0, to: out.count - 2, by: 3).map { (out[$0], out[$0 + 1], out[$0 + 2]) }
+    }
+
+    /// How every switch is lined: id to "main" or "siding".
+    func turnouts() -> [String: String] {
+        (ab.invokeMethod("turnoutStates", withArguments: [])?.toDictionary() as? [String: String]) ?? [:]
+    }
+
+    /// Throws the next switch ahead; returns its id and how it is now lined.
+    func throwAhead(reverser: Int) -> (id: String, lined: String)? {
+        guard let r = ab.invokeMethod("throwAhead", withArguments: [reverser]), r.isObject else { return nil }
+        return (r.forProperty("id").toString(), r.forProperty("lined").toString())
+    }
+
+    private static func points(_ v: JSValue?) -> [SIMD2<Float>] {
+        let flat = (v?.toArray() ?? []).compactMap { ($0 as? NSNumber)?.floatValue }
+        return stride(from: 0, to: flat.count - 1, by: 2).map { SIMD2(flat[$0], flat[$0 + 1]) }
+    }
+
+    func mainLine(stepFt: Double) -> [SIMD2<Float>] {
+        Core.points(ab.invokeMethod("mainLine", withArguments: [stepFt]))
+    }
+
+    func sideLines() -> [[SIMD2<Float>]] {
+        let lines = ab.invokeMethod("sideLines", withArguments: [])
+        let count = Int(lines?.forProperty("length").toInt32() ?? 0)
+        return (0..<count).map { Core.points(lines?.atIndex($0)) }
+    }
+
+    func stations() -> [(name: String, at: SIMD2<Float>)] {
+        let list = ab.invokeMethod("stations", withArguments: [])
+        let count = Int(list?.forProperty("length").toInt32() ?? 0)
+        return (0..<count).compactMap { i in
+            guard let s = list?.atIndex(i) else { return nil }
+            return (s.forProperty("name").toString(),
+                    SIMD2(Float(s.forProperty("x").toDouble()), Float(s.forProperty("z").toDouble())))
+        }
+    }
+}

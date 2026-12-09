@@ -5,6 +5,7 @@
 // one and can carry the train round the wye without it ever leaving the rails.
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { TRACK_MAX_MP } from "@/data/routeCoords";
+import { LAKE_END_MP } from "@/data/branchLandmarks";
 import {
   JUNCTION_TRACKS,
   JUNCTION_TRACK_BY_ID,
@@ -19,7 +20,9 @@ import {
 // the rails on to the team track.
 const MAIN_TANGENT = [-1, 0];
 export const MAIN_MP_LO = BRANCH_EAST_MP;
-export const MAIN_MP_HI = TRACK_MAX_MP;
+// The rails stop at the bumper on the shore of Lake Champlain, though the traced
+// route runs on across the water.
+export const MAIN_MP_HI = Math.min(TRACK_MAX_MP, LAKE_END_MP);
 
 // The miles a side track occupies: a siding runs between its two switches, a
 // spur from its switch to the far end of its rails.

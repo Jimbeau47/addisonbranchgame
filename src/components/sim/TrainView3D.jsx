@@ -5,6 +5,7 @@ import { buildLine, showSwitches, GROUND_Y } from "@/lib/three3d/lineScene";
 import { makeUnitModel, workRods, STACK_LOCAL, DRIVER_R } from "@/lib/three3d/rollingStock";
 import { onTrack, FT } from "@/lib/three3d/worldPath";
 import { gradient } from "@/lib/three3d/toonKit";
+import { PAINTERLY, HAZE, realize, skyDome, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
 import { LOCO } from "@/data/cars";
 
@@ -36,10 +37,10 @@ const CAMERAS = [
 // right: the engineer sits on the right of the cab and the fireman on the left.
 const RIG = {
   chase: { eye: [34, 15, 38], at: [-4, 6.5, 0] },
-  engineer: { eye: [-16.5, 13.6, 6.8], at: [66, 7.5, 3.4] },
-  "engineer-back": { eye: [-15, 14, 7.6], at: [-110, 6, 0.5] },
-  fireman: { eye: [-16.5, 13.6, -6.8], at: [66, 7.5, -3.4] },
-  "fireman-back": { eye: [-15, 14, -7.6], at: [-110, 6, -0.5] }
+  engineer: { eye: [-16.5, 14.6, 6.8], at: [66, 7.5, 3.4] },
+  "engineer-back": { eye: [-15, 15, 7.6], at: [-110, 6, 0.5] },
+  fireman: { eye: [-16.5, 14.6, -6.8], at: [66, 7.5, -3.4] },
+  "fireman-back": { eye: [-15, 15, -7.6], at: [-110, 6, -0.5] }
 };
 
 const modelKey = (u) => `${u.id}|${u.type}|${u.number || ""}|${u.color || ""}|${Math.round(u.len || 0)}`;
@@ -79,6 +80,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (PAINTERLY) setupRenderer(renderer);
     host.appendChild(renderer.domElement);
     renderer.domElement.className = "block h-full w-full";
 
@@ -86,6 +88,13 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY);
     scene.fog = new THREE.Fog(SKY, 900, 5200);
+    let sky = null;
+    if (PAINTERLY) {
+      // Haze that turns the distance pale and blue, under a graded sky.
+      scene.fog = new THREE.Fog(HAZE, 500, 6500);
+      sky = skyDome();
+      scene.add(sky);
+    }
     const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 14000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -99,7 +108,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
 
     // Distant hills that keep their distance: the Adirondacks to the west across
     // the lake, the Green Mountains to the east.
-    const hills = new THREE.Group();
+    const hills = PAINTERLY ? ridges() : new THREE.Group();
     const hillMat = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradient(), fog: false });
     const ranges = [
       // the Adirondacks: higher, bluer, beyond the lake to the west
@@ -112,7 +121,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       seed = (seed * 16807) % 2147483647;
       return seed / 2147483647;
     };
-    ranges.forEach((r) => {
+    if (!PAINTERLY) ranges.forEach((r) => {
       for (let i = 0; i < r.peaks; i++) {
         const a = r.from + ((r.to - r.from) * (i + rr() * 0.8)) / r.peaks;
         const h = r.tall[0] + rr() * (r.tall[1] - r.tall[0]);
@@ -125,12 +134,13 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     });
     scene.add(hills);
 
-    const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+    const sun = PAINTERLY ? paintedLights(scene) : new THREE.DirectionalLight(0xfff0d8, 2.6);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -170, right: 170, top: 170, bottom: -170, near: 10, far: 900 });
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0006;
-    scene.add(sun, sun.target, new THREE.HemisphereLight(0xe2f0ff, 0x5f6b40, 1.5));
+    scene.add(sun, sun.target);
+    if (!PAINTERLY) scene.add(new THREE.HemisphereLight(0xe2f0ff, 0x5f6b40, 1.5));
 
     // The models on the rails, by unit.
     const models = new Map();
@@ -146,6 +156,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         if (have && have.key === key) return;
         if (have) have.model.pieces.forEach((p) => trainGroup.remove(p.obj));
         const model = makeUnitModel(u);
+        if (PAINTERLY) model.pieces.forEach((p) => realize(p.obj));
         model.pieces.forEach((p) => trainGroup.add(p.obj));
         models.set(u.id, { key, model, last: null });
       });
@@ -301,7 +312,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
 
     // Smoke and steam.
     const puffs = [];
-    const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+    const puffGeo = new THREE.IcosahedronGeometry(1, PAINTERLY ? 3 : 1);
     const lightC = new THREE.Color(0xd7d5cf);
     const darkC = new THREE.Color(0x4c4c4e);
     const emit = (pos, vel, kind) => {
@@ -309,7 +320,10 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       const dark = kind === "smoke";
       const g = new THREE.Group();
       g.position.copy(pos);
-      const m = new THREE.MeshToonMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, gradientMap: gradient(), transparent: true });
+      // Painted smoke is soft and see-through, with no ink line round it.
+      const m = PAINTERLY
+        ? new THREE.MeshStandardMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, roughness: 1, transparent: true, depthWrite: false })
+        : new THREE.MeshToonMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, gradientMap: gradient(), transparent: true });
       const o = new THREE.MeshBasicMaterial({ color: dark ? 0x2a2a2a : 0x9aa0a6, side: THREE.BackSide, transparent: true });
       for (let i = 0; i < (dark ? 4 : 3); i++) {
         const b = new THREE.Mesh(puffGeo, m);
@@ -317,6 +331,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         b.scale.setScalar(0.6 + Math.random() * 0.4);
         const ob = new THREE.Mesh(puffGeo, o);
         ob.scale.setScalar(1.09);
+        ob.visible = !PAINTERLY;
         b.add(ob);
         g.add(b);
       }
@@ -442,7 +457,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         q.v.multiplyScalar(1 - dt * 0.9);
         q.g.scale.setScalar(0.8 + q.age * q.grow);
         if (q.dark) q.m.color.copy(darkC).lerp(lightC, Math.min(1, k * 1.6));
-        q.m.opacity = Math.max(0, 1 - k * k);
+        q.m.opacity = Math.max(0, 1 - k * k) * (PAINTERLY ? 0.55 : 1);
         q.o.opacity = q.m.opacity;
         if (q.age > q.life) {
           scene.remove(q.g);
@@ -560,6 +575,8 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       setHint(describe(hover));
 
       hills.position.set(camera.position.x, 0, camera.position.z);
+      if (sky) sky.position.copy(camera.position);
+      line.grow(camera.position.x, camera.position.z);
       controls.update();
       // A building between the camera and the train brings the camera in front
       // of it for this frame, without losing where the crew has put it.

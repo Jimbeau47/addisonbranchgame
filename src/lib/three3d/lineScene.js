@@ -15,6 +15,8 @@ import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP } from "
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures } from "@/lib/three3d/toonKit";
+import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
+import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
 
 export const GROUND_Y = -1.6;
@@ -137,9 +139,94 @@ function trackMaterials() {
 }
 
 const tieGeo = new THREE.BoxGeometry(0.72, 0.5, 8.2);
+
+// Every centreline laid, kept so the grass knows where not to grow.
+const laid = [];
+
+// The rail's worn head, and its rusty web and foot, as cross-sections.
+const HEAD_PROFILE = [
+  [-0.14, -0.02],
+  [-0.12, 0],
+  [0.12, 0],
+  [0.14, -0.02]
+];
+const WEB_PROFILE = [
+  [-0.42, -0.55],
+  [-0.08, -0.43],
+  [-0.08, -0.16],
+  [-0.22, -0.06],
+  [-0.14, -0.02]
+];
+
+function layPaintedSpan(group, pts, withBallast) {
+  const M = paintedTrack();
+  // Ties and plates are many: the Apple TV lays them near the camera only.
+  tieGeo.userData.near = true;
+  M.plateGeo.userData.near = true;
+  // Rail is straight enough to follow at every other point.
+  const railPts = pts.filter((p, i) => i % 2 === 0 || i === pts.length - 1);
+  [1, -1].forEach((s) => {
+    const head = new THREE.Mesh(sweep(railPts, HEAD_PROFILE.map(([o, y]) => [o + s * RAIL_GAUGE, y])), M.head);
+    head.receiveShadow = true;
+    group.add(head);
+    [1, -1].forEach((side) => {
+      const prof = WEB_PROFILE.map(([o, y]) => [side * o + s * RAIL_GAUGE, y]);
+      const web = new THREE.Mesh(sweep(railPts, side > 0 ? prof : prof.slice().reverse()), M.rust);
+      web.receiveShadow = true;
+      group.add(web);
+    });
+  });
+  if (withBallast) {
+    const b = new THREE.Mesh(sweep(pts, BALLAST_PROFILE, 6), M.ballast);
+    b.receiveShadow = true;
+    group.add(b);
+  }
+  const spots = [];
+  let carry = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const seg = Math.hypot(q.x - p.x, q.z - p.z);
+    const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
+    let d = carry;
+    for (; d < seg; d += 1.75) {
+      const t = d / seg;
+      spots.push([p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, yaw]);
+    }
+    carry = d - seg;
+  }
+  const ties = new THREE.InstancedMesh(tieGeo, M.tie, spots.length);
+  const plates = new THREE.InstancedMesh(M.plateGeo, M.plate, spots.length * 2);
+  const d = new THREE.Object3D();
+  const plate = new THREE.Matrix4();
+  const col = new THREE.Color();
+  const r = seeded(spots.length * 13 + 5);
+  spots.forEach(([x, z, yaw], i) => {
+    const along = (r() - 0.5) * 0.25;
+    d.position.set(x + Math.cos(yaw) * along, -0.84 + (r() - 0.5) * 0.06, z - Math.sin(yaw) * along);
+    d.rotation.set((r() - 0.5) * 0.012, yaw + (r() - 0.5) * 0.04, 0);
+    d.scale.set(0.9 + r() * 0.25, 1, 1 + (r() - 0.5) * 0.04);
+    d.updateMatrix();
+    ties.setMatrixAt(i, d.matrix);
+    const v = 0.72 + r() * 0.38;
+    ties.setColorAt(i, col.setRGB(v, v * (0.95 + r() * 0.05), v * (0.88 + r() * 0.08)));
+    [1, -1].forEach((s, k) => {
+      plate.makeTranslation(0, 0.29, s * RAIL_GAUGE);
+      plates.setMatrixAt(i * 2 + k, d.matrix.clone().multiply(plate));
+    });
+  });
+  [ties, plates].forEach((m) => {
+    m.receiveShadow = true;
+    m.computeBoundingSphere();
+    group.add(m);
+  });
+}
+
 function laySpan(group, pts, withBallast = true) {
-  const M = trackMaterials();
   if (pts.length < 2) return;
+  laid.push(pts);
+  if (PAINTERLY) return layPaintedSpan(group, pts, withBallast);
+  const M = trackMaterials();
   [1, -1].forEach((s) => {
     const prof = RAIL_PROFILE.map(([o, y]) => [o + s * RAIL_GAUGE, y]);
     const rail = new THREE.Mesh(sweep(pts, prof), M.rail);
@@ -430,7 +517,73 @@ function instanced(group, geo, material, mats4, outline) {
 
 const nearAnyStation = (mp, within) => Object.values(STATIONS).some((s) => Math.abs(s.mp - mp) < within);
 
+// Where the painterly trees stand: mostly open hayfields, with hardwood copses
+// here and there, fencerows running back from the line, a lone tree in a
+// field, and now and then a stretch where the woods close in on the track.
+function treeSpots(mp0, mp1) {
+  const spots = [];
+  const clear = (mp, lat) => {
+    if (mp < LINE_START - 0.2 || mp > LINE_END - 0.02) return false;
+    if (Math.abs(lat) < 34) return false;
+    if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) return false;
+    if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) return false;
+    return !CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.007);
+  };
+  const add = (r, mp, lat, tall, firShare = 0.1, brush = 0) => {
+    if (!clear(mp, lat)) return;
+    const p = world(mp, lat, false);
+    spots.push({ x: p.x, z: p.z, tall, fir: r() < firShare, spin: r() * Math.PI * 2, pick: r() });
+    // brush grows up round the trees in a copse or a fencerow, hiding the trunks
+    for (let i = 0; i < brush; i++) {
+      if (r() > 0.75) continue;
+      const a = r() * Math.PI * 2;
+      const d = 6 + r() * 14;
+      const q = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d };
+      if (Math.abs(lat + Math.sin(a) * d) < 30) continue;
+      spots.push({ ...q, tall: 9 + r() * 9, brush: true, spin: r() * Math.PI * 2, pick: r() });
+    }
+  };
+  const BUCKET = 0.02;
+  for (let k = Math.floor(mp0 / BUCKET); k < Math.ceil(mp1 / BUCKET); k++) {
+    const r = seeded(k * 2654435761 + 17);
+    const at = () => k * BUCKET + r() * BUCKET;
+    // a lone field tree, open-grown
+    if (r() < 0.55) add(r, at(), (r() < 0.5 ? -1 : 1) * (60 + r() * r() * 800), 34 + r() * 22);
+    // a wooded stretch, a quarter mile at a time
+    const wooded = seeded(Math.floor((k * BUCKET) / 0.25) * 7919 + 3)() < 0.11;
+    if (wooded) [1, -1].forEach((side) => {
+      for (let i = 0; i < 9; i++) add(r, at(), side * (36 + r() * r() * 240), 42 + r() * 24, 0.15, 2);
+    });
+    [1, -1].forEach((side) => {
+      // a copse of hardwoods
+      if (r() < 0.09) {
+        const cm = at();
+        const cl = side * (70 + r() * r() * 700);
+        const n = 12 + Math.floor(r() * 22);
+        const rad = 50 + r() * 110;
+        for (let i = 0; i < n; i++) {
+          const a = r() * Math.PI * 2;
+          const d = Math.sqrt(r()) * rad;
+          add(r, cm + (Math.cos(a) * d) / FT, cl + Math.sin(a) * d * 0.8, 40 + r() * 24, 0.1, 2);
+        }
+      }
+      // a fencerow running back across the fields
+      if (r() < 0.07) {
+        const fm = at();
+        const to = 220 + r() * 620;
+        for (let l = 40; l < to; l += 26 + r() * 22) add(r, fm + (r() - 0.5) * (12 / FT), side * l, 30 + r() * 26, 0.06, 2);
+      }
+    });
+  }
+  return spots;
+}
+
 function plantTrees(chunk, mp0, mp1) {
+  // the painterly trees are set out once the ground they stand on is made
+  if (PAINTERLY) {
+    chunk.userData.treeSpots = treeSpots(mp0, mp1);
+    return;
+  }
   const firs = [[], [], []];
   const trunks = [];
   const blobs = [];
@@ -473,6 +626,44 @@ function plantTrees(chunk, mp0, mp1) {
   instanced(chunk, new THREE.IcosahedronGeometry(1, 1), mat(0x5d8a43), blobs, 1.05);
 }
 
+// Real trees, each one of a few grown shapes, turned and sized at random.
+function paintTrees(chunk, spots, heightAt) {
+  const kit = treeKit();
+  const lists = kit.kinds.map(() => []);
+  const tints = kit.kinds.map(() => []);
+  const d = new THREE.Object3D();
+  spots.forEach((t) => {
+    const pool = t.brush ? kit.brush : t.fir ? kit.fir : kit.broad;
+    const k = pool[Math.floor(t.pick * pool.length) % pool.length];
+    const sc = t.tall / kit.kinds[k].height;
+    d.position.set(t.x, heightAt(t.x, t.z) - 0.4, t.z);
+    d.rotation.set(0, t.spin, 0);
+    d.scale.set(sc * (0.9 + t.pick * 0.2), sc, sc * (0.9 + (1 - t.pick) * 0.2));
+    d.updateMatrix();
+    lists[k].push(d.matrix.clone());
+    tints[k].push(0.85 + t.pick * 0.3);
+  });
+  const col = new THREE.Color();
+  kit.kinds.forEach((kind, k) => {
+    const list = lists[k];
+    if (!list.length) return;
+    const wood = new THREE.InstancedMesh(kind.wood, kind.bark, list.length);
+    const leaves = new THREE.InstancedMesh(kind.leaves, kind.leaf, list.length);
+    list.forEach((m, i) => {
+      wood.setMatrixAt(i, m);
+      leaves.setMatrixAt(i, m);
+      const v = tints[k][i];
+      leaves.setColorAt(i, col.setRGB(v * 0.97, v, v * 0.9));
+    });
+    [wood, leaves].forEach((m) => {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.computeBoundingSphere();
+      chunk.add(m);
+    });
+  });
+}
+
 // Fields either side of the line: hay, pasture, corn and plough.
 function layFields(chunk, mp0, mp1) {
   const cols = [0x93ad5e, 0xa8b86a, 0x7f9c4c, 0xb9a764, 0x8a7b58];
@@ -500,6 +691,127 @@ function layFields(chunk, mp0, mp1) {
 }
 
 // ---------------------------------------------------------------------------
+// Grass along the shoulders, grown only near the camera
+
+function smoothstepJS(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+let trackHash = null;
+const CELL = 16;
+function nearTrack(x, z, within) {
+  if (!trackHash) {
+    trackHash = new Map();
+    laid.forEach((pts) =>
+      pts.forEach((p, i) => {
+        // fill in so no gap between points is longer than a few feet
+        const q = pts[i + 1];
+        const n = q ? Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 3)) : 1;
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          const px = q ? p.x + (q.x - p.x) * t : p.x;
+          const pz = q ? p.z + (q.z - p.z) * t : p.z;
+          const key = `${Math.floor(px / CELL)},${Math.floor(pz / CELL)}`;
+          if (!trackHash.has(key)) trackHash.set(key, []);
+          trackHash.get(key).push(px, pz);
+        }
+      })
+    );
+  }
+  const cx = Math.floor(x / CELL);
+  const cz = Math.floor(z / CELL);
+  const w2 = within * within;
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      const list = trackHash.get(`${cx + i},${cz + j}`);
+      if (!list) continue;
+      for (let k = 0; k < list.length; k += 2) {
+        const dx = list[k] - x;
+        const dz = list[k + 1] - z;
+        if (dx * dx + dz * dz < w2) return true;
+      }
+    }
+  return false;
+}
+
+function growGrass(chunk, occluders) {
+  const { mp1, cx, cz } = chunk.userData;
+  // the first stretch reaches back past the junction, as the trees do
+  const mp0 = chunk.userData.mp0 - (chunk.userData.mp0 === LINE_START ? 0.3 : 0);
+  const kit = grassKit();
+  const local = occluders.filter((o) => Math.hypot(o.at.x - cx, o.at.z - cz) < 2200);
+  const v = new THREE.Vector3();
+  const blocked = (x, z) =>
+    local.some((o) => {
+      v.set(x, GROUND_Y + 1, z).applyMatrix4(o.inv);
+      const b = o.box;
+      return v.x > b.min.x - 3 && v.x < b.max.x + 3 && v.z > b.min.z - 3 && v.z < b.max.z + 3;
+    });
+  const r = seeded(Math.floor(mp0 * 997) + 3);
+  const plain = [];
+  const flowers = [];
+  const d = new THREE.Object3D();
+  const step = 0.9 / FT;
+  for (let mp = mp0; mp < mp1; mp += step) {
+    if (mp > LINE_END - 0.01) break;
+    if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 14 / FT)) continue;
+    const river = mp > LEMON_FAIR.southFrom - 0.02 && mp < LEMON_FAIR.northTo + 0.02;
+    for (let n = 0; n < 10; n++) {
+      const side = n % 2 ? 1 : -1;
+      // thick at the foot of the ballast, thinning out into the field
+      const lat = side * (8.4 + r() * r() * 90);
+      if (river && Math.abs(lat) < 60) continue;
+      const p = world(mp + (r() - 0.5) * step, lat, false);
+      if (nearTrack(p.x, p.z, 8.2)) continue;
+      if (blocked(p.x, p.z)) continue;
+      const big = 0.65 + r() * 0.7 + (Math.abs(lat) < 14 ? 0.25 : 0);
+      d.position.set(p.x, GROUND_Y - 0.05, p.z);
+      d.rotation.set(0, r() * Math.PI, 0);
+      d.scale.set(big, big * (0.8 + r() * 0.5), big);
+      d.updateMatrix();
+      (r() < 0.12 ? flowers : plain).push(d.matrix.clone());
+    }
+  }
+  const group = new THREE.Group();
+  const col = new THREE.Color();
+  [[plain, kit.plain], [flowers, kit.flowers]].forEach(([list, material]) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(kit.geo, material, list.length);
+    list.forEach((m, i) => {
+      im.setMatrixAt(i, m);
+      const t = 0.95 + r() * 0.3;
+      im.setColorAt(i, col.setRGB(t * (0.95 + r() * 0.1), t, t * (0.85 + r() * 0.1)));
+    });
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    group.add(im);
+  });
+  return group;
+}
+
+// Grow the grass in stretches the camera is near, and drop it from those it has
+// left, one stretch a frame so the view never stalls.
+const born = typeof performance === "undefined" ? 0 : performance.now();
+function grow(chunks, occluders, x, z) {
+  WIND.value = (performance.now() - born) / 1000;
+  let built1 = false;
+  chunks.forEach((c) => {
+    const { cx, cz } = c.userData;
+    const far = Math.hypot(cx - x, cz - z);
+    if (far < 2400 && !c.userData.grass && !built1) {
+      c.userData.grass = growGrass(c, occluders);
+      c.add(c.userData.grass);
+      built1 = true;
+    } else if (far > 4200 && c.userData.grass) {
+      c.remove(c.userData.grass);
+      c.userData.grass.children.forEach((m) => m.dispose());
+      c.userData.grass = null;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // The whole line
 
 let built = null;
@@ -520,10 +832,14 @@ export function buildLine() {
     }
   });
   grass.repeat.set(8000, 8000);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000), new THREE.MeshToonMaterial({ map: grass, gradientMap: gradient() }));
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(160000, 160000),
+    PAINTERLY ? paintedGround() : new THREE.MeshToonMaterial({ map: grass, gradientMap: gradient() })
+  );
   ground.rotation.x = -Math.PI / 2;
   const c7 = centre(7);
-  ground.position.set(c7.x, GROUND_Y, c7.z);
+  // under the painted hills the old flat ground drops a foot out of their way
+  ground.position.set(c7.x, GROUND_Y - (PAINTERLY ? 1 : 0), c7.z);
   ground.receiveShadow = true;
   root.add(ground);
 
@@ -531,9 +847,11 @@ export function buildLine() {
   for (let mp = LINE_START; mp < LINE_END; mp += CHUNK_MI) {
     const to = Math.min(LINE_END, mp + CHUNK_MI);
     const chunk = new THREE.Group();
+    const mid = world((mp + to) / 2, 0);
+    chunk.userData = { mp0: mp, mp1: to, cx: mid.x, cz: mid.z };
     laySpan(chunk, mainPoints(mp, to + 2 / FT));
     plantTrees(chunk, mp - (mp === LINE_START ? 0.3 : 0), to);
-    layFields(chunk, mp, to);
+    if (!PAINTERLY) layFields(chunk, mp, to);
     chunks.push(chunk);
     root.add(chunk);
   }
@@ -595,9 +913,12 @@ export function buildLine() {
       return placed;
     };
   };
+  // ground the hills must leave level: the roads and the farmyards
+  const level = [];
   CROSSINGS.forEach((c, i) => {
     const pts = [];
     for (let lat = -900; lat <= 900; lat += 30) pts.push(world(c.mp, lat, false));
+    level.push(...pts);
     const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), mat(0xb7a98a));
     // the sweep's across-direction is square to the road, which runs across the line
     road.receiveShadow = true;
@@ -612,6 +933,9 @@ export function buildLine() {
     const keep = solid(f);
     keep(placeOn(f, c.mp + (r() < 0.5 ? 1 : -1) * (60 + r() * 60) / FT, side * (150 + r() * 120), false));
     fixed.add(f);
+    // the yard round the farm buildings
+    f.updateMatrixWorld(true);
+    [[0, 0], [60, 35], [-26, -4], [90, 50], [30, -40], [-40, 40]].forEach(([x, z]) => level.push(new THREE.Vector3(x, 0, z).applyMatrix4(f.matrixWorld)));
   });
   WHISTLE_POSTS.forEach((p) => {
     const b = whistleBoard();
@@ -753,11 +1077,52 @@ export function buildLine() {
     fixed.add(placeOn(pier, LAKE_END_MP + 0.025, 0));
   }
 
+  // Hills beyond the line, flat along the track and the river.
+  if (PAINTERLY) {
+    const flat = [];
+    laid.forEach((pts) => pts.forEach((p, i) => i % 6 || flat.push(p)));
+    river.forEach((p, i) => {
+      const q = river[i + 1];
+      if (!q) return;
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 60);
+      for (let k = 0; k < n; k++) flat.push({ x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n });
+    });
+    level.forEach((p) => flat.push(p));
+    // The land falls to the lake only over the last half mile or so, so the
+    // water is hidden behind the fields until the line is nearly there.
+    const shore = world(LAKE_END_MP - 0.012, 0);
+    const lakeFade = (x, z) => 1 - smoothstepJS(-3200, -500, (x - shore.x) * shore.tx + (z - shore.z) * shore.tz);
+    const hills = paintedTerrain(flat, GROUND_Y, lakeFade);
+    root.add(hills);
+    // and the trees stand on it, clear of the buildings
+    const v = new THREE.Vector3();
+    const clearOf = (t) =>
+      !occluders.some((o) => {
+        if (Math.abs(o.at.x - t.x) > 400 || Math.abs(o.at.z - t.z) > 400) return false;
+        v.set(t.x, GROUND_Y + 1, t.z).applyMatrix4(o.inv);
+        const b = o.box;
+        return v.x > b.min.x - 12 && v.x < b.max.x + 12 && v.z > b.min.z - 12 && v.z < b.max.z + 12;
+      });
+    chunks.forEach((c) => {
+      paintTrees(c, c.userData.treeSpots.filter(clearOf), hills.userData.heightAt);
+      delete c.userData.treeSpots;
+    });
+  }
+
   // Bake the still things into a few meshes, a stretch at a time.
   bake(fixed);
   root.add(fixed);
 
-  built = { root, stands, chunks, occluders };
+  if (PAINTERLY) realize(root);
+  built = {
+    root,
+    stands,
+    chunks,
+    occluders,
+    grow: PAINTERLY ? (x, z) => grow(chunks, occluders, x, z) : () => {},
+    // one stretch's grass, for the Apple TV export
+    grassFor: (c) => growGrass(c, occluders)
+  };
   return built;
 }
 
@@ -765,7 +1130,8 @@ export function buildLine() {
 export function showSwitches(stands, turnouts = {}) {
   stands.forEach((s) => {
     const lined = (turnouts[s.id] || "main") === "main";
-    s.target.material = mat(lined ? 0x3d9a4a : 0xc9302c);
+    const m = mat(lined ? 0x3d9a4a : 0xc9302c);
+    s.target.material = PAINTERLY ? painted(m) : m;
   });
 }
 

@@ -2,3 +2,10 @@ node_modules
 dist
 .DS_Store
 *.local
+
+# tvOS build output
+tvos/build
+xcuserdata
+
+# tvOS models made by npm run tvos:export (about 90 MB)
+tvos/AddisonBranchTV/Models
