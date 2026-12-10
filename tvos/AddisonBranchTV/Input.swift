@@ -18,6 +18,16 @@ final class Input {
     var onReverser: ((Int) -> Void)?
     var onWhistle: (() -> Void)?
     var onBell: (() -> Void)?
+    var onDocuments: (() -> Void)?
+    /// True while the paperwork is up: the controls do nothing to the train.
+    var isHeld: (() -> Bool)?
+
+    func setReverser(_ r: Int) { reverser = r }
+    /// The throttle shut and the brake off, as a new leg is made up.
+    func shut() {
+        lever = 0
+        brakeLever = 0
+    }
 
     init() {
         NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
@@ -53,11 +63,12 @@ final class Input {
         action()
     }
 
-    func throwSwitch() { once("throw") { onThrow?() } }
+    func throwSwitch() { if isHeld?() != true { once("throw") { onThrow?() } } }
     func whistle() { once("whistle") { onWhistle?() } }
     func bell() { once("bell") { onBell?() } }
 
     func flipReverser() {
+        if isHeld?() == true { return }
         once("reverser") {
             reverser = -reverser
             onReverser?(reverser)
@@ -68,6 +79,7 @@ final class Input {
     /// the throttle lever a notch; a click down with the throttle shut is the brake.
     private(set) var brakeLever: Float = 0
     func notch(_ d: Float) {
+        if isHeld?() == true { return }
         if d > 0 && brakeLever > 0 { brakeLever = max(0, brakeLever - 0.25); return }
         if d < 0 && lever <= 0 { brakeLever = min(1, brakeLever + 0.25); return }
         lever = min(1, max(0, lever + d * 0.1))
@@ -81,6 +93,7 @@ final class Input {
             g.rightShoulder.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
             g.buttonX.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
             g.buttonY.pressedChangedHandler = pressed { [weak self] in self?.bell() }
+            g.buttonOptions?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
         }
         // The Siri Remote's buttons are read as UIKit presses, where a click can be
         // told from a hold.
@@ -93,6 +106,7 @@ final class Input {
         k.button(forKeyCode: .keyC)?.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
         k.button(forKeyCode: .keyQ)?.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
         k.button(forKeyCode: .keyE)?.pressedChangedHandler = pressed { [weak self] in self?.bell() }
+        k.button(forKeyCode: .tab)?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
     }
 
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.

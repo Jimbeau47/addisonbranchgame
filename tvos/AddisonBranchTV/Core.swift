@@ -9,6 +9,7 @@ struct Pose {
     var track = "main", station = "", yard = ""
     var bang = false, moving = false
     var score = 100, clock = 480.0, timeScale = 1.0
+    var clockText = "8:00 AM", leg = "west", tripDone = false
     /// Point events paid this frame: points and what for.
     var events: [(points: Int, label: String)] = []
 }
@@ -45,12 +46,33 @@ final class Core {
             score: Int(r.forProperty("score").toInt32()),
             clock: num("clock"),
             timeScale: num("timeScale"),
+            clockText: r.forProperty("clockText").toString(),
+            leg: r.forProperty("leg").toString(),
+            tripDone: r.forProperty("tripDone").toBool(),
             events: (r.forProperty("events").toArray() ?? []).compactMap { e in
                 guard let e = e as? [String: Any], let pts = e["points"] as? NSNumber else { return nil }
                 return (pts.intValue, e["label"] as? String ?? "")
             }
         )
     }
+
+    private func object(_ name: String, _ args: [Any] = []) -> [String: Any] {
+        (ab.invokeMethod(name, withArguments: args)?.toDictionary() as? [String: Any]) ?? [:]
+    }
+
+    // The paperwork, as the web game has it.
+    func timetable() -> [String: Any] { object("timetable") }
+    func rulebook() -> [String: Any] { object("rulebook") }
+    func scorecard() -> [String: Any] { object("scorecard") }
+    func orderSheet() -> [String: Any] { object("orderSheet") }
+    func orderBook() -> [[String: Any]] {
+        (ab.invokeMethod("orderBook", withArguments: [])?.toArray() as? [[String: Any]]) ?? []
+    }
+    /// Takes the order on the sheet into the book; returns how many are in it.
+    func takeOrder() -> Int { Int(ab.invokeMethod("takeOrder", withArguments: [])?.toInt32() ?? 0) }
+    func tripReport() -> [String: Any] { object("tripReport") }
+    /// Closes the finished trip and opens the next leg; returns "west" or "east".
+    func nextLeg() -> String { ab.invokeMethod("nextLeg", withArguments: [])?.toString() ?? "west" }
 
     /// The crew pulls the whistle cord; the score's watch reads where.
     func blowWhistle() { ab.invokeMethod("blowWhistle", withArguments: []) }

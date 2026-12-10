@@ -1,41 +1,5 @@
 import React from "react";
-
-const STATIONS = [
-  ["LJ", "Leicester Junction"],
-  ["WH", "Whiting"],
-  ["SH", "Shoreham"],
-  ["OR", "Orwell"],
-  ["HC", "Hough's Crossing"],
-  ["LP", "Larrabee's Point"]
-];
-
-const DEFINITIONS = [
-  ["MP", "Milepost. They are posted throughout the game, from 0.0 at LJ to 13.49 at the end of the line at Lake Champlain."],
-  ["STD", "Station Detail Graphic."],
-  ["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
-  ["Arrival on time", "+/- 5 minutes from timetable scheduled time at any station."],
-  ["Spot", "Uncouple from a freight car on a siding or spur."],
-  ["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur."]
-];
-
-const ADDED = [
-  [5, "Arrival on time at any station."],
-  [5, "Sound the whistle within 50 yards of the W sign on the right of the track (each crossing scored once per run)."],
-  [5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
-  [5, "Each car that is correctly spotted per Waybill instructions."],
-  [5, "Each time a car or string of cars is coupled at 7 mph or less."],
-  [25, "Maintain speed of 25 mph or less in between all STD station areas."]
-];
-
-const SUBTRACTED = [
-  [5, "Late Arrival at any station."],
-  [5, "Failure to sound the whistle within 50 yards of the W sign."],
-  [5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
-  [5, "Each car that is incorrectly spotted per Waybill instructions."],
-  [5, "Each time a car or string of cars is coupled at 8 mph or more."],
-  [10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
-  [15, "Failure to maintain speed of 25 mph or less in between all STD station areas."]
-];
+import { RULE_STATIONS as STATIONS, RULE_DEFINITIONS as DEFINITIONS, RULE_ADDED as ADDED, RULE_SUBTRACTED as SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 
 function Points({ rows, sign, tone }) {
   return (
@@ -83,19 +47,11 @@ export default function RulebookDocument() {
       </dl>
 
       <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em]">Scoring</h3>
-      <p className="mt-1">A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.</p>
-      <p className="mt-1">Every point event will trigger a brief graphic of the points awarded.</p>
-      <p className="mt-1">
-        A Westbound trip is complete when the train has Arrived at LP station, and has touched MP 13.49 to turn the
-        train around. The player may immediately begin an Eastbound trip, which will receive a separate score. An
-        Eastbound trip is complete when the train has Arrived at LJ station.
-      </p>
-      <p className="mt-1">
-        Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.
-      </p>
-      <p className="mt-1">
-        Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:
-      </p>
+      {RULE_SCORING.map((text) => (
+        <p key={text} className="mt-1">
+          {text}
+        </p>
+      ))}
 
       <h4 className="mt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-[#1e4d2b]">Added points</h4>
       <Points rows={ADDED} sign="+" tone="text-[#1e4d2b]" />

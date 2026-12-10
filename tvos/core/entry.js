@@ -10,8 +10,10 @@ import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldP
 import { placeUnits, unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { stationInDetailRange } from "@/lib/stationProximity";
 import { createScoreKeeper } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE } from "@/data/scoring";
-import { OPENING_MINUTES } from "@/data/timetable";
+import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
+import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
+import { drawOrder as draw } from "@/data/trainOrders";
+import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 
 // The test train: Mogul 145, combine 260 and caboose 45, in train order.
@@ -28,7 +30,25 @@ let consistMp = 0;
 // The trip score, kept by the web game's own rules, and the point events paid
 // since the app last asked.
 let fresh = [];
-const keeper = createScoreKeeper({ onEvent: (e) => fresh.push(e) });
+let history = [];
+const keeper = createScoreKeeper({
+  onEvent: (e) => {
+    fresh.push(e);
+    history.push(e);
+  }
+});
+
+// The leg being run: westbound from Leicester Junction to the lake, then
+// eastbound back. A westbound trip is complete when the engine touches MP 13.49,
+// an eastbound one when it reaches MP 0.0, as in the web game.
+const TURN_MP = 13.49;
+let leg = "west";
+let trip = null;
+let lastMp = null;
+
+// The dispatcher's orders: the one on the sheet, and the crew's order book.
+let sheet = null;
+let book = [];
 
 // The branch clock, as the web game keeps it: 8:00 AM until the train first
 // moves, then one simulated second a second in the yards and three times as
@@ -36,7 +56,6 @@ const keeper = createScoreKeeper({ onEvent: (e) => fresh.push(e) });
 // timetable: the clock is put forward to the scheduled time.
 let clock = OPENING_MINUTES;
 let departed = false;
-let lastDir = 1;
 const jumped = new Set();
 
 export function init(startMp) {
@@ -50,6 +69,12 @@ export function init(startMp) {
   consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + DRAW_GAP_FT, 0)) / 5280;
   keeper.reset();
   fresh = [];
+  history = [];
+  leg = "west";
+  trip = null;
+  lastMp = null;
+  sheet = null;
+  book = [];
   clock = OPENING_MINUTES;
   departed = false;
   jumped.clear();
@@ -94,6 +119,11 @@ function pose() {
 
 // One frame: dt seconds, throttle and brake 0-100, reverser -1, 0 or 1.
 export function step(dt, throttle, brake, reverser) {
+  // A finished trip holds the train while the crew reads the logbook.
+  if (trip) {
+    throttle = 0;
+    brake = 100;
+  }
   stepSim(sim, { throttle, brake, reverser, cars: UNITS.length - 1, turnouts }, dt);
   if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
   place();
@@ -104,12 +134,9 @@ export function step(dt, throttle, brake, reverser) {
   const near = stationInDetailRange(sim.mp, consistMp);
   const stationKey = near ? near.key : null;
   const moving = Math.abs(sim.v) > 0.3;
-  if (moving) {
-    departed = true;
-    lastDir = Math.sign(sim.v) * sim.pol || lastDir;
-  }
-  if (departed) clock += (dt * (stationKey ? 1 : 3)) / 60;
-  const direction = lastDir >= 0 ? "west" : "east";
+  if (moving) departed = true;
+  if (departed && !trip) clock += (dt * (stationKey ? 1 : 3)) / 60;
+  const direction = leg;
   if (departed && st && !jumped.has(st)) {
     const sched = scheduledMinutes(st, direction);
     if (sched != null && clock < sched) {
@@ -120,6 +147,13 @@ export function step(dt, throttle, brake, reverser) {
   keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction });
   const events = fresh;
   fresh = [];
+
+  const prev = lastMp;
+  lastMp = sim.mp;
+  if (!trip && prev != null) {
+    if (leg === "west" && prev < TURN_MP && sim.mp >= TURN_MP) finish();
+    else if (leg === "east" && prev > 0 && sim.mp <= 0) finish();
+  }
 
   return {
     mp: sim.mp,
@@ -132,9 +166,100 @@ export function step(dt, throttle, brake, reverser) {
     score: keeper.score,
     clock,
     timeScale: stationKey ? 1 : 3,
+    clockText: formatClock(clock),
+    leg,
+    tripDone: !!trip,
     events: events.map((e) => ({ points: e.points, label: e.label })),
     ...pose()
   };
+}
+
+// A trip is complete: its page goes in the logbook and the run is held.
+function finish() {
+  const ends = legEnds(leg);
+  trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
+}
+
+export function tripReport() {
+  return trip;
+}
+
+// The crew closes the logbook: the next leg opens at 100, running the other way.
+export function nextLeg() {
+  if (!trip) return leg;
+  leg = trip.dir === "west" ? "east" : "west";
+  trip = null;
+  keeper.reset();
+  history = [];
+  book = [];
+  sheet = null;
+  jumped.clear();
+  return leg;
+}
+
+// The running scorecard: every point event this leg, newest first.
+export function scorecard() {
+  return {
+    leg: legName(leg),
+    route: leg === "west" ? "LJ to LP" : "LP to LJ",
+    start: START_SCORE,
+    score: keeper.score,
+    rows: history
+      .slice()
+      .reverse()
+      .map((e) => ({ clock: formatClock(e.clockMinutes), mp: e.mp.toFixed(2), label: e.label, points: e.points, total: e.total }))
+  };
+}
+
+// The printed time table and the rulebook, for the paperwork pages.
+export function timetable() {
+  const t = BRANCH_TIMETABLE;
+  return {
+    title: `${t.subdivision} · ${t.number}`,
+    effective: t.effective,
+    south: `No. ${t.trains.south.no} ${t.trains.south.direction}`,
+    north: `No. ${t.trains.north.no} ${t.trains.north.direction}`,
+    stops: t.stops.map((s) => ({
+      name: s.name,
+      miles: s.miles.toFixed(1),
+      south: s.south ? `${formatClock(s.south.time)} ${s.south.mark}` : "",
+      north: s.north ? `${formatClock(s.north.time)} ${s.north.mark}` : ""
+    })),
+    rules: t.rules
+  };
+}
+
+export function rulebook() {
+  return {
+    stations: RULE_STATIONS,
+    definitions: RULE_DEFINITIONS,
+    scoring: RULE_SCORING,
+    added: RULE_ADDED,
+    subtracted: RULE_SUBTRACTED
+  };
+}
+
+// Form 19: the order on the sheet, drawn afresh against the clock as the
+// web game draws it, and the book of orders the crew has taken.
+export function orderSheet() {
+  if (!sheet) {
+    const st = stationAt(sim.mp, Math.abs(sim.v));
+    sheet = draw({ minutes: clock, orderNo: book.length + 1, atStationKey: st, mp: sim.mp, facing: leg === "west" ? 1 : -1 });
+    sheet.addressAt = st ? STATIONS[st].name : "Leicester Junction";
+    sheet.direction = leg === "west" ? "North" : "South";
+  }
+  return sheet;
+}
+
+export function takeOrder() {
+  if (!sheet) return book.length;
+  book.push({ ...sheet, checkedAt: formatClock(clock) });
+  sheet = null;
+  return book.length;
+}
+
+export function orderBook() {
+  return book;
 }
 
 // The crew pulls the whistle cord: the watch reads where it was blown.

@@ -789,7 +789,7 @@ var AB = (function(exports) {
 		"ticonderoga"
 	];
 	var ROUTE_LIMIT_MP = STATIONS.larrabee.mp;
-	STATION_ORDER.filter((key) => STATIONS[key].mp <= ROUTE_LIMIT_MP + .001);
+	var ORDER_STATIONS = STATION_ORDER.filter((key) => STATIONS[key].mp <= ROUTE_LIMIT_MP + .001);
 	var LIST = STATION_ORDER.map((key) => ({
 		key,
 		...STATIONS[key]
@@ -2498,11 +2498,29 @@ var AB = (function(exports) {
 		],
 		rules: ["Southward trains are superior to northward trains of the same class, unless otherwise specified.", "No. 457 is superior to No. 458."]
 	};
+	function formatClock(minutes) {
+		const total = (Math.floor(minutes) % 1440 + 1440) % 1440;
+		const hour24 = Math.floor(total / 60);
+		const minute = total % 60;
+		return `${hour24 % 12 === 0 ? 12 : hour24 % 12}:${String(minute).padStart(2, "0")} ${hour24 < 12 ? "AM" : "PM"}`;
+	}
 	function scheduledMinutes(stationKey, direction) {
 		const stop = BRANCH_TIMETABLE.stops.find((s) => s.key === stationKey);
 		if (!stop) return null;
 		const leg = direction === "east" ? stop.south : stop.north;
 		return leg ? leg.time : null;
+	}
+	function legName(direction) {
+		return direction === "east" ? "Eastbound" : "Westbound";
+	}
+	function legEnds(direction) {
+		return direction === "east" ? {
+			from: "Larrabee's Point",
+			to: "Leicester Junction"
+		} : {
+			from: "Leicester Junction",
+			to: "Larrabee's Point"
+		};
 	}
 	// src/lib/scoreKeeper.js
 	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
@@ -2669,6 +2687,117 @@ var AB = (function(exports) {
 			}
 		};
 	}
+	// src/data/trainOrders.js
+	var EXTRAS = [
+		"202",
+		"207",
+		"212",
+		"215",
+		"220",
+		"223",
+		"228",
+		"231"
+	];
+	var pick = (list) => list[Math.floor(Math.random() * list.length)];
+	var roundToFive = (minutes) => Math.ceil(minutes / 5) * 5;
+	var summerDate = () => {
+		const day = Math.floor(Math.random() * 62);
+		return `${day < 31 ? "Jul" : "Aug"} ${day < 31 ? day + 1 : day - 30} 1949`;
+	};
+	function drawOrder({ minutes, orderNo, atStationKey, mp = null, facing = 1 }) {
+		const ahead = ORDER_STATIONS.filter((key) => {
+			if (key === atStationKey) return false;
+			if (mp == null) return true;
+			return facing >= 0 ? STATIONS[key].mp > mp + .1 : STATIONS[key].mp < mp - .1;
+		});
+		const stationKey = pick(ahead.length ? ahead : ORDER_STATIONS.filter((key) => key !== atStationKey));
+		const stationName = STATIONS[stationKey].name;
+		const form = pick([
+			"hold",
+			"holdUntil",
+			"holdClear"
+		]);
+		const effective = Math.ceil(minutes) + 3;
+		let lines;
+		let timeLabel;
+		let extra = null;
+		if (form === "hold") lines = [`Hold at ${stationName}.`];
+		else if (form === "holdUntil") {
+			timeLabel = formatClock(roundToFive(effective + 15 + Math.floor(Math.random() * 16)));
+			lines = [`Hold at ${stationName}`, `until ${timeLabel}.`];
+		} else {
+			const no = pick(EXTRAS);
+			const direction = Math.random() < .5 ? 1 : -1;
+			const enterMinutes = Math.ceil(minutes) + 2 + Math.floor(Math.random() * 3);
+			const delayUntil = direction === (facing >= 0 ? 1 : -1) ? roundToFive(enterMinutes + 6 + Math.floor(Math.random() * 10)) : null;
+			const word = direction > 0 ? "westbound" : "eastbound";
+			lines = delayUntil ? [
+				`Hold at ${stationName}`,
+				`until Extra ${no} ${word} clears,`,
+				`then wait until ${formatClock(delayUntil)}.`
+			] : [`Hold at ${stationName}`, `until Extra ${no} ${word} clears.`];
+			extra = {
+				no,
+				direction,
+				enterMinutes,
+				delayUntil
+			};
+		}
+		return {
+			id: `${Date.now()}-${orderNo}`,
+			no: orderNo,
+			form,
+			stationKey,
+			stationName,
+			lines,
+			timeLabel,
+			extra,
+			date: summerDate(),
+			effective: formatClock(effective),
+			madeAt: formatClock(minutes)
+		};
+	}
+	// src/data/rulebook.js
+	var RULE_STATIONS = [
+		["LJ", "Leicester Junction"],
+		["WH", "Whiting"],
+		["SH", "Shoreham"],
+		["OR", "Orwell"],
+		["HC", "Hough's Crossing"],
+		["LP", "Larrabee's Point"]
+	];
+	var RULE_DEFINITIONS = [
+		["MP", "Milepost. They are posted throughout the game, from 0.0 at LJ to 13.49 at the end of the line at Lake Champlain."],
+		["STD", "Station Detail Graphic."],
+		["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
+		["Arrival on time", "+/- 5 minutes from timetable scheduled time at any station."],
+		["Spot", "Uncouple from a freight car on a siding or spur."],
+		["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur."]
+	];
+	var RULE_ADDED = [
+		[5, "Arrival on time at any station."],
+		[5, "Sound the whistle within 50 yards of the W sign on the right of the track (each crossing scored once per run)."],
+		[5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
+		[5, "Each car that is correctly spotted per Waybill instructions."],
+		[5, "Each time a car or string of cars is coupled at 7 mph or less."],
+		[25, "Maintain speed of 25 mph or less in between all STD station areas."]
+	];
+	var RULE_SUBTRACTED = [
+		[5, "Late Arrival at any station."],
+		[5, "Failure to sound the whistle within 50 yards of the W sign."],
+		[5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
+		[5, "Each car that is incorrectly spotted per Waybill instructions."],
+		[5, "Each time a car or string of cars is coupled at 8 mph or more."],
+		[10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
+		[15, "Failure to maintain speed of 25 mph or less in between all STD station areas."]
+	];
+	var RULE_SCORING = [
+		"A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
+		"Every point event will trigger a brief graphic of the points awarded.",
+		"A Westbound trip is complete when the train has Arrived at LP station, and has touched MP 13.49 to turn the train around. The player may immediately begin an Eastbound trip, which will receive a separate score. An Eastbound trip is complete when the train has Arrived at LJ station.",
+		"Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
+		"Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:"
+	];
 	// src/data/media.js
 	var WHISTLE_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/49b9a71d5_whistle.wav";
 	var BELL_SOUND = "https://archive.org/download/Red_Library_Bells_Horns_Whistles/R04-39-Trolley%20Bell.mp3";
@@ -2695,10 +2824,19 @@ var AB = (function(exports) {
 	var placed = [];
 	var consistMp = 0;
 	var fresh = [];
-	var keeper = createScoreKeeper({ onEvent: (e) => fresh.push(e) });
+	var history = [];
+	var keeper = createScoreKeeper({ onEvent: (e) => {
+		fresh.push(e);
+		history.push(e);
+	} });
+	var TURN_MP = 13.49;
+	var leg = "west";
+	var trip = null;
+	var lastMp = null;
+	var sheet = null;
+	var book = [];
 	var clock = 480;
 	var departed = false;
-	var lastDir = 1;
 	var jumped = /* @__PURE__ */ new Set();
 	function init(startMp) {
 		const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0);
@@ -2718,6 +2856,12 @@ var AB = (function(exports) {
 		consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0)) / 5280;
 		keeper.reset();
 		fresh = [];
+		history = [];
+		leg = "west";
+		trip = null;
+		lastMp = null;
+		sheet = null;
+		book = [];
 		clock = 480;
 		departed = false;
 		jumped.clear();
@@ -2762,6 +2906,10 @@ var AB = (function(exports) {
 		};
 	}
 	function step(dt, throttle, brake, reverser) {
+		if (trip) {
+			throttle = 0;
+			brake = 100;
+		}
 		stepSim(sim, {
 			throttle,
 			brake,
@@ -2777,12 +2925,9 @@ var AB = (function(exports) {
 		const near = stationInDetailRange(sim.mp, consistMp);
 		const stationKey = near ? near.key : null;
 		const moving = Math.abs(sim.v) > .3;
-		if (moving) {
-			departed = true;
-			lastDir = Math.sign(sim.v) * sim.pol || lastDir;
-		}
-		if (departed) clock += dt * (stationKey ? 1 : 3) / 60;
-		const direction = lastDir >= 0 ? "west" : "east";
+		if (moving) departed = true;
+		if (departed && !trip) clock += dt * (stationKey ? 1 : 3) / 60;
+		const direction = leg;
 		if (departed && st && !jumped.has(st)) {
 			const sched = scheduledMinutes(st, direction);
 			if (sched != null && clock < sched) {
@@ -2801,6 +2946,12 @@ var AB = (function(exports) {
 		});
 		const events = fresh;
 		fresh = [];
+		const prev = lastMp;
+		lastMp = sim.mp;
+		if (!trip && prev != null) {
+			if (leg === "west" && prev < TURN_MP && sim.mp >= TURN_MP) finish();
+			else if (leg === "east" && prev > 0 && sim.mp <= 0) finish();
+		}
 		return {
 			mp: sim.mp,
 			mph: sim.v,
@@ -2812,12 +2963,107 @@ var AB = (function(exports) {
 			score: keeper.score,
 			clock,
 			timeScale: stationKey ? 1 : 3,
+			clockText: formatClock(clock),
+			leg,
+			tripDone: !!trip,
 			events: events.map((e) => ({
 				points: e.points,
 				label: e.label
 			})),
 			...pose()
 		};
+	}
+	function finish() {
+		const ends = legEnds(leg);
+		trip = {
+			dir: leg,
+			legName: legName(leg),
+			from: ends.from,
+			to: ends.to,
+			score: keeper.score,
+			clock: formatClock(clock)
+		};
+	}
+	function tripReport() {
+		return trip;
+	}
+	function nextLeg() {
+		if (!trip) return leg;
+		leg = trip.dir === "west" ? "east" : "west";
+		trip = null;
+		keeper.reset();
+		history = [];
+		book = [];
+		sheet = null;
+		jumped.clear();
+		return leg;
+	}
+	function scorecard() {
+		return {
+			leg: legName(leg),
+			route: leg === "west" ? "LJ to LP" : "LP to LJ",
+			start: 100,
+			score: keeper.score,
+			rows: history.slice().reverse().map((e) => ({
+				clock: formatClock(e.clockMinutes),
+				mp: e.mp.toFixed(2),
+				label: e.label,
+				points: e.points,
+				total: e.total
+			}))
+		};
+	}
+	function timetable() {
+		const t = BRANCH_TIMETABLE;
+		return {
+			title: `${t.subdivision} · ${t.number}`,
+			effective: t.effective,
+			south: `No. ${t.trains.south.no} ${t.trains.south.direction}`,
+			north: `No. ${t.trains.north.no} ${t.trains.north.direction}`,
+			stops: t.stops.map((s) => ({
+				name: s.name,
+				miles: s.miles.toFixed(1),
+				south: s.south ? `${formatClock(s.south.time)} ${s.south.mark}` : "",
+				north: s.north ? `${formatClock(s.north.time)} ${s.north.mark}` : ""
+			})),
+			rules: t.rules
+		};
+	}
+	function rulebook() {
+		return {
+			stations: RULE_STATIONS,
+			definitions: RULE_DEFINITIONS,
+			scoring: RULE_SCORING,
+			added: RULE_ADDED,
+			subtracted: RULE_SUBTRACTED
+		};
+	}
+	function orderSheet() {
+		if (!sheet) {
+			const st = stationAt(sim.mp, Math.abs(sim.v));
+			sheet = drawOrder({
+				minutes: clock,
+				orderNo: book.length + 1,
+				atStationKey: st,
+				mp: sim.mp,
+				facing: leg === "west" ? 1 : -1
+			});
+			sheet.addressAt = st ? STATIONS[st].name : "Leicester Junction";
+			sheet.direction = leg === "west" ? "North" : "South";
+		}
+		return sheet;
+	}
+	function takeOrder() {
+		if (!sheet) return book.length;
+		book.push({
+			...sheet,
+			checkedAt: formatClock(clock)
+		});
+		sheet = null;
+		return book.length;
+	}
+	function orderBook() {
+		return book;
 	}
 	function blowWhistle() {
 		keeper.blowWhistle(sim.mp);
@@ -2883,13 +3129,21 @@ var AB = (function(exports) {
 	exports.blowWhistle = blowWhistle;
 	exports.init = init;
 	exports.mainLine = mainLine;
+	exports.nextLeg = nextLeg;
+	exports.orderBook = orderBook;
+	exports.orderSheet = orderSheet;
 	exports.poses = poses;
+	exports.rulebook = rulebook;
+	exports.scorecard = scorecard;
 	exports.sideLines = sideLines;
 	exports.sounds = sounds;
 	exports.startScore = startScore;
 	exports.stations = stations;
 	exports.step = step;
+	exports.takeOrder = takeOrder;
 	exports.throwAhead = throwAhead;
+	exports.timetable = timetable;
+	exports.tripReport = tripReport;
 	exports.turnoutStates = turnoutStates;
 	return exports;
 })({});

@@ -1,0 +1,319 @@
+import UIKit
+
+// The crew's paperwork, on a sheet of paper over the run: the time table, the
+// dispatcher's train orders and the order book, the running scorecard, the
+// rulebook, and the logbook page posted when a trip is complete. Everything on it
+// comes from the web game's own data through the core, so both print alike.
+//
+// Siri Remote: up/down picks a document or scrolls the page, a click of the
+// centre opens it (on an order, takes it into the book), Play/Pause turns from
+// the order sheet to the book and back, Menu goes back and then closes.
+final class Paperwork: UIView {
+    enum Page { case menu, timetable, orders, book, scorecard, rulebook, logbook }
+
+    private(set) var page: Page = .menu
+    var isOpen: Bool { !isHidden }
+    /// The crew closed the logbook: the next leg begins.
+    var onLogbookClosed: (() -> Void)?
+
+    private let core: Core
+    private let card = UIView()
+    private let heading = UILabel()
+    private let scroll = UIScrollView()
+    private let body = UILabel()
+    private let hint = UILabel()
+    private var menuIndex = 0
+    private let menuItems: [(String, Page)] = [
+        ("Timetable", .timetable), ("Train orders", .orders), ("Scorecard", .scorecard), ("Rulebook", .rulebook)
+    ]
+    private var trip: [String: Any] = [:]
+
+    private static let paper = UIColor(red: 0.93, green: 0.89, blue: 0.80, alpha: 1)
+    private static let ink = UIColor(red: 0.18, green: 0.15, blue: 0.12, alpha: 1)
+    private static let blue = UIColor(red: 0.10, green: 0.24, blue: 0.36, alpha: 1)
+    private static let green = UIColor(red: 0.12, green: 0.30, blue: 0.17, alpha: 1)
+    private static let red = UIColor(red: 0.54, green: 0.11, blue: 0.11, alpha: 1)
+
+    private static func serif(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> UIFont {
+        var name = "Georgia"
+        if bold && italic { name = "Georgia-BoldItalic" } else if bold { name = "Georgia-Bold" } else if italic { name = "Georgia-Italic" }
+        return UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
+    }
+
+    init(core: Core) {
+        self.core = core
+        super.init(frame: .zero)
+        backgroundColor = UIColor(white: 0, alpha: 0.55)
+        isHidden = true
+        translatesAutoresizingMaskIntoConstraints = false
+        // Display only: the remote's presses go to the game, which hands them here.
+        // A focusable scroll view would take them for itself.
+        isUserInteractionEnabled = false
+
+        card.backgroundColor = Paperwork.paper
+        card.layer.cornerRadius = 6
+        card.layer.borderWidth = 3
+        card.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+        card.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(card)
+
+        heading.font = Paperwork.serif(34, bold: true)
+        heading.textColor = Paperwork.blue
+        heading.textAlignment = .center
+        heading.numberOfLines = 2
+        body.numberOfLines = 0
+        hint.font = Paperwork.serif(22, italic: true)
+        hint.textColor = Paperwork.ink.withAlphaComponent(0.75)
+        hint.textAlignment = .center
+        scroll.addSubview(body)
+        for v in [heading, scroll, hint] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(v)
+        }
+        body.translatesAutoresizingMaskIntoConstraints = false
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.widthAnchor.constraint(equalToConstant: 1180),
+            card.heightAnchor.constraint(equalToConstant: 900),
+            heading.topAnchor.constraint(equalTo: card.topAnchor, constant: 36),
+            heading.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 60),
+            heading.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -60),
+            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 24),
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 70),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -70),
+            scroll.bottomAnchor.constraint(equalTo: hint.topAnchor, constant: -18),
+            hint.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 40),
+            hint.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -40),
+            hint.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -28),
+            body.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            body.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            body.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Opening and closing
+
+    func open(_ p: Page = .menu) {
+        isHidden = false
+        show(p)
+    }
+
+    func close() {
+        isHidden = true
+    }
+
+    /// The logbook page for a finished trip; it is posted to the logbook kept on
+    /// this Apple TV as it opens.
+    func openLogbook(_ report: [String: Any]) {
+        trip = report
+        Logbook.post(score: report["score"] as? Int ?? 0, direction: report["dir"] as? String ?? "west")
+        open(.logbook)
+    }
+
+    // MARK: The remote
+
+    /// A press while the paperwork is up. Every press is the paperwork's.
+    func handle(_ type: UIPress.PressType) {
+        switch type {
+        case .upArrow, .downArrow:
+            let d = type == .upArrow ? -1 : 1
+            if page == .menu {
+                menuIndex = (menuIndex + d + menuItems.count) % menuItems.count
+                show(.menu)
+            } else {
+                let maxY = max(0, scroll.contentSize.height - scroll.bounds.height)
+                let y = min(maxY, max(0, scroll.contentOffset.y + CGFloat(d) * 160))
+                scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+            }
+        case .select:
+            switch page {
+            case .menu: show(menuItems[menuIndex].1)
+            case .orders:
+                let n = core.takeOrder()
+                show(.orders, note: "Order No. \(n) is in the order book.")
+            case .logbook: closeLogbook()
+            default: break
+            }
+        case .playPause:
+            if page == .orders { show(.book) } else if page == .book { show(.orders) }
+        case .menu:
+            switch page {
+            case .menu: close()
+            case .logbook: closeLogbook()
+            case .book: show(.orders)
+            default: show(.menu)
+            }
+        default: break
+        }
+    }
+
+    private func closeLogbook() {
+        close()
+        onLogbookClosed?()
+    }
+
+    // MARK: Pages
+
+    private func show(_ p: Page, note: String? = nil) {
+        page = p
+        let text = NSMutableAttributedString()
+        switch p {
+        case .menu:
+            heading.text = "Addison Branch · Documents"
+            for (i, item) in menuItems.enumerated() {
+                let on = i == menuIndex
+                var name = item.0
+                if item.1 == .orders {
+                    let n = core.orderBook().count
+                    if n > 0 { name += "  (\(n) in the book)" }
+                }
+                add(text, (on ? "\u{25B6}\u{FE0E}  " : "     ") + name + "\n", size: 40, bold: on, color: on ? Paperwork.blue : Paperwork.ink, space: 22)
+            }
+            hint.text = "Up / down to choose · click to open · Menu to close"
+        case .timetable: timetablePage(text)
+        case .orders: orderPage(text, note: note)
+        case .book: bookPage(text)
+        case .scorecard: scorecardPage(text)
+        case .rulebook: rulebookPage(text)
+        case .logbook: logbookPage(text)
+        }
+        body.attributedText = text
+        scroll.setContentOffset(.zero, animated: false)
+    }
+
+    private func add(_ s: NSMutableAttributedString, _ str: String, size: CGFloat = 26, bold: Bool = false, italic: Bool = false,
+                     color: UIColor = Paperwork.ink, align: NSTextAlignment = .left, space: CGFloat = 6, tabs: [CGFloat] = [],
+                     indent: CGFloat = 0) {
+        let para = NSMutableParagraphStyle()
+        para.alignment = align
+        para.paragraphSpacing = space
+        para.lineSpacing = 3
+        para.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: $0) }
+        para.headIndent = indent
+        s.append(NSAttributedString(string: str, attributes: [
+            .font: Paperwork.serif(size, bold: bold, italic: italic), .foregroundColor: color, .paragraphStyle: para
+        ]))
+    }
+
+    private func timetablePage(_ s: NSMutableAttributedString) {
+        let t = core.timetable()
+        heading.text = t["title"] as? String ?? "Time Table"
+        add(s, (t["effective"] as? String ?? "") + "\n", italic: true, align: .center, space: 20)
+        let tabs: [CGFloat] = [0, 300, 430, 770]
+        add(s, "Station\tMiles\t\(t["south"] as? String ?? "")\t\(t["north"] as? String ?? "")\n", size: 24, bold: true, color: Paperwork.blue, space: 12, tabs: tabs)
+        for stop in t["stops"] as? [[String: Any]] ?? [] {
+            add(s, "\(stop["name"] ?? "")\t\(stop["miles"] ?? "")\t\(stop["south"] ?? "")\t\(stop["north"] ?? "")\n", size: 28, space: 10, tabs: tabs)
+        }
+        add(s, "\nL leave · A arrive · s regular stop\n", size: 22, italic: true, space: 16)
+        for rule in t["rules"] as? [String] ?? [] { add(s, rule + "\n", size: 24, space: 8) }
+        hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
+    private func orderPage(_ s: NSMutableAttributedString, note: String?) {
+        let o = core.orderSheet()
+        heading.text = "Rutland Railway Corporation\nTrain Order No. \(o["no"] ?? "")"
+        add(s, "Addison Sub-Division · east end Leicester Jct. · west end Larrabees Point\n", size: 20, italic: true, align: .center, space: 18)
+        add(s, "Date  \(o["date"] ?? "")        Made at  \(o["madeAt"] ?? "")\n", size: 26, space: 10)
+        add(s, "To  C & E  No. 457 \(o["direction"] ?? "North") at \(o["addressAt"] ?? "")\n\n", size: 26, space: 10)
+        for line in o["lines"] as? [String] ?? [] { add(s, line + "\n", size: 38, bold: true, space: 6) }
+        add(s, "\nEffective  \(o["effective"] ?? "")\n", size: 26, space: 10)
+        add(s, "Conductor and engineman must each have a copy of this order.\n", size: 22, italic: true, space: 10)
+        if let note { add(s, "\n" + note + "\n", size: 26, bold: true, color: Paperwork.green, align: .center) }
+        hint.text = "Click to take this order into the book · Play/Pause for the order book · Menu for the documents"
+    }
+
+    private func bookPage(_ s: NSMutableAttributedString) {
+        let book = core.orderBook()
+        heading.text = "Order Book · \(book.count) order\(book.count == 1 ? "" : "s")"
+        if book.isEmpty { add(s, "No orders taken yet this leg.\n", italic: true, align: .center) }
+        for o in book.reversed() {
+            add(s, "No. \(o["no"] ?? "")   \(o["date"] ?? "")   taken at \(o["checkedAt"] ?? "")\n", size: 24, bold: true, color: Paperwork.blue, space: 4)
+            add(s, (o["lines"] as? [String] ?? []).joined(separator: " ") + "\n", size: 28, space: 22)
+        }
+        hint.text = "Up / down to scroll · Play/Pause for the order sheet · Menu for the documents"
+    }
+
+    private func scorecardPage(_ s: NSMutableAttributedString) {
+        let c = core.scorecard()
+        heading.text = "Running Scorecard · \(c["leg"] ?? "") (\(c["route"] ?? ""))"
+        add(s, "Score  \(c["score"] ?? "")     opened at \(c["start"] ?? 100)\n", size: 36, bold: true, color: Paperwork.blue, align: .center, space: 20)
+        let rows = c["rows"] as? [[String: Any]] ?? []
+        if rows.isEmpty {
+            add(s, "No point events yet on this leg. Whistle for highway crossings, hold the speed limits, and arrive on time.\n", italic: true, align: .center)
+        } else {
+            let tabs: [CGFloat] = [0, 140, 260, 840, 940]
+            add(s, "Time\tMP\tEvent\tPts\tTotal\n", size: 22, bold: true, color: Paperwork.blue, space: 10, tabs: tabs)
+            for r in rows {
+                let pts = (r["points"] as? NSNumber)?.intValue ?? 0
+                let line = NSMutableAttributedString()
+                add(line, "\(r["clock"] ?? "")\t\(r["mp"] ?? "")\t\(r["label"] ?? "")\t", size: 24, space: 8, tabs: tabs, indent: 260)
+                add(line, (pts > 0 ? "+\(pts)" : "\(pts)") + "\t", size: 24, bold: true, color: pts > 0 ? Paperwork.green : Paperwork.red, space: 8, tabs: tabs)
+                add(line, "\(r["total"] ?? "")\n", size: 24, space: 8, tabs: tabs)
+                s.append(line)
+            }
+        }
+        hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
+    private func rulebookPage(_ s: NSMutableAttributedString) {
+        let r = core.rulebook()
+        heading.text = "Rules for Playing the Game"
+        func pairs(_ k: String) -> [[Any]] { r[k] as? [[Any]] ?? [] }
+        add(s, "Stations, in order\n", size: 26, bold: true, space: 6)
+        add(s, pairs("stations").map { "\($0[0])  \($0[1])" }.joined(separator: "   ·   ") + "\n", size: 24, space: 18)
+        add(s, "Definitions\n", size: 26, bold: true, space: 6)
+        for d in pairs("definitions") {
+            add(s, "\(d[0])\t\(d[1])\n", size: 24, space: 6, tabs: [0, 220], indent: 220)
+        }
+        add(s, "\nScoring\n", size: 26, bold: true, space: 6)
+        for p in r["scoring"] as? [String] ?? [] { add(s, p + "\n", size: 24, space: 8) }
+        add(s, "\nAdded points\n", size: 26, bold: true, color: Paperwork.green, space: 6)
+        for a in pairs("added") { add(s, "+\(a[0])\t\(a[1])\n", size: 24, space: 6, tabs: [0, 80], indent: 80) }
+        add(s, "\nSubtracted points\n", size: 26, bold: true, color: Paperwork.red, space: 6)
+        for a in pairs("subtracted") { add(s, "−\(a[0])\t\(a[1])\n", size: 24, space: 6, tabs: [0, 80], indent: 80) }
+        hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
+    private func logbookPage(_ s: NSMutableAttributedString) {
+        heading.text = "Rutland Railroad Company\nLeicester Junction Dispatch Station"
+        add(s, "Trip Complete\n", size: 34, bold: true, color: Paperwork.blue, align: .center, space: 4)
+        add(s, "\(trip["legName"] ?? "") · \(trip["from"] ?? "") to \(trip["to"] ?? "")\n", size: 26, italic: true, align: .center, space: 24)
+        add(s, "Score  \(trip["score"] ?? "")\n", size: 56, bold: true, align: .center, space: 8)
+        add(s, "Branch clock \(trip["clock"] ?? "")\n\n", size: 24, italic: true, align: .center, space: 18)
+        let tabs: [CGFloat] = [0, 420, 700]
+        add(s, "Logbook\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
+        add(s, "Date\tDirection\tScore\n", size: 22, bold: true, space: 6, tabs: tabs)
+        for e in Logbook.entries().suffix(8).reversed() {
+            add(s, "\(e.date)\t\(e.direction)\t\(e.score)\n", size: 24, space: 4, tabs: tabs)
+        }
+        hint.text = "Click or Menu to close the logbook and start the next leg"
+    }
+}
+
+/// The logbook kept on this Apple TV: one line per completed trip.
+enum Logbook {
+    struct Entry { let date: String, direction: String, score: Int }
+    private static let key = "addison_branch_logbook"
+
+    static func post(score: Int, direction: String) {
+        var list = UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
+        list.append(["at": Date().timeIntervalSince1970, "score": score, "direction": direction])
+        UserDefaults.standard.set(list, forKey: key)
+    }
+
+    static func entries() -> [Entry] {
+        let f = DateFormatter()
+        f.dateFormat = "MMM d, yyyy  h:mm a"
+        return (UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []).map {
+            Entry(date: f.string(from: Date(timeIntervalSince1970: $0["at"] as? Double ?? 0)),
+                  direction: ($0["direction"] as? String) == "east" ? "Eastbound" : "Westbound",
+                  score: $0["score"] as? Int ?? 0)
+        }
+    }
+}

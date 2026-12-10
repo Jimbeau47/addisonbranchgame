@@ -9,6 +9,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private lazy var sound = Sound(urls: core.sounds())
     private var whistleRate: Float = 1
     private var holds: [UIPress.PressType: DispatchWorkItem] = [:]
+    private lazy var paperwork = Paperwork(core: core)
+    private var logbookShown = false
     private let scene = SCNScene()
     /// The engine piece: the cameras ride on it.
     private var loco = SCNNode()
@@ -48,15 +50,57 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scnView.pointOfView = cameras[0].node
 
         input.onThrow = { [weak self] in self?.pendingThrow = true }
-        input.onCamera = { [weak self] d in self?.switchCamera(by: d) }
+        input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
+        input.isHeld = { [weak self] in self?.paperwork.isOpen == true }
+        input.onDocuments = { [weak self] in self?.toggleDocuments() }
         input.onWhistle = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.paperwork.isOpen else { return }
             self.core.blowWhistle()
             self.sound.whistle(rate: self.whistleRate)
         }
-        input.onBell = { [weak self] in self?.sound.ring("bell") }
+        input.onBell = { [weak self] in if self?.paperwork.isOpen == false { self?.sound.ring("bell") } }
         _ = sound
+
+        // The paperwork: a swipe down on the Siri Remote, the gamepad's Options
+        // button or Tab brings it up.
+        view.addSubview(paperwork)
+        NSLayoutConstraint.activate([
+            paperwork.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            paperwork.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            paperwork.topAnchor.constraint(equalTo: view.topAnchor),
+            paperwork.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        paperwork.onLogbookClosed = { [weak self] in
+            guard let self else { return }
+            let leg = self.core.nextLeg()
+            self.logbookShown = false
+            self.input.setReverser(leg == "east" ? -1 : 1)
+            self.input.shut()
+            self.flash(leg == "east" ? "Eastbound leg: LP to LJ" : "Westbound leg: LJ to LP")
+        }
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
+        swipe.direction = .down
+        view.addGestureRecognizer(swipe)
+
+        // A test run can open on a document: AB_DOCS=orders
+        let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
+                                                 "book": .book, "scorecard": .scorecard, "rulebook": .rulebook]
+        if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
+            DispatchQueue.main.async { self.paperwork.open(page) }
+        }
+    }
+
+    @objc private func swipedDown() {
+        if !paperwork.isOpen { paperwork.open() }
+    }
+
+    private func toggleDocuments() {
+        if paperwork.isOpen {
+            if paperwork.page != .logbook { paperwork.close() }
+        } else {
+            paperwork.open()
+        }
     }
 
     /// The Siri Remote's centre and Play/Pause tell a click from a hold: a click
@@ -79,9 +123,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if paperwork.isOpen || presses.contains(where: { $0.type == .menu && paperworkJustClosed }) { return }
         var handled = false
         for press in presses {
-            switch press.type {
+            switch kind(press) {
             case .select: endHold(.select) { input.whistle() }; handled = true
             case .playPause: endHold(.playPause) { input.flipReverser() }; handled = true
             default: break
@@ -96,10 +141,35 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     }
 
     // Siri Remote clicks and arrow keys. Menu is left alone, so it still leaves the app.
+    /// A key on a keyboard is read as the remote button it stands for: the arrows,
+    /// Return for the centre click, Escape for Menu, P for Play/Pause.
+    private func kind(_ press: UIPress) -> UIPress.PressType {
+        guard let key = press.key else { return press.type }
+        switch key.keyCode {
+        case .keyboardUpArrow: return .upArrow
+        case .keyboardDownArrow: return .downArrow
+        case .keyboardLeftArrow: return .leftArrow
+        case .keyboardRightArrow: return .rightArrow
+        case .keyboardReturnOrEnter: return .select
+        case .keyboardEscape: return .menu
+        case .keyboardP: return .playPause
+        default: return press.type
+        }
+    }
+
+    /// Menu that closed the paperwork is not also the Menu that leaves the app.
+    private var paperworkJustClosed = false
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if paperwork.isOpen {
+            presses.forEach { paperwork.handle(kind($0)) }
+            paperworkJustClosed = !paperwork.isOpen
+            return
+        }
+        paperworkJustClosed = false
         var handled = false
         for press in presses {
-            switch press.type {
+            switch kind(press) {
             case .upArrow: input.notch(1); handled = true
             case .downArrow: input.notch(-1); handled = true
             case .leftArrow: switchCamera(by: -1); handled = true
@@ -222,7 +292,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     }
 
     private func buildHud() {
-        for (label, size) in [(hud, CGFloat(38)), (note, 34), (help, 24)] {
+        for (label, size) in [(note, CGFloat(34)), (help, 24)] {
             label.font = .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
             label.textColor = .white
             label.shadowColor = UIColor(white: 0, alpha: 0.7)
@@ -231,20 +301,23 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "RT throttle · LT brake · D-pad up/down throttle notch, left/right view · left stick throttle lever · A throw switch ahead · B reverser · X whistle · Y bell · LB/RB view\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · click centre whistle, hold it to throw switch · Play/Pause reverser, hold it for bell"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents"
         help.textColor = UIColor(white: 1, alpha: 0.85)
-        // The score badge, top right: the trip score and the branch clock.
-        badge.font = .monospacedDigitSystemFont(ofSize: 40, weight: .bold)
-        badge.textColor = UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)
-        badge.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
-        badge.textAlignment = .center
-        badge.numberOfLines = 2
-        badge.layer.cornerRadius = 18
-        badge.layer.borderWidth = 4
-        badge.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
-        badge.clipsToBounds = true
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(badge)
+        // Two small badges in the top corners: the speed, direction, throttle
+        // and brake on the left; the trip score and the branch clock on the right.
+        for b in [hud, badge] {
+            b.font = .monospacedDigitSystemFont(ofSize: 40, weight: .bold)
+            b.textColor = UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)
+            b.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
+            b.textAlignment = .center
+            b.numberOfLines = 2
+            b.layer.cornerRadius = 18
+            b.layer.borderWidth = 4
+            b.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+            b.clipsToBounds = true
+            b.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(b)
+        }
         // Point bursts stack under it and fade away.
         bursts.axis = .vertical
         bursts.alignment = .trailing
@@ -253,17 +326,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         view.addSubview(bursts)
 
         NSLayoutConstraint.activate([
-            badge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -90),
-            badge.topAnchor.constraint(equalTo: view.topAnchor, constant: 60),
+            badge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            badge.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
             badge.widthAnchor.constraint(equalToConstant: 300),
             badge.heightAnchor.constraint(equalToConstant: 130),
+            hud.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
+            hud.widthAnchor.constraint(equalToConstant: 300),
+            hud.heightAnchor.constraint(equalToConstant: 130),
             bursts.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -90),
             bursts.topAnchor.constraint(equalTo: badge.bottomAnchor, constant: 24),
-            hud.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 90),
-            hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 60),
             note.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             note.topAnchor.constraint(equalTo: view.topAnchor, constant: 60),
             help.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 90),
+            help.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -90),
             help.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
         ])
     }
@@ -290,12 +366,6 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         UIView.animate(withDuration: 0.6, delay: 3.1) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
     }
 
-    private static func clockText(_ minutes: Double) -> String {
-        let m = Int(minutes) % (24 * 60)
-        let h = m / 60
-        return String(format: "%d:%02d %@", h % 12 == 0 ? 12 : h % 12, m % 60, h < 12 ? "AM" : "PM")
-    }
-
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         let dt = last == 0 ? 0 : min(0.1, time - last)
         last = time
@@ -311,13 +381,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             }
         }
 
-        let p = core.step(dt: dt, throttle: Double(throttle) * 100, brake: Double(brake) * 100, reverser: input.reverser)
+        // The run stands still while the paperwork is up.
+        let held = paperwork.isOpen && paperwork.page != .logbook
+        let p = core.step(dt: held ? 0 : dt, throttle: Double(throttle) * 100, brake: Double(brake) * 100, reverser: input.reverser)
+        if p.tripDone && !logbookShown {
+            logbookShown = true
+            let report = core.tripReport()
+            DispatchQueue.main.async { self.paperwork.openLogbook(report) }
+        }
         if p.bang { flash("Bump! Out of rail") }
         whistleRate = Float(p.timeScale)
         let events = p.events
         let working = p.moving && !p.yard.isEmpty
         let score = p.score
-        let clock = GameViewController.clockText(p.clock)
+        let clock = p.clockText
 
         if pieces.isEmpty {
             loco.position = SCNVector3(Float(p.x), 0.62, Float(p.z))
@@ -337,9 +414,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         overhead.position = SCNVector3(Float(p.x) - 180, 520, Float(p.z) + 260)
 
-        let status = String(format: "%2.0f mph   MP %.2f   %@\nThrottle %3.0f%%   Brake %3.0f%%   %@",
-                            abs(p.mph), p.mp, input.reverser > 0 ? "Forward" : "Reverse",
-                            throttle * 100, brake * 100, p.track == "main" ? "Main line" : p.track)
+        let status = String(format: "%.0f mph  %@\nT %.0f%%  B %.0f%%",
+                            abs(p.mph), input.reverser > 0 ? "F" : "B",
+                            throttle * 100, brake * 100)
         let station = p.station
         let msg = Date() < messageUntil ? message : ""
         DispatchQueue.main.async {
