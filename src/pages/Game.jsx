@@ -37,6 +37,7 @@ import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
 import useWorkExtra from "@/hooks/useWorkExtra";
 import { limitsForExtra, mergeLimits } from "@/lib/workExtra";
+import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { formatClock } from "@/data/timetable";
 import downloadScreenshot from "@/lib/screenshot";
@@ -752,23 +753,14 @@ export default function Game() {
   }, [runReset, legDir]);
 
   useEffect(() => {
-    if (!signedIn || Math.abs(telemetry.v) > 0.15) return;
-    const passengerCar =
-      placed.find((u) => u.id === "combine" && u.attached) ||
-      placed.find((u) => u.id === "caboose" && u.attached);
-    if (!passengerCar) return;
-    const originKey = legDir === "east" ? "larrabee" : "leicester";
-    for (const [key, st] of Object.entries(STATIONS)) {
-      if (key === originKey || combineSpottedStations.current.has(key)) continue;
-      if (Math.abs(passengerCar.mp - st.mp) * 5280 <= SPOT_FT) {
-        combineSpottedStations.current.add(key);
-        const carLabel = passengerCar.id === "combine" ? "Combine" : "Caboose";
-        scoring.add(5, `${carLabel} spotted at ${st.name}`);
-        toast({
-          title: `${carLabel} spotted (+5 pts)`,
-          description: `Within 20 ft of ${st.name} (MP ${st.mp.toFixed(2)})`
-        });
-      }
+    if (!signedIn) return;
+    for (const s of passengerSpots(placed, legDir, combineSpottedStations.current, telemetry.v)) {
+      combineSpottedStations.current.add(s.key);
+      scoring.add(5, `${s.label} spotted at ${s.name}`);
+      toast({
+        title: `${s.label} spotted (+5 pts)`,
+        description: `Within ${SPOT_FT} ft of ${s.name} (MP ${STATIONS[s.key].mp.toFixed(2)})`
+      });
     }
   }, [signedIn, telemetry.v, placed, legDir, scoring, toast]);
 

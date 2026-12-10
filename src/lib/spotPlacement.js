@@ -87,6 +87,28 @@ export function industryMp(stationKey, car) {
   return hit && hit.mp != null ? hit.mp : null;
 }
 
+// The building a car of this sort is worked at, as the plan draws it — its
+// milepost, and how far north (-) or south (+) of the main line its face is —
+// so a marker can stand between the rails and the door.
+export function industryBuilding(stationKey, car) {
+  if (!stationKey || !car) return null;
+  const hit = industryFor(stationKey, stationBuildings(stationKey), { ...car, status: "delivered" });
+  return hit ? faceOf(hit) : null;
+}
+
+// The station's depot, where the combine is spotted for the passengers.
+export function depotBuilding(stationKey) {
+  const hit = stationBuildings(stationKey).find((b) => b.kind === "depot");
+  return hit ? faceOf(hit) : null;
+}
+
+function faceOf(b) {
+  const top = b.y - MAIN_Y;
+  // The face toward the rails: the near edge of the building on its side.
+  const face = top < 0 ? top + b.d : top;
+  return { name: b.name, kind: b.kind, mp: b.mp, face };
+}
+
 export function spotCars(stationKey, tracks = [], cars = []) {
   if (cars.length === 0) return [];
   const buildings = stationBuildings(stationKey);

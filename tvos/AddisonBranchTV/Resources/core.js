@@ -3150,6 +3150,28 @@ var AB = (function(exports) {
 		});
 		return hit && hit.mp != null ? hit.mp : null;
 	}
+	function industryBuilding(stationKey, car) {
+		if (!stationKey || !car) return null;
+		const hit = industryFor(stationKey, stationBuildings(stationKey), {
+			...car,
+			status: "delivered"
+		});
+		return hit ? faceOf(hit) : null;
+	}
+	function depotBuilding(stationKey) {
+		const hit = stationBuildings(stationKey).find((b) => b.kind === "depot");
+		return hit ? faceOf(hit) : null;
+	}
+	function faceOf(b) {
+		const top = b.y - 270;
+		const face = top < 0 ? top + b.d : top;
+		return {
+			name: b.name,
+			kind: b.kind,
+			mp: b.mp,
+			face
+		};
+	}
 	function spotCars(stationKey, tracks = [], cars = []) {
 		if (cars.length === 0) return [];
 		const buildings = stationBuildings(stationKey);
@@ -4062,6 +4084,65 @@ var AB = (function(exports) {
 			crew
 		};
 	}
+	// src/lib/spotMarks.js
+	var SET_BACK_FT = 9;
+	var laneOf = (b) => b ? b.face - Math.sign(b.face || -1) * SET_BACK_FT : -14;
+	var within = (u, mp) => u && Math.abs(u.mp - mp) * 5280 <= 20;
+	function passengerCar(placed) {
+		return placed.find((u) => u.id === "combine" && u.attached) || placed.find((u) => u.id === "caboose" && u.attached) || null;
+	}
+	var originOf = (dir) => dir === "east" ? "larrabee" : "leicester";
+	function passengerSpots(placed, dir, done, mph) {
+		if (Math.abs(mph) > .15) return [];
+		const car = passengerCar(placed);
+		if (!car) return [];
+		return Object.entries(STATIONS).filter(([key, st]) => key !== originOf(dir) && !done.has(key) && within(car, st.mp)).map(([key, st]) => ({
+			key,
+			name: st.name,
+			label: car.id === "combine" ? "Combine" : "Caboose"
+		}));
+	}
+	function spotMarks(cars, placed, dir, done = /* @__PURE__ */ new Set()) {
+		const byId = new Map(placed.map((u) => [u.id, u]));
+		const out = [];
+		for (const c of legCars(cars, dir)) {
+			if (!c.dest || c.status === "delivered" || c.status === "waiting") continue;
+			const mp = c.destMp != null ? c.destMp : industryMp(c.dest, c);
+			if (mp == null) continue;
+			out.push({
+				key: `car-${c.id}`,
+				kind: "car",
+				label: String(c.number),
+				mp,
+				lat: laneOf(industryBuilding(c.dest, c)),
+				on: within(byId.get(c.id), mp)
+			});
+		}
+		const shared = /* @__PURE__ */ new Map();
+		for (const m of out.splice(0)) {
+			const at = `${m.mp.toFixed(4)}|${Math.round(m.lat)}`;
+			const had = shared.get(at);
+			if (had) {
+				had.label = `${had.label} · ${m.label}`;
+				had.on = had.on || m.on;
+			} else shared.set(at, m);
+		}
+		out.push(...shared.values());
+		const car = passengerCar(placed);
+		for (const [key, st] of Object.entries(STATIONS)) {
+			if (key === originOf(dir) || done.has(key)) continue;
+			const depot = depotBuilding(key);
+			out.push({
+				key: `depot-${key}`,
+				kind: "depot",
+				label: car && car.id === "caboose" ? "Caboose" : "Combine",
+				mp: st.mp,
+				lat: laneOf(depot),
+				on: within(car, st.mp)
+			});
+		}
+		return out;
+	}
 	// src/data/workTrain.js
 	var WORK_ENGINE = {
 		number: "74",
@@ -4588,6 +4669,7 @@ var AB = (function(exports) {
 	var drawn = [];
 	var happened = [];
 	var picked = null;
+	var paidDepots = /* @__PURE__ */ new Set();
 	var fresh = [];
 	var history = [];
 	var keeper = createScoreKeeper({ onEvent: (e) => {
@@ -4674,6 +4756,7 @@ var AB = (function(exports) {
 			}]
 		};
 		picked = null;
+		paidDepots = /* @__PURE__ */ new Set();
 		happened = [];
 		yard.prepare(sim, turnouts);
 		yard.settle(0, sim, turnouts);
@@ -4775,6 +4858,10 @@ var AB = (function(exports) {
 			clockMinutes: clock,
 			direction
 		});
+		if (!trip) for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
+			paidDepots.add(s.key);
+			keeper.add(5, `${s.label} spotted at ${s.name}`);
+		}
 		const events = fresh;
 		fresh = [];
 		const prev = lastMp;
@@ -5079,6 +5166,45 @@ var AB = (function(exports) {
 			z: p.z
 		};
 	}
+	function along(track, mp) {
+		const p = onTrack(track, mp);
+		const q = onTrack(track, mp + .001);
+		const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+		return {
+			x: p.x,
+			z: p.z,
+			tx: (q.x - p.x) / len,
+			tz: (q.z - p.z) / len
+		};
+	}
+	function brakemanAt() {
+		const bars = yard.drawbars();
+		const d = bars.find((x) => x.key === picked) || bars[0];
+		if (!d) return null;
+		const a = yard.placed.find((u) => u.id === d.pair[0]);
+		const b = yard.placed.find((u) => u.id === d.pair[1]);
+		if (!a || !b) return null;
+		const sign = Math.sign(b.mp - a.mp) || 1;
+		return {
+			...along(a.track, a.mp + sign * (a.len / 2 + .5) / 5280),
+			picked: d.key === picked
+		};
+	}
+	function spots() {
+		return spotMarks(yard.cars, yard.placed, yard.direction, paidDepots).map((m) => {
+			const w = world(m.mp, m.lat);
+			return {
+				key: m.key,
+				kind: m.kind,
+				label: m.label,
+				x: w.x,
+				z: w.z,
+				tx: w.tx,
+				tz: w.tz,
+				on: m.on
+			};
+		});
+	}
 	function waybills() {
 		return billOrder(legCars(yard.cars, yard.direction), yard.direction).map((c, i) => {
 			const date = billedOn(c);
@@ -5115,6 +5241,7 @@ var AB = (function(exports) {
 		return rankForPlays(plays);
 	}
 	exports.blowWhistle = blowWhistle;
+	exports.brakemanAt = brakemanAt;
 	exports.crew = crew;
 	exports.cutPicked = cutPicked;
 	exports.drawList = drawList;
@@ -5132,6 +5259,7 @@ var AB = (function(exports) {
 	exports.setRate = setRate;
 	exports.sideLines = sideLines;
 	exports.sounds = sounds;
+	exports.spots = spots;
 	exports.startScore = startScore;
 	exports.stationNote = stationNote;
 	exports.stations = stations;

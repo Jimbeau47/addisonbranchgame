@@ -15,6 +15,7 @@ import { createScoreKeeper } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
+import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt, limitsForExtra } from "@/lib/workExtra";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -27,6 +28,8 @@ let drawn = [];
 let happened = [];
 // The coupler the crew has picked to open: a key into the drawbars.
 let picked = null;
+// The depots the combine has already been spotted at on this leg.
+let paidDepots = new Set();
 
 // The trip score, kept by the web game's own rules, and the point events paid
 // since the app last asked.
@@ -132,6 +135,7 @@ function makeUp(startMp) {
   const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
   sim = { mp: start, v: 0, track: null, pol, path: [{ track: null, from: start - pol * 0.35, to: start }] };
   picked = null;
+  paidDepots = new Set();
   happened = [];
   yard.prepare(sim, turnouts);
   yard.settle(0, sim, turnouts);
@@ -221,6 +225,13 @@ export function step(dt, throttle, brake, reverser) {
     }
   }
   keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction });
+  // The combine stopped at a depot along the way, as the web game pays it.
+  if (!trip) {
+    for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
+      paidDepots.add(s.key);
+      keeper.add(5, `${s.label} spotted at ${s.name}`);
+    }
+  }
   const events = fresh;
   fresh = [];
 
@@ -513,6 +524,37 @@ export function pickedAt() {
   const mp = a.mp + (sign * (a.len / 2 + 0.5)) / 5280;
   const p = onTrack(a.track, mp);
   return { x: p.x, z: p.z };
+}
+
+// The way the track runs at a milepost on a track, for markers and cameras.
+function along(track, mp) {
+  const p = onTrack(track, mp);
+  const q = onTrack(track, mp + 0.001);
+  const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+  return { x: p.x, z: p.z, tx: (q.x - p.x) / len, tz: (q.z - p.z) / len };
+}
+
+// Where the brakeman stands: at the picked coupler, or with none picked at the
+// first one behind the engine. Null when the engine has no train.
+export function brakemanAt() {
+  const bars = yard.drawbars();
+  const d = bars.find((x) => x.key === picked) || bars[0];
+  if (!d) return null;
+  const a = yard.placed.find((u) => u.id === d.pair[0]);
+  const b = yard.placed.find((u) => u.id === d.pair[1]);
+  if (!a || !b) return null;
+  const sign = Math.sign(b.mp - a.mp) || 1;
+  return { ...along(a.track, a.mp + (sign * (a.len / 2 + 0.5)) / 5280), picked: d.key === picked };
+}
+
+// The spots still to be worked on this leg, beside the rails: one for each car
+// the waybills set out and one at each depot for the combine. `on` is true while
+// the car stands on its spot.
+export function spots() {
+  return spotMarks(yard.cars, yard.placed, yard.direction, paidDepots).map((m) => {
+    const w = world(m.mp, m.lat);
+    return { key: m.key, kind: m.kind, label: m.label, x: w.x, z: w.z, tx: w.tx, tz: w.tz, on: m.on };
+  });
 }
 
 // The waybills, one for each car on this leg, in the order they will be worked,

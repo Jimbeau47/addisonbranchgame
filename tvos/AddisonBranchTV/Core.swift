@@ -157,6 +157,36 @@ final class Core {
         return SIMD2(Float(r.forProperty("x").toDouble()), Float(r.forProperty("z").toDouble()))
     }
 
+    /// Where the brakeman stands: the picked coupler, or the first behind the
+    /// engine; with the way the track runs there.
+    func brakemanAt() -> (at: SIMD2<Float>, along: SIMD2<Float>, picked: Bool)? {
+        guard let r = ab.invokeMethod("brakemanAt", withArguments: []), r.isObject else { return nil }
+        func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
+        return (SIMD2(f("x"), f("z")), SIMD2(f("tx"), f("tz")), r.forProperty("picked").toBool())
+    }
+
+    /// A spot still to be worked: a car's door, or a depot for the combine.
+    struct Spot {
+        let key: String
+        let depot: Bool
+        let label: String
+        let at: SIMD2<Float>
+        let along: SIMD2<Float>
+        let on: Bool
+    }
+
+    func spots() -> [Spot] {
+        let list = ab.invokeMethod("spots", withArguments: [])
+        let count = Int(list?.forProperty("length").toInt32() ?? 0)
+        return (0..<count).compactMap { i in
+            guard let s = list?.atIndex(i) else { return nil }
+            func f(_ k: String) -> Float { Float(s.forProperty(k).toDouble()) }
+            return Spot(key: s.forProperty("key").toString(), depot: s.forProperty("kind").toString() == "depot",
+                        label: s.forProperty("label").toString(), at: SIMD2(f("x"), f("z")),
+                        along: SIMD2(f("tx"), f("tz")), on: s.forProperty("on").toBool())
+        }
+    }
+
     /// How every switch is lined: id to "main" or "siding".
     func turnouts() -> [String: String] {
         (ab.invokeMethod("turnoutStates", withArguments: [])?.toDictionary() as? [String: String]) ?? [:]
