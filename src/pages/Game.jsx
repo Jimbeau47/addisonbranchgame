@@ -745,14 +745,6 @@ export default function Game() {
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}
-    try {
-      const raw = localStorage.getItem("addison_branch_logbook");
-      const list = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir });
-        localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
-      }
-    } catch {}
     base44.entities.LogbookEntry.create({
       name: crewName || "Crew member",
       played_at: at.toISOString(),
