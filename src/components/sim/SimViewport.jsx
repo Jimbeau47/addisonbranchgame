@@ -9,7 +9,6 @@ import StationWorldView from "@/components/sim/StationWorldView";
 import WeatherFX from "@/components/sim/WeatherFX";
 import LineWorldView from "@/components/sim/LineWorldView";
 import TracksidePass from "@/components/sim/TracksidePass";
-import StationWorkOverlay from "@/components/sim/StationWorkOverlay";
 import SlowDownWarning from "@/components/sim/SlowDownWarning";
 import TrainView3D from "@/components/sim/TrainView3D";
 
@@ -27,7 +26,7 @@ const VIEW_LABELS = {
   rear: "BACK \u00B7 FROM THE LAST CAR"
 };
 
-export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, onSpot, onPull, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
+export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
   const moving = Math.abs(mph) > 0.3;
   const amp = Math.min(1, Math.abs(mph) / 30) * 2.2;
 
@@ -76,7 +75,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
           reverser={reverser}
         />
         <SlowDownWarning mph={mph} />
-        <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
       </section>
     );
   }
@@ -104,7 +102,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
         </div>
         <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="3D · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
         <SlowDownWarning mph={mph} />
-        <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
       </section>
     );
   }
@@ -114,7 +111,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-neutral-900 shadow-2xl ring-1 ring-white/10">
         <SatelliteView mp={mp} units={mapUnits} />
         <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="MAP · ADDISON BRANCH" atStation={atStation} moves={moves} reverser={reverser} />
-        <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
       </section>
     );
   }
@@ -230,7 +226,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
         moves={moves}
         reverser={reverser}
       />
-      <StationWorkOverlay atStation={atStation} cars={cars} onSpot={onSpot} onPull={onPull} />
     </section>
   );
 }

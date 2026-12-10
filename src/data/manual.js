@@ -337,7 +337,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "A car is onboard when it is coupled in your train, waiting when it stands at its loading point for you to pull, standing when it has been cut off and left on the rails, and delivered when it has been set out at its destination. The day is worked when every car reads delivered."
+              "A car is onboard when it is coupled in your train, waiting when it stands at its loading point for you to pull, standing when it has been cut off and left on the rails, and delivered when it was left standing at its destination's industry as the train left that station. The day is worked when every car reads delivered."
           },
           {
             t: "note",
@@ -353,14 +353,15 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "A station can only be worked from a stand. Bring the engine to rest within about 260 feet of the station, under one mile an hour, and the station's work panel opens over the view."
+              "Every car is moved by the engine. Nothing is lifted on or off the train for you: the panel beside the view only notes the work the waybills call for here."
           },
           {
             t: "ol",
             items: [
-              "Pull any car waiting at the station that is billed onward from here. It is made onto the train behind the engine, ahead of the rest of the consist.",
-              "Set out any car in the train whose destination is this station. It is left at its industry and comes off the train.",
-              "Read the waybills before you move: a car set out at the wrong station is not delivered, and it will have to be picked up again."
+              "To pick up a car waiting here, line the switches and bring the train up to it at 7 mph or less. It couples on and is made onto that end of the train.",
+              "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
+              "The work is judged when the train leaves the station: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −5 otherwise. Until then you can couple back on and move it.",
+              "A car left at the wrong station is not delivered; it has to be picked up again."
             ]
           },
           {

@@ -19,7 +19,8 @@ import { trackKey } from "@/lib/routing";
 import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
 import { stationInDetailRange } from "@/lib/stationProximity";
 import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, cutAway, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
-import { spottedUnits, industryMp } from "@/lib/spotPlacement";
+import { spottedUnits } from "@/lib/spotPlacement";
+import { judgeSetOuts } from "@/lib/setOuts";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";
@@ -516,8 +517,9 @@ export default function Game() {
     const waybills = string.map((u) => u.waybill).filter(Boolean);
     if (waybills.length) {
       const picked = new Set(waybills);
-      // A car already set out keeps its delivery: coupling to it again only moves it.
-      setCars((cs) => cs.map((c) => (picked.has(c.id) && c.status !== "delivered" ? { ...c, status: "onboard", location: null } : c)));
+      // Coupling to a car puts it back on the train, even one already set out:
+      // it only counts as delivered while it stands at its industry.
+      setCars((cs) => cs.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c)));
     }
     setCoupledId(id);
     if (closing) fireImpact();
@@ -670,6 +672,36 @@ export default function Game() {
   scoringRef.current = scoring;
   const score = scoring.score;
 
+  // As the train leaves a station the crew's work there is looked over: each car
+  // of its waybills left standing there is set out and judged where it stands.
+  // A car is only ever scored once a leg. Returns the points it made.
+  const judged = useRef(new Set());
+  useEffect(() => {
+    judged.current = new Set();
+  }, [runReset]);
+  const lookOverSetOuts = (key) => {
+    const found = judgeSetOuts(key, cars, placed);
+    if (!found.length) return 0;
+    let points = 0;
+    found.forEach((j) => {
+      if (judged.current.has(j.id)) return;
+      judged.current.add(j.id);
+      scoring.spotted(j.correct);
+      points += j.correct ? 5 : -5;
+    });
+    const done = new Set(found.map((j) => j.id));
+    setCars((cs) => cs.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c)));
+    return points;
+  };
+  const leftStation = useRef(stationKey);
+  useEffect(() => {
+    const prev = leftStation.current;
+    leftStation.current = stationKey;
+    if (prev && prev !== stationKey) lookOverSetOuts(prev);
+    // Only the station changing matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stationKey]);
+
 
   const combineSpottedStations = useRef(new Set());
   useEffect(() => {
@@ -700,14 +732,16 @@ export default function Game() {
   // A completed trip is posted to the logbook, and the run is held while the crew
   // reads their page; closing it opens the next leg at 100 again.
   const completeLeg = (dir) => {
+    // The end of the line is a station too: what was set out there counts.
+    const final = score + lookOverSetOuts(stationKey);
     const at = new Date();
     setPaused(true);
-    setTripReport({ dir, score, at });
+    setTripReport({ dir, score: final, at });
     try {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score, direction: dir });
+        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir });
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}
@@ -715,7 +749,7 @@ export default function Game() {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score, direction: dir });
+        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir });
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}
@@ -723,11 +757,11 @@ export default function Game() {
       name: crewName || "Crew member",
       played_at: at.toISOString(),
       position: crewPosition,
-      score
+      score: final
     }).catch(() => {
       // The run still stands even if the page cannot be posted.
     });
-    base44.analytics.track({ eventName: "railroad_trip_complete", properties: { direction: dir, score } });
+    base44.analytics.track({ eventName: "railroad_trip_complete", properties: { direction: dir, score: final } });
   };
 
   const closeTripReport = () => {
@@ -856,69 +890,6 @@ export default function Game() {
     [telemetry.v, telemetry.pol, telemetry.track, telemetry.mp, reverser, throwTurnout]
   );
 
-  // Setting a car out never moves it: it is left standing on the rail it is on,
-  // right where the crew stopped it. A car still coupled to the train can only be
-  // set out from the end of the train — the drawbar between it and the engine is
-  // opened and the car is left there. A car with more cars coupled beyond it has
-  // to be cut off at the coupler first, as it would on the real railroad; it is
-  // never pulled out of the middle of the train with the rest closing up.
-  const spot = (carId) => {
-    const c = cars.find((x) => x.id === carId);
-    if (!c) return;
-    const where = equipment.find((u) => u.id === carId);
-    if (!where) {
-      toast({ title: `Car ${carId} is not here`, description: "Bring it to the industry on the train first." });
-      return;
-    }
-    let left = null;
-    if (where.attached) {
-      if (Math.abs(telemetry.v) > 0.3) {
-        toast({ title: "Stop the train first", description: `Car ${carId} is set out with the train standing.` });
-        return;
-      }
-      const at = trainOrder.indexOf(carId);
-      const locoAt = trainOrder.indexOf("loco");
-      const beyond = (at > locoAt ? trainOrder.slice(at + 1) : trainOrder.slice(0, at)).filter(
-        (id) => standing[id] == null
-      );
-      if (beyond.length) {
-        toast({
-          title: `Car ${carId} is not on the end of the train`,
-          description: "Cut it off at the coupler on the far side first, then set it out."
-        });
-        return;
-      }
-      // Left on its own rail, a drawbar's clearance away from the train so the
-      // engine does not pick it straight back up.
-      left = cutAway(where, CUT_GAP_FT, turnouts);
-    }
-    setCars((cs) => cs.map((x) => (x.id === carId ? { ...x, status: "delivered", location: x.dest } : x)));
-    if (left) {
-      setStanding((s) => ({ ...s, [carId]: { mp: left.mp, track: left.track } }));
-      setTrainOrder((order) => order.filter((id) => id !== carId));
-    }
-    // The spot is judged against the industry milepost the waybill calls for, at
-    // the place the car is actually left.
-    const spotMp = left ? left.mp : where.mp;
-    const target = c.destMp != null ? c.destMp : industryMp(c.dest, c);
-    scoring.spotted(target != null && Math.abs(spotMp - target) * 5280 <= SPOT_FT);
-    toast({ title: `Set out car ${carId}`, description: STATIONS[c.dest].name });
-    base44.analytics.track({ eventName: "railroad_spot", properties: { car: carId, station: c.dest } });
-  };
-  // A car waiting at its industry is only taken on by coupling to it: the train is
-  // brought up to it on the rails it stands on. It never jumps onto the train.
-  const pull = (carId) => {
-    const c = cars.find((x) => x.id === carId);
-    if (!c) return;
-    if (trainOrder.includes(carId) && standing[carId] == null) {
-      toast({ title: `Car ${carId} is already on the train`, description: STATIONS[c.origin].name });
-      return;
-    }
-    toast({
-      title: `Couple on to car ${carId}`,
-      description: "Line the switches and bring the train up to the car at 7 mph or less to pick it up."
-    });
-  };
   // Cutting at a coupler sets free the piece away from the engine — everything
   // ahead of the coupler, or everything behind it, engine or car — and leaves it
   // standing on the rails where it was cut, a little clear of the train, so the
@@ -1005,7 +976,7 @@ export default function Game() {
     const waybills = piece.filter((id) => cars.some((c) => c.id === id));
     if (waybills.length) {
       const ids = new Set(waybills);
-      setCars((cs) => cs.map((x) => (ids.has(x.id) && x.status !== "delivered" ? { ...x, status: "standing", location: at } : x)));
+      setCars((cs) => cs.map((x) => (ids.has(x.id) ? { ...x, status: "standing", location: at } : x)));
     }
     const where = stationKey ? `at ${STATIONS[stationKey].name}` : `on the line at MP ${firstCut.mp.toFixed(2)}`;
     toast({
@@ -1176,8 +1147,6 @@ export default function Game() {
             onTurnout={throwTurnout}
             onUncouple={uncouple}
             couplerKey={couplerKey}
-            onSpot={spot}
-            onPull={pull}
             recenter={planRecenters}
             planFit={planFit}
             planPanned={planPanned}
@@ -1208,7 +1177,7 @@ export default function Game() {
           <DialogHeader>
             <DialogTitle>Waybills & Schematic</DialogTitle>
           </DialogHeader>
-          <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
+          <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
         </DialogContent>
       </Dialog>
 
@@ -1236,7 +1205,7 @@ export default function Game() {
         title="Waybills"
         onClose={() => setDocView(null)}
       >
-        <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} onSpot={spot} onPull={pull} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
+        <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
       </PlanDocumentViewer>
 
       <TrainOrdersPanel

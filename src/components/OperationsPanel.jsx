@@ -10,7 +10,7 @@ import StationWork from "@/components/ops/StationWork";
 // `plan` carries what the station plans need to show the yard as it stands —
 // the equipment, how the switches are lined, the track the train is on — so a
 // station named on the schematic opens its own plan over the waybills.
-export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, onPull, direction = "west", onStartRun, plan = null }) {
+export default function OperationsPanel({ cars, consist, mp, atStation, direction = "west", onStartRun, plan = null }) {
   const [peek, setPeek] = useState(null);
   const dirCars = cars.filter((c) => !c.direction || c.direction === direction);
   const delivered = dirCars.filter((c) => c.status === "delivered").length;
@@ -72,7 +72,7 @@ export default function OperationsPanel({ cars, consist, mp, atStation, onSpot, 
       <WaybillStack cars={dirCars} direction={direction} />
       {atStation && (
         <div className="border-t border-neutral-800 pt-3">
-          <StationWork cars={dirCars} atStation={atStation} onSpot={onSpot} onPull={onPull} />
+          <StationWork cars={dirCars} atStation={atStation} />
         </div>
       )}
     </div>
