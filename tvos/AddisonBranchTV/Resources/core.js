@@ -3792,6 +3792,73 @@ var AB = (function(exports) {
 		}
 	};
 	LOCO.number, CAR_TYPES.combine.number;
+	// src/lib/waybills.js
+	var MONTHS = ["July", "August"];
+	function hash(text) {
+		let h = 2166136261;
+		for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+		return h;
+	}
+	function billedOn(car) {
+		const day = hash(car.number) % 62;
+		const month = day < 31 ? 0 : 1;
+		const date = day < 31 ? day + 1 : day - 30;
+		return {
+			long: `${MONTHS[month]} ${date}`,
+			short: `${month + 7}/${date}`
+		};
+	}
+	var stateOf = (key) => key === "ticonderoga" ? "N.Y." : "Vt.";
+	var nameOf = (key) => STATIONS[key]?.name || key || "";
+	function ladingFor(car) {
+		const at = (car.destIndustry || car.originIndustry || "").toLowerCase();
+		switch (car.type) {
+			case "milk": return "Milk";
+			case "tank": return at.includes("fuel") ? "Fuel oil" : "Milk";
+			case "hopper": return "Coal";
+			case "gondola": return at.includes("fuel") || at.includes("coal") ? "Coal" : "Scrap";
+			case "flat": return "Lumber";
+			default:
+				if (at.includes("feed")) return "Feed";
+				if (at.includes("creamery")) return "Butter";
+				return "Mdse.";
+		}
+	}
+	function workMp(car) {
+		if (car.status === "waiting") return car.originMp ?? STATIONS[car.origin]?.mp ?? 0;
+		if (car.status === "standing") return STATIONS[car.location]?.mp ?? car.destMp ?? 0;
+		return car.destMp ?? STATIONS[car.dest]?.mp ?? 0;
+	}
+	function workNote(car) {
+		if (car.status === "waiting") return `Pick up · ${nameOf(car.origin)}, ${car.originIndustry || "station"}`;
+		if (car.status === "standing") return `Cut out at ${nameOf(car.location)} · lift again`;
+		if (car.status === "delivered") return null;
+		return `Set out · ${nameOf(car.dest)}, ${car.destIndustry || "station"}`;
+	}
+	function billOrder(cars, direction = "west") {
+		const sign = direction === "east" ? -1 : 1;
+		const rank = (c) => c.status === "waiting" ? 1 : 0;
+		return [...cars].sort((a, b) => {
+			const da = a.status === "delivered";
+			if (da !== (b.status === "delivered")) return da ? 1 : -1;
+			const d = (workMp(a) - workMp(b)) * sign;
+			if (Math.abs(d) > 1e-6) return d;
+			return rank(a) - rank(b);
+		});
+	}
+	var legCars = (cars, direction) => cars.filter((c) => !c.direction || c.direction === direction);
+	function stationWork(cars, atStation) {
+		if (!atStation) return {
+			pulls: [],
+			spots: []
+		};
+		const spots = cars.filter((c) => (c.status === "onboard" || c.status === "standing") && c.dest === atStation);
+		return {
+			pulls: cars.filter((c) => c.status === "waiting" && c.location === atStation),
+			spots
+		};
+	}
+	var carName = (c) => `${CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;
 	// src/lib/scoreKeeper.js
 	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 		let score;
@@ -4099,6 +4166,7 @@ var AB = (function(exports) {
 	var clock = 480;
 	var departed = false;
 	var jumped = /* @__PURE__ */ new Set();
+	var atSt = null;
 	function init(startMp) {
 		turnouts = initTurnouts();
 		leg = "west";
@@ -4186,6 +4254,7 @@ var AB = (function(exports) {
 		drawn = yard.everything();
 		if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
 		const st = stationAt(sim.mp, Math.abs(sim.v));
+		atSt = stationKey || st;
 		const bang = !!sim.bang;
 		sim.bang = false;
 		if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
@@ -4455,6 +4524,38 @@ var AB = (function(exports) {
 			z: p.z
 		};
 	}
+	function waybills() {
+		return billOrder(legCars(yard.cars, yard.direction), yard.direction).map((c, i) => {
+			const date = billedOn(c);
+			return {
+				seq: i + 1,
+				number: String(c.number),
+				road: c.road || "",
+				kind: carName(c),
+				from: `${nameOf(c.origin)}, ${stateOf(c.origin).toUpperCase()}`,
+				to: `${nameOf(c.dest)} ${stateOf(c.dest)}`,
+				consignee: c.destIndustry || "",
+				date: `${date.long} 1949`,
+				lading: `${ladingFor(c)} ${date.short}`,
+				note: workNote(c) || "",
+				delivered: c.status === "delivered"
+			};
+		});
+	}
+	function stationNote() {
+		if (!atSt) return {
+			station: "",
+			lines: []
+		};
+		const st = STATIONS[atSt];
+		const { pulls, spots } = stationWork(legCars(yard.cars, yard.direction), atSt);
+		const lines = [...spots.map((c) => `Set out ${carName(c)} at ${c.destIndustry || st.industry}` + (c.destMp != null ? `, MP ${c.destMp.toFixed(3)}` : "")), ...pulls.map((c) => `Pick up ${carName(c)}: couple on to it, billed to ${nameOf(c.dest)}`)];
+		return {
+			station: st.name,
+			industry: st.industry || "",
+			lines
+		};
+	}
 	exports.blowWhistle = blowWhistle;
 	exports.crew = crew;
 	exports.cutPicked = cutPicked;
@@ -4472,6 +4573,7 @@ var AB = (function(exports) {
 	exports.sideLines = sideLines;
 	exports.sounds = sounds;
 	exports.startScore = startScore;
+	exports.stationNote = stationNote;
 	exports.stations = stations;
 	exports.step = step;
 	exports.takeOrder = takeOrder;
@@ -4479,5 +4581,6 @@ var AB = (function(exports) {
 	exports.timetable = timetable;
 	exports.tripReport = tripReport;
 	exports.turnoutStates = turnoutStates;
+	exports.waybills = waybills;
 	return exports;
 })({});

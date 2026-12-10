@@ -9,7 +9,7 @@ import UIKit
 // centre opens it (on an order, takes it into the book), Play/Pause turns from
 // the order sheet to the book and back, Menu goes back and then closes.
 final class Paperwork: UIView {
-    enum Page { case menu, timetable, orders, book, scorecard, rulebook, logbook }
+    enum Page { case menu, timetable, orders, book, waybills, scorecard, rulebook, logbook }
 
     private(set) var page: Page = .menu
     var isOpen: Bool { !isHidden }
@@ -24,9 +24,11 @@ final class Paperwork: UIView {
     private let hint = UILabel()
     private var menuIndex = 0
     private let menuItems: [(String, Page)] = [
-        ("Timetable", .timetable), ("Train orders", .orders), ("Scorecard", .scorecard), ("Rulebook", .rulebook)
+        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Rulebook", .rulebook)
     ]
     private var trip: [String: Any] = [:]
+    /// The bill on top of the stack.
+    private var billIndex = 0
 
     private static let paper = UIColor(red: 0.93, green: 0.89, blue: 0.80, alpha: 1)
     private static let ink = UIColor(red: 0.18, green: 0.15, blue: 0.12, alpha: 1)
@@ -133,12 +135,19 @@ final class Paperwork: UIView {
             }
         case .select:
             switch page {
-            case .menu: show(menuItems[menuIndex].1)
+            case .menu:
+                if menuItems[menuIndex].1 == .waybills { billIndex = 0 }
+                show(menuItems[menuIndex].1)
             case .orders:
                 let n = core.takeOrder()
                 show(.orders, note: "Order No. \(n) is in the order book.")
             case .logbook: closeLogbook()
             default: break
+            }
+        case .leftArrow, .rightArrow:
+            if page == .waybills {
+                billIndex += type == .rightArrow ? 1 : -1
+                show(.waybills)
             }
         case .playPause:
             if page == .orders { show(.book) } else if page == .book { show(.orders) }
@@ -179,6 +188,7 @@ final class Paperwork: UIView {
         case .timetable: timetablePage(text)
         case .orders: orderPage(text, note: note)
         case .book: bookPage(text)
+        case .waybills: waybillPage(text)
         case .scorecard: scorecardPage(text)
         case .rulebook: rulebookPage(text)
         case .logbook: logbookPage(text)
@@ -237,6 +247,34 @@ final class Paperwork: UIView {
             add(s, (o["lines"] as? [String] ?? []).joined(separator: " ") + "\n", size: 28, space: 22)
         }
         hint.text = "Up / down to scroll · Play/Pause for the order sheet · Menu for the documents"
+    }
+
+    /// One bill at a time, as the conductor reads the top of his stack.
+    private func waybillPage(_ s: NSMutableAttributedString) {
+        let bills = core.waybills()
+        hint.text = "Left / right for the next bill · Menu for the documents"
+        guard !bills.isEmpty else {
+            heading.text = "Waybills"
+            add(s, "No waybills on this train.\n", italic: true, align: .center)
+            return
+        }
+        billIndex = (billIndex % bills.count + bills.count) % bills.count
+        let b = bills[billIndex]
+        func t(_ k: String) -> String { b[k] as? String ?? "" }
+        heading.text = "Rutland Railroad · Way-Bill\nBill \(billIndex + 1) of \(bills.count)"
+        let tabs: [CGFloat] = [0, 220]
+        add(s, "Car No.\t\(t("number"))   \(t("road"))\n", size: 34, bold: true, space: 4, tabs: tabs)
+        add(s, "\t\(t("kind"))\n", size: 24, italic: true, space: 18, tabs: tabs)
+        add(s, "From\t\(t("from"))\n", size: 30, bold: true, color: UIColor(red: 0.36, green: 0.16, blue: 0.43, alpha: 1), space: 10, tabs: tabs)
+        add(s, "To\t\(t("to"))\n", size: 32, space: 10, tabs: tabs)
+        add(s, "Via\tAddison Br.\n", size: 28, space: 10, tabs: tabs)
+        add(s, "Consignee\t\(t("consignee"))\n", size: 30, space: 10, tabs: tabs)
+        add(s, "Billed\t\(t("date"))     \(t("lading"))\n", size: 28, space: 22, tabs: tabs)
+        if (b["delivered"] as? Bool) == true {
+            add(s, "DELIVERED\n", size: 40, bold: true, color: Paperwork.red, align: .center)
+        } else if !t("note").isEmpty {
+            add(s, t("note") + "\n", size: 30, italic: true, color: Paperwork.blue, align: .center)
+        }
     }
 
     private func scorecardPage(_ s: NSMutableAttributedString) {

@@ -38,6 +38,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     private let hud = UILabel()
     private let note = UILabel()
+    /// The work the waybills call for in the yard the train is in.
+    private let work = PaddedLabel()
+    private var workShown = ""
+    private var workTick = 0
     private let help = UILabel()
     private let badge = UILabel()
     private let bursts = UIStackView()
@@ -101,7 +105,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
-                                                 "book": .book, "scorecard": .scorecard, "rulebook": .rulebook]
+                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook]
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }
@@ -389,7 +393,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -406,8 +410,21 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             b.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(b)
         }
+        work.numberOfLines = 0
+        work.preferredMaxLayoutWidth = 716
+        work.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
+        work.layer.cornerRadius = 14
+        work.layer.borderWidth = 3
+        work.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+        work.clipsToBounds = true
+        work.isHidden = true
+        work.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(work)
         view.addSubview(strip)
         NSLayoutConstraint.activate([
+            work.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            work.topAnchor.constraint(equalTo: view.topAnchor, constant: 174),
+            work.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
             strip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             strip.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -180),
             strip.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
@@ -436,6 +453,24 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             help.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -90),
             help.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
         ])
+    }
+
+    private func showWork(_ n: (station: String, industry: String, lines: [String])) {
+        guard !n.station.isEmpty else { work.isHidden = true; return }
+        let ink = UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)
+        let t = NSMutableAttributedString()
+        func add(_ s: String, _ font: UIFont, _ color: UIColor = ink) {
+            t.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
+        }
+        add("\(n.station) · \(n.industry)\n", .systemFont(ofSize: 28, weight: .bold))
+        if n.lines.isEmpty {
+            add("No work on the waybills here.", .systemFont(ofSize: 26))
+        } else {
+            add(n.lines.map { "• " + $0 }.joined(separator: "\n") + "\n", .systemFont(ofSize: 26, weight: .medium))
+            add("Set-outs are judged when the train leaves.", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), UIColor(white: 0.3, alpha: 1))
+        }
+        work.attributedText = t
+        work.isHidden = false
     }
 
     /// One point event: a burst that holds a moment, then fades.
@@ -503,6 +538,14 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         } else {
             marker.isHidden = true
         }
+        // The work note: looked at a few times a second, redrawn when it changes.
+        workTick += 1
+        var workNote: (station: String, industry: String, lines: [String])?
+        if workTick % 15 == 0 || !p.happened.isEmpty {
+            let n = core.stationNote()
+            let sig = ([n.station] + n.lines).joined(separator: "|")
+            if sig != workShown { workShown = sig; workNote = n }
+        }
         let working = p.moving && !p.yard.isEmpty
         let score = p.score
         let clock = p.clockText
@@ -537,6 +580,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             events.forEach { self.burst($0.points, $0.label) }
             self.sound.working(working)
             if let crew { self.strip.show(crew) }
+            if let workNote { self.showWork(workNote) }
         }
     }
 }

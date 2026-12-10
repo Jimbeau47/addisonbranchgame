@@ -82,6 +82,15 @@ final class Core {
     /// Takes the order on the sheet into the book; returns how many are in it.
     func takeOrder() -> Int { Int(ab.invokeMethod("takeOrder", withArguments: [])?.toInt32() ?? 0) }
     func tripReport() -> [String: Any] { object("tripReport") }
+    /// The waybills, one per car on this leg, in the order they will be worked.
+    func waybills() -> [[String: Any]] {
+        (ab.invokeMethod("waybills", withArguments: [])?.toArray() as? [[String: Any]]) ?? []
+    }
+    /// The work the waybills call for in the yard the train is in.
+    func stationNote() -> (station: String, industry: String, lines: [String]) {
+        let n = object("stationNote")
+        return (n["station"] as? String ?? "", n["industry"] as? String ?? "", n["lines"] as? [String] ?? [])
+    }
     /// Closes the finished trip and opens the next leg; returns "west" or "east".
     func nextLeg() -> String { ab.invokeMethod("nextLeg", withArguments: [])?.toString() ?? "west" }
 

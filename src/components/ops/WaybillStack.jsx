@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { STATIONS } from "@/data/branch";
+import { billedOn, billOrder, hash, ladingFor, nameOf, stateOf, workNote } from "@/lib/waybills";
 
 // The waybills as the conductor carries them: one paper bill for each car,
 // squared into a stack in the order the work comes up along the line. Only the
@@ -12,79 +12,9 @@ const HAND = '"Bradley Hand", "Segoe Script", "Snell Roundhand", "Brush Script M
 const STAMP = '"Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif';
 const TYPE = '"Courier New", Courier, monospace';
 const PAPER = "linear-gradient(176deg, #e6cb94 0%, #dcbd82 55%, #d2b073 100%)";
-const MONTHS = ["July", "August"];
 const PEEK = 6; // how many bills show an edge behind the top one
 const DX = 9; // how far each bill beneath stands out to the right
 const DY = 4; // and down
-
-function hash(text) {
-  let h = 2166136261;
-  for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return h;
-}
-
-// The day the car was billed, the same summer of 1949 the train orders are dated.
-function billedOn(car) {
-  const day = hash(car.number) % 62;
-  const month = day < 31 ? 0 : 1;
-  const date = day < 31 ? day + 1 : day - 30;
-  return { long: `${MONTHS[month]} ${date}`, short: `${month + 7}/${date}` };
-}
-
-const stateOf = (key) => (key === "ticonderoga" ? "N.Y." : "Vt.");
-const nameOf = (key) => STATIONS[key]?.name || key || "";
-
-// What the car is loaded with, as the agent pencils it across the bill.
-function ladingFor(car) {
-  // Billed to the consignee: what the receiving industry takes in.
-  const at = (car.destIndustry || car.originIndustry || "").toLowerCase();
-  switch (car.type) {
-    case "milk":
-      return "Milk";
-    case "tank":
-      return at.includes("fuel") ? "Fuel oil" : "Milk";
-    case "hopper":
-      return "Coal";
-    case "gondola":
-      return at.includes("fuel") || at.includes("coal") ? "Coal" : "Scrap";
-    case "flat":
-      return "Lumber";
-    default:
-      if (at.includes("feed")) return "Feed";
-      if (at.includes("creamery")) return "Butter";
-      return "Mdse.";
-  }
-}
-
-// Where along the line the car's next piece of work falls.
-function workMp(car) {
-  if (car.status === "waiting") return car.originMp ?? STATIONS[car.origin]?.mp ?? 0;
-  if (car.status === "standing") return STATIONS[car.location]?.mp ?? car.destMp ?? 0;
-  return car.destMp ?? STATIONS[car.dest]?.mp ?? 0;
-}
-
-// The conductor's pencilled note of what is to be done with the car.
-function workNote(car) {
-  if (car.status === "waiting") return `Pick up · ${nameOf(car.origin)}, ${car.originIndustry || "station"}`;
-  if (car.status === "standing") return `Cut out at ${nameOf(car.location)} · lift again`;
-  if (car.status === "delivered") return null;
-  return `Set out · ${nameOf(car.dest)}, ${car.destIndustry || "station"}`;
-}
-
-// The bills in the order they will be worked: by milepost the way the train is
-// running, set-outs ahead of pick-ups at the same spot, the delivered at the foot.
-export function billOrder(cars, direction = "west") {
-  const sign = direction === "east" ? -1 : 1;
-  const rank = (c) => (c.status === "waiting" ? 1 : 0);
-  return [...cars].sort((a, b) => {
-    const da = a.status === "delivered";
-    const db = b.status === "delivered";
-    if (da !== db) return da ? 1 : -1;
-    const d = (workMp(a) - workMp(b)) * sign;
-    if (Math.abs(d) > 1e-6) return d;
-    return rank(a) - rank(b);
-  });
-}
 
 function Line({ label, children, className = "" }) {
   return (

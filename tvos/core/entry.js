@@ -8,6 +8,7 @@ import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
+import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
@@ -64,6 +65,8 @@ let book = [];
 let clock = OPENING_MINUTES;
 let departed = false;
 const jumped = new Set();
+// The station whose yard the train is in, for the note of the work there.
+let atSt = null;
 
 export function init(startMp) {
   turnouts = initTurnouts();
@@ -143,6 +146,7 @@ export function step(dt, throttle, brake, reverser) {
   drawn = yard.everything();
   if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
   const st = stationAt(sim.mp, Math.abs(sim.v));
+  atSt = stationKey || st;
   const bang = !!sim.bang;
   sim.bang = false;
   // Running into points set against the move, or off the end of the rails.
@@ -405,4 +409,37 @@ export function pickedAt() {
   const mp = a.mp + (sign * (a.len / 2 + 0.5)) / 5280;
   const p = onTrack(a.track, mp);
   return { x: p.x, z: p.z };
+}
+
+// The waybills, one for each car on this leg, in the order they will be worked,
+// worded as the web game's stack of bills words them.
+export function waybills() {
+  return billOrder(legCars(yard.cars, yard.direction), yard.direction).map((c, i) => {
+    const date = billedOn(c);
+    return {
+      seq: i + 1,
+      number: String(c.number),
+      road: c.road || "",
+      kind: carName(c),
+      from: `${nameOf(c.origin)}, ${stateOf(c.origin).toUpperCase()}`,
+      to: `${nameOf(c.dest)} ${stateOf(c.dest)}`,
+      consignee: c.destIndustry || "",
+      date: `${date.long} 1949`,
+      lading: `${ladingFor(c)} ${date.short}`,
+      note: workNote(c) || "",
+      delivered: c.status === "delivered"
+    };
+  });
+}
+
+// The work the waybills call for at the station the train stands at.
+export function stationNote() {
+  if (!atSt) return { station: "", lines: [] };
+  const st = STATIONS[atSt];
+  const { pulls, spots } = stationWork(legCars(yard.cars, yard.direction), atSt);
+  const lines = [
+    ...spots.map((c) => `Set out ${carName(c)} at ${c.destIndustry || st.industry}` + (c.destMp != null ? `, MP ${c.destMp.toFixed(3)}` : "")),
+    ...pulls.map((c) => `Pick up ${carName(c)}: couple on to it, billed to ${nameOf(c.dest)}`)
+  ];
+  return { station: st.name, industry: st.industry || "", lines };
 }
