@@ -7,8 +7,8 @@ import { initTurnouts } from "@/data/turnouts";
 import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
-import { placeUnits, unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
-import { stationInDetailRange } from "@/lib/stationProximity";
+import { createYard } from "@/lib/yard";
+import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
@@ -16,16 +16,14 @@ import { drawOrder as draw } from "@/data/trainOrders";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 
-// The test train: Mogul 145, combine 260 and caboose 45, in train order.
-const UNITS = [
-  { id: "loco", type: "loco" },
-  { id: "combine", type: "combine" },
-  { id: "caboose", type: "caboose", number: "45" }
-];
 let sim;
 let turnouts;
-let placed = [];
-let consistMp = 0;
+// Everything drawn last frame, in the order poses() is asked about it.
+let drawn = [];
+// What the crew has done to the train this frame, for the app to hear.
+let happened = [];
+// The coupler the crew has picked to open: a key into the drawbars.
+let picked = null;
 
 // The trip score, kept by the web game's own rules, and the point events paid
 // since the app last asked.
@@ -35,6 +33,15 @@ const keeper = createScoreKeeper({
   onEvent: (e) => {
     fresh.push(e);
     history.push(e);
+  }
+});
+
+// The cars and what the engine does with them, by the web game's own rules.
+const yard = createYard({
+  events: (e) => {
+    if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
+    if (e.kind === "setOut") keeper.spotted(e.correct);
+    happened.push(e);
   }
 });
 
@@ -59,14 +66,9 @@ let departed = false;
 const jumped = new Set();
 
 export function init(startMp) {
-  // As in the web game: the rear of the caboose touches MP 0.0, so the engine
-  // stands the length of its train west of it. A test run may be started
-  // further down the line.
-  const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + DRAW_GAP_FT, 0);
-  const start = startMp > 0 ? startMp : consistFt / 5280;
-  sim = { mp: start, v: 0, track: null, pol: 1, path: [{ track: null, from: start - 0.35, to: start }] };
   turnouts = initTurnouts();
-  consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + DRAW_GAP_FT, 0)) / 5280;
+  leg = "west";
+  makeUp(startMp);
   keeper.reset();
   fresh = [];
   history = [];
@@ -78,11 +80,21 @@ export function init(startMp) {
   clock = OPENING_MINUTES;
   departed = false;
   jumped.clear();
-  place();
 }
 
-function place() {
-  placed = placeUnits(UNITS, { path: sim.path, head: sim, turnouts });
+// A fresh train for the leg: its waybilled cars drawn as the web game draws them,
+// and the rear of the caboose at the end milepost it sets out from, the engine
+// the length of its train ahead of it. A test run may be started further on.
+function makeUp(startMp) {
+  yard.reset(leg);
+  const pol = leg === "east" ? -1 : 1;
+  const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
+  sim = { mp: start, v: 0, track: null, pol, path: [{ track: null, from: start - pol * 0.35, to: start }] };
+  picked = null;
+  happened = [];
+  yard.prepare(sim, turnouts);
+  yard.settle(0, sim, turnouts);
+  drawn = yard.everything();
 }
 
 // Every piece of every unit set down on its rails, as the web game's 3D view does
@@ -91,7 +103,7 @@ function place() {
 export function poses(list) {
   const out = [];
   for (let i = 0; i < list.length; i += 3) {
-    const u = placed[list[i]];
+    const u = drawn[list[i]];
     if (!u) {
       out.push(0, 0, 0);
       continue;
@@ -124,15 +136,17 @@ export function step(dt, throttle, brake, reverser) {
     throttle = 0;
     brake = 100;
   }
-  stepSim(sim, { throttle, brake, reverser, cars: UNITS.length - 1, turnouts }, dt);
+  yard.prepare(sim, turnouts);
+  stepSim(sim, { throttle, brake, reverser, cars: yard.coupledCount(), turnouts, limits: { current: yard.limits } }, dt);
   if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
-  place();
+  const stationKey = yard.settle(dt, sim, turnouts);
+  drawn = yard.everything();
+  if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
   const st = stationAt(sim.mp, Math.abs(sim.v));
   const bang = !!sim.bang;
   sim.bang = false;
-
-  const near = stationInDetailRange(sim.mp, consistMp);
-  const stationKey = near ? near.key : null;
+  // Running into points set against the move, or off the end of the rails.
+  if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
   const moving = Math.abs(sim.v) > 0.3;
   if (moving) departed = true;
   if (departed && !trip) clock += (dt * (stationKey ? 1 : 3)) / 60;
@@ -170,12 +184,15 @@ export function step(dt, throttle, brake, reverser) {
     leg,
     tripDone: !!trip,
     events: events.map((e) => ({ points: e.points, label: e.label })),
+    happened: happened.splice(0).map((e) => e.kind),
     ...pose()
   };
 }
 
-// A trip is complete: its page goes in the logbook and the run is held.
+// A trip is complete: its page goes in the logbook and the run is held. The end
+// of the line is a station too, so what was set out there counts first.
 function finish() {
+  yard.lookOver(yard.stationKey);
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
 }
@@ -189,6 +206,9 @@ export function nextLeg() {
   if (!trip) return leg;
   leg = trip.dir === "west" ? "east" : "west";
   trip = null;
+  // The train is made up afresh for the new leg, as the web game makes it up:
+  // the rear of the caboose at the end of the line it sets out from.
+  makeUp(0);
   keeper.reset();
   history = [];
   book = [];
@@ -321,4 +341,68 @@ export function stations() {
     const w = world(STATIONS[k].mp, -30);
     return { name: STATIONS[k].name, x: w.x, z: w.z };
   });
+}
+
+// What there is to draw, in poses() order: each unit's id and the model it is
+// drawn with, as the exporter names them.
+export function drawList() {
+  return drawn.map((u) => ({
+    id: u.id,
+    model: u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
+  }));
+}
+
+// The crew strip: the engine's train in the order it stands, and the coupler picked.
+function label(u) {
+  if (u.id === "loco") return "145";
+  if (u.type === "combine") return "Combine 260";
+  if (u.type === "caboose") return `Caboose ${u.number}`;
+  return `${CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
+}
+
+export function crew() {
+  const train = yard.placed.filter((u) => u.attached);
+  return {
+    units: train.map((u) => ({ id: u.id, label: label(u), engine: u.id === "loco" })),
+    drawbars: yard.drawbars().map((d) => ({ key: d.key, a: d.pair[0], b: d.pair[1] })),
+    picked
+  };
+}
+
+// Walk the picked coupler along the train: -1 towards the front, +1 to the rear.
+export function pickCoupler(step) {
+  const bars = yard.drawbars();
+  if (!bars.length) {
+    picked = null;
+    return null;
+  }
+  const at = bars.findIndex((d) => d.key === picked);
+  const next = at < 0 ? bars[step > 0 ? 0 : bars.length - 1] : bars[(at + step + bars.length) % bars.length];
+  picked = next.key;
+  return picked;
+}
+
+// Pull the pin at the picked coupler.
+export function cutPicked() {
+  const d = yard.drawbars().find((x) => x.key === picked);
+  if (!d) return false;
+  const ok = yard.uncouple(d.pair[0], d.pair[1], sim, turnouts);
+  if (ok) {
+    picked = null;
+    drawn = yard.everything();
+  }
+  return ok;
+}
+
+// Where the picked coupler stands in the world, for the glow on the train.
+export function pickedAt() {
+  const d = yard.drawbars().find((x) => x.key === picked);
+  if (!d) return null;
+  const a = yard.placed.find((u) => u.id === d.pair[0]);
+  const b = yard.placed.find((u) => u.id === d.pair[1]);
+  if (!a || !b) return null;
+  const sign = Math.sign(b.mp - a.mp) || 1;
+  const mp = a.mp + (sign * (a.len / 2 + 0.5)) / 5280;
+  const p = onTrack(a.track, mp);
+  return { x: p.x, z: p.z };
 }

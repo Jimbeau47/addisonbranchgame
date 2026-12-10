@@ -14,8 +14,17 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let scene = SCNScene()
     /// The engine piece: the cameras ride on it.
     private var loco = SCNNode()
-    private var units: [UnitModel] = []
+    /// Each unit on the rails by its id, and the order the core lists them in.
+    private var models: [String: UnitModel] = [:]
+    private var drawn = ""
     private var pieces: [(model: UnitModel, piece: UnitModel.Piece, unit: Int)] = []
+    /// The crew strip, and the glow on the train at the coupler it has picked.
+    private let strip = CrewStrip()
+    private let marker = SCNNode()
+    /// Whether the strip is out, kept apart from the view so the render thread can read it.
+    private var crewOpen = false
+    /// What the strip last showed, so it is only redrawn when the train changes.
+    private var stripShown = ""
     private var line: LineScene?
     private var hills = SCNNode()
     private var sun: SCNNode?
@@ -60,6 +69,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.sound.whistle(rate: self.whistleRate)
         }
         input.onBell = { [weak self] in if self?.paperwork.isOpen == false { self?.sound.ring("bell") } }
+        input.isCrewOpen = { [weak self] in self?.crewOpen == true }
+        input.onCrew = { [weak self] in self?.toggleCrew() }
+        input.onPick = { [weak self] d in self?.pick(d) }
+        input.onCut = { [weak self] in self?.cut() }
         _ = sound
 
         // The paperwork: a swipe down on the Siri Remote, the gamepad's Options
@@ -82,6 +95,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
         swipe.direction = .down
         view.addGestureRecognizer(swipe)
+        let up = UISwipeGestureRecognizer(target: self, action: #selector(swipedUp))
+        up.direction = .up
+        view.addGestureRecognizer(up)
 
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
@@ -89,10 +105,37 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }
+        // ...or with the crew strip out: AB_CREW=1
+        if ProcessInfo.processInfo.environment["AB_CREW"] != nil {
+            DispatchQueue.main.async { self.toggleCrew() }
+        }
     }
 
     @objc private func swipedDown() {
         if !paperwork.isOpen { paperwork.open() }
+    }
+
+    @objc private func swipedUp() {
+        if !paperwork.isOpen { toggleCrew() }
+    }
+
+    // The crew strip: out and away, walk the couplers, pull the pin.
+    private func toggleCrew() {
+        if paperwork.isOpen { return }
+        crewOpen.toggle()
+        strip.isHidden = !crewOpen
+        help.isHidden = crewOpen
+        stripShown = ""
+    }
+
+    private func pick(_ d: Int) {
+        core.pickCoupler(d)
+        stripShown = ""
+    }
+
+    private func cut() {
+        flash(core.cutPicked() ? "Pin pulled" : "Pick a coupler first")
+        stripShown = ""
     }
 
     private func toggleDocuments() {
@@ -168,6 +211,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         paperworkJustClosed = false
         var handled = false
+        // With the crew strip out, left and right walk the couplers, a click pulls
+        // the pin and Menu puts the strip away; the throttle and reverser still work.
+        if crewOpen {
+            for press in presses {
+                switch kind(press) {
+                case .leftArrow: pick(-1); handled = true
+                case .rightArrow: pick(1); handled = true
+                case .select: if !input.gamepadEcho { cut() }; handled = true
+                case .menu: toggleCrew(); paperworkJustClosed = true; handled = true
+                default: break
+                }
+            }
+            if handled { return }
+        }
         for press in presses {
             switch kind(press) {
             case .upArrow: input.notch(1); handled = true
@@ -210,21 +267,52 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         scene.rootNode.addChildNode(hills)
 
-        // The browser game's own engine, combine and caboose, in train order.
-        for (i, name) in ["loco", "combine", "caboose"].enumerated() {
-            guard let model = UnitModel(name) else { continue }
-            units.append(model)
-            for p in model.pieces {
-                scene.rootNode.addChildNode(p.node)
-                pieces.append((model, p, i))
-                if p.engine { loco = p.node }
-            }
-        }
+        // The browser game's own engine and the train the waybills made up.
+        syncModels()
+        // A gold marker hung over the picked coupler, clear of the car roofs so
+        // it reads from any camera, pointing down at the drawbar.
+        let glow = SCNCone(topRadius: 2.4, bottomRadius: 0, height: 4)
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor(red: 1, green: 0.78, blue: 0.2, alpha: 1)
+        glow.materials = [m]
+        let cone = SCNNode(geometry: glow)
+        cone.runAction(.repeatForever(.sequence([.moveBy(x: 0, y: 1.5, z: 0, duration: 0.45), .moveBy(x: 0, y: -1.5, z: 0, duration: 0.45)])))
+        marker.addChildNode(cone)
+        marker.isHidden = true
+        scene.rootNode.addChildNode(marker)
         if pieces.isEmpty {
             loco = Loco.make()
             scene.rootNode.addChildNode(loco)
         }
         scene.rootNode.addChildNode(overhead)
+    }
+
+    /// Every unit the core lists has its model in the scene, in the core's order:
+    /// cars coupled on or cut off move in the list, a new leg brings a new train.
+    private func syncModels() {
+        let list = core.drawList()
+        let sig = list.map { "\($0.id)=\($0.model)" }.joined(separator: ",")
+        if sig == drawn { return }
+        drawn = sig
+        let ids = Set(list.map(\.id))
+        for (id, model) in models where !ids.contains(id) {
+            model.pieces.forEach { $0.node.removeFromParentNode() }
+            models[id] = nil
+        }
+        var next: [(model: UnitModel, piece: UnitModel.Piece, unit: Int)] = []
+        for (i, item) in list.enumerated() {
+            if models[item.id] == nil, let model = UnitModel(item.model) {
+                models[item.id] = model
+                model.pieces.forEach { scene.rootNode.addChildNode($0.node) }
+            }
+            guard let model = models[item.id] else { continue }
+            for p in model.pieces {
+                next.append((model, p, i))
+                if p.engine { loco = p.node }
+            }
+        }
+        pieces = next
     }
 
     /// The first test's plain scenery, if the exported line is missing.
@@ -301,7 +389,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -318,6 +406,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             b.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(b)
         }
+        view.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            strip.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -180),
+            strip.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
+        ])
         // Point bursts stack under it and fade away.
         bursts.axis = .vertical
         bursts.alignment = .trailing
@@ -392,6 +486,23 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if p.bang { flash("Bump! Out of rail") }
         whistleRate = Float(p.timeScale)
         let events = p.events
+        if p.happened.contains(where: { $0 == "couple" || $0 == "cut" || $0 == "impact" }) {
+            DispatchQueue.main.async { self.sound.ring("coupling") }
+        }
+        if p.happened.contains("couple") { flash("Drawbar closed") }
+        syncModels()
+        let stripOut = crewOpen
+        var crew: Crew? = stripOut ? core.crew() : nil
+        if let c = crew {
+            let sig = c.units.map(\.id).joined(separator: ",") + "|" + (c.picked ?? "")
+            if sig == stripShown { crew = nil } else { stripShown = sig }
+        }
+        if stripOut, let at = core.pickedAt() {
+            marker.position = SCNVector3(at.x, 19, at.y)
+            marker.isHidden = false
+        } else {
+            marker.isHidden = true
+        }
         let working = p.moving && !p.yard.isEmpty
         let score = p.score
         let clock = p.clockText
@@ -425,6 +536,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.badge.text = "Score \(score)\n\(clock)"
             events.forEach { self.burst($0.points, $0.label) }
             self.sound.working(working)
+            if let crew { self.strip.show(crew) }
         }
     }
 }

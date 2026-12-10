@@ -19,6 +19,11 @@ final class Input {
     var onWhistle: (() -> Void)?
     var onBell: (() -> Void)?
     var onDocuments: (() -> Void)?
+    /// The crew strip: out or away, walk the couplers, pull the pin.
+    var onCrew: (() -> Void)?
+    var onPick: ((Int) -> Void)?
+    var onCut: (() -> Void)?
+    var isCrewOpen: (() -> Bool)?
     /// True while the paperwork is up: the controls do nothing to the train.
     var isHeld: (() -> Bool)?
 
@@ -63,6 +68,12 @@ final class Input {
         action()
     }
 
+    private func shoulder(_ d: Int) {
+        if isCrewOpen?() == true { onPick?(d) } else { onCamera?(d) }
+    }
+
+    func cutPin() { if isHeld?() != true { once("cut") { onCut?() } } }
+
     func throwSwitch() { if isHeld?() != true { once("throw") { onThrow?() } } }
     func whistle() { once("whistle") { onWhistle?() } }
     func bell() { once("bell") { onBell?() } }
@@ -89,8 +100,11 @@ final class Input {
         if let g = c.extendedGamepad {
             g.buttonA.pressedChangedHandler = pressed { [weak self] in self?.throwSwitch() }
             g.buttonB.pressedChangedHandler = pressed { [weak self] in self?.flipReverser() }
-            g.leftShoulder.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(-1) }
-            g.rightShoulder.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
+            // The shoulders change the view, or walk the couplers with the crew strip out.
+            g.leftShoulder.pressedChangedHandler = pressed { [weak self] in self?.shoulder(-1) }
+            g.rightShoulder.pressedChangedHandler = pressed { [weak self] in self?.shoulder(1) }
+            g.leftThumbstickButton?.pressedChangedHandler = pressed { [weak self] in self?.onCrew?() }
+            g.rightThumbstickButton?.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
             g.buttonX.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
             g.buttonY.pressedChangedHandler = pressed { [weak self] in self?.bell() }
             g.buttonOptions?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
@@ -107,6 +121,10 @@ final class Input {
         k.button(forKeyCode: .keyQ)?.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
         k.button(forKeyCode: .keyE)?.pressedChangedHandler = pressed { [weak self] in self?.bell() }
         k.button(forKeyCode: .tab)?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
+        k.button(forKeyCode: .keyU)?.pressedChangedHandler = pressed { [weak self] in self?.onCrew?() }
+        k.button(forKeyCode: .openBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(-1) }
+        k.button(forKeyCode: .closeBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(1) }
+        k.button(forKeyCode: .keyM)?.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
     }
 
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.

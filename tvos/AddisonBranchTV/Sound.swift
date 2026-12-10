@@ -4,9 +4,13 @@ import AVFoundation
 // addresses when the app starts. A clip is never layered on itself: the whistle
 // starts over on every pull of the cord, the bell is not rung twice within a
 // moment, and the engine's working loop runs only while the wheels turn in a yard.
+// Every player is touched on a queue of its own: starting a clip can wait on the
+// audio system, and that wait must never hold up the screen.
 final class Sound {
+    private let queue = DispatchQueue(label: "sound")
     private var players: [String: AVAudioPlayer] = [:]
     private var lastRung: [String: Date] = [:]
+    private var workingOn = false
 
     init(urls: [String: String]) {
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
@@ -21,39 +25,46 @@ final class Sound {
                 p.enableRate = true
                 p.prepareToPlay()
                 if name == "working" { p.numberOfLoops = -1 }
-                DispatchQueue.main.async { self?.players[name] = p }
+                self?.queue.async { self?.players[name] = p }
             }.resume()
         }
     }
 
     /// The whistle, from the top, at the rate the branch is being walked.
     func whistle(rate: Float) {
-        guard let p = players["whistle"] else { return }
-        p.stop()
-        p.currentTime = 0
-        p.rate = rate
-        p.play()
+        queue.async { [self] in
+            guard let p = players["whistle"] else { return }
+            p.stop()
+            p.currentTime = 0
+            p.rate = rate
+            p.play()
+        }
     }
 
     /// One clip from the top, unless it has just rung.
     func ring(_ name: String, gap: TimeInterval = 0.3) {
-        let now = Date()
-        if let t = lastRung[name], now.timeIntervalSince(t) < gap { return }
-        lastRung[name] = now
-        guard let p = players[name] else { return }
-        p.stop()
-        p.currentTime = 0
-        p.play()
+        queue.async { [self] in
+            let now = Date()
+            if let t = lastRung[name], now.timeIntervalSince(t) < gap { return }
+            lastRung[name] = now
+            guard let p = players[name] else { return }
+            p.stop()
+            p.currentTime = 0
+            p.play()
+        }
     }
 
     /// The engine's working loop: on while the train moves in a yard, off otherwise.
     func working(_ on: Bool) {
-        guard let p = players["working"] else { return }
-        if on && !p.isPlaying {
-            p.currentTime = 0
-            p.play()
-        } else if !on && p.isPlaying {
-            p.stop()
+        queue.async { [self] in
+            guard let p = players["working"], on != workingOn else { return }
+            workingOn = on
+            if on {
+                p.currentTime = 0
+                p.play()
+            } else {
+                p.stop()
+            }
         }
     }
 }

@@ -10,13 +10,18 @@ import * as THREE from "three";
 import { makeUnitModel } from "@/lib/three3d/rollingStock";
 import { buildLine } from "@/lib/three3d/lineScene";
 import { unitLen } from "@/lib/consistUnits";
+import { CAR_ROSTER, CABOOSES, inkFor } from "@/data/carRoster";
 import { PAINTERLY, realize } from "@/lib/three3d/look";
 import { treeKit, grassKit } from "@/lib/three3d/paintedScenery";
 
+// The engine, the combine, each caboose and every freight car on the roster,
+// each lettered with its own number, so the app can draw any train the waybills
+// make up. Named as the core names them: loco, combine, caboose-45, car-8065.
 const UNITS = [
   { name: "loco", unit: { id: "loco", type: "loco" } },
   { name: "combine", unit: { id: "combine", type: "combine" } },
-  { name: "caboose", unit: { id: "caboose", type: "caboose", number: "45" } }
+  ...CABOOSES.map((c) => ({ name: `caboose-${c.number}`, unit: { id: "caboose", type: "caboose", number: c.number, color: c.color, ink: inkFor(c.color) } })),
+  ...CAR_ROSTER.map((c) => ({ name: `car-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color), waybill: c.number } }))
 ];
 
 const log = (s) => (document.getElementById("log").textContent += "\n" + s);

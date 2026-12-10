@@ -1,0 +1,322 @@
+// The cars on the branch and what the engine does with them, kept outside any
+// screen so the Apple TV runs the same rules the web game does: the train made up
+// of its waybilled cars, the combine and the caboose; cars waiting at their
+// industries; a coupler opened to cut the train; a cut left standing or set free
+// rolling; and the drawbar closing when the engine — or a rolling cut — comes up
+// to a car. Nothing ever lifts a car on or off the train: the engine moves it.
+//
+// It follows src/pages/Game.jsx piece by piece; the web game still keeps its own
+// copy of these rules in that page.
+import { initCars, STATIONS, nearestStation } from "@/data/branch";
+import { pickCaboose } from "@/data/freightCars";
+import { stepCoast } from "@/lib/trainSim";
+import { trackKey } from "@/lib/routing";
+import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
+import { stationInDetailRange } from "@/lib/stationProximity";
+import {
+  placeUnits,
+  contactsByDirection,
+  standingPiece,
+  stringOrder,
+  pairKey,
+  unitLen,
+  cutAway,
+  CUT_GAP_FT,
+  COUPLE_FT,
+  DRAW_GAP_FT
+} from "@/lib/consistUnits";
+import { spottedUnits } from "@/lib/spotPlacement";
+import { judgeSetOuts } from "@/lib/setOuts";
+
+const MOVING_MPH = 0.3;
+
+// `events` hears what happens: { kind: "couple", speed, closing, id, cars }
+// { kind: "cut", underWay, where } { kind: "impact" } { kind: "setOut", id, correct }.
+export function createYard({ events = () => {} } = {}) {
+  let cars = [];
+  let caboose = null;
+  let trainOrder = [];
+  let standing = {};
+  let broken = new Set();
+  const freshCut = new Set();
+  const judged = new Set();
+  let approach = { v: 0, t: -1e9 };
+  let now = 0;
+  let lastStation = null;
+  let direction = "west";
+
+  // What the last frame laid out.
+  let placed = [];
+  let equipment = [];
+  let limits = {};
+  let stationKey = null;
+
+  function reset(dir = "west") {
+    direction = dir === "east" ? "east" : "west";
+    cars = initCars(direction);
+    caboose = pickCaboose();
+    trainOrder = ["loco", ...cars.filter((c) => c.status === "onboard").map((c) => c.id), "combine", "caboose"];
+    standing = {};
+    broken = new Set();
+    freshCut.clear();
+    judged.clear();
+    approach = { v: 0, t: -1e9 };
+    lastStation = null;
+    placed = [];
+    equipment = [];
+    limits = {};
+    stationKey = null;
+  }
+
+  // Everything on the rails in train order, then the cuts by where they were left.
+  function units() {
+    const all = [
+      { id: "loco", type: "loco" },
+      ...cars
+        .filter(
+          (c) =>
+            c.status === "onboard" ||
+            c.status === "standing" ||
+            (c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id)))
+        )
+        .map((c) => ({ id: c.id, type: c.type, number: c.number, color: c.color, ink: c.ink, road: c.road, waybill: c.id })),
+      { id: "combine", type: "combine" },
+      { id: "caboose", type: "caboose", number: caboose.number, color: caboose.color, ink: caboose.ink }
+    ];
+    const byId = new Map(all.map((u) => [u.id, u]));
+    const train = trainOrder.map((id) => byId.get(id)).filter(Boolean);
+    const on = new Set(train.map((u) => u.id));
+    return [...train, ...all.filter((u) => !on.has(u.id))];
+  }
+
+  const typeOf = (id) => (id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type);
+
+  // The engine's own train: what stays coupled to it.
+  const coupledIds = () => trainOrder.filter((id) => id !== "loco" && standing[id] == null);
+  function consistFt() {
+    return unitLen("loco") / 2 + coupledIds().reduce((sum, id) => sum + unitLen(typeOf(id)) + DRAW_GAP_FT, 0);
+  }
+
+  // The drawbars in the engine's train, front to back.
+  function drawbars() {
+    const list = [];
+    for (let i = 0; i < placed.length - 1; i += 1) {
+      const a = placed[i];
+      const b = placed[i + 1];
+      if (!a.attached || !b.attached) continue;
+      list.push({ key: pairKey(a.id, b.id), pair: [a.id, b.id] });
+    }
+    return list;
+  }
+
+  function lay(sim, turnouts) {
+    placed = placeUnits(units(), { path: sim.path, head: { track: sim.track, mp: sim.mp, pol: sim.pol }, dir: sim.pol || 1, turnouts, standing });
+    const consistMp = placed.filter((u) => u.attached).reduce((sum, u) => sum + u.len, 0) / 5280;
+    const near = stationInDetailRange(sim.mp, consistMp);
+    stationKey = near ? near.key : null;
+    const waiting = spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey));
+    equipment = [...placed, ...waiting];
+  }
+
+  // Bringing the train up to a cut closes the drawbar: the car and everything
+  // coupled to it rejoin the train on the end the engine came up to.
+  function coupleUp(id, dir, end, pol) {
+    const string = standingPiece(equipment, id, broken);
+    if (!string.length) return;
+    const unitIds = string.map((u) => u.id);
+    const closing = string.some((u) => standing[u.id] != null || u.spotted);
+    unitIds.forEach((uid) => delete standing[uid]);
+    broken = new Set([...broken].filter((key) => !unitIds.some((uid) => key.split("|").includes(uid))));
+    const made = stringOrder(string, dir);
+    const aheadOfEngine = end ? end === "front" : dir === (pol || 1);
+    const rest = trainOrder.filter((x) => !made.includes(x));
+    trainOrder = aheadOfEngine ? [...made].reverse().concat(rest) : [...rest, ...made];
+    const picked = new Set(string.map((u) => u.waybill).filter(Boolean));
+    cars = cars.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c));
+    events({ kind: "couple", id, closing, cars: string.length, speed: now - approach.t < 3 ? approach.v : 0 });
+  }
+
+  // Where each rolling cut has to stop: the end of its rails or the next car.
+  function coastLimits(turnouts) {
+    const out = {};
+    equipment.forEach((u) => {
+      if (u.attached || !u.v) return;
+      const way = Math.sign(u.v) * (u.pol || 1);
+      if (!way) return;
+      const reach = u.len / 2 + 2000;
+      const segs = walkRoute({ track: u.track, mp: u.mp }, way, turnouts, reach);
+      let stop = null;
+      const walked = segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+      if (walked < reach - 1) stop = { feet: Math.max(0, walked - u.len / 2), dir: way };
+      equipment.forEach((o) => {
+        if (o.id === u.id) return;
+        if (o.v && Math.abs(o.v - u.v) < 0.05 && (o.pol || 1) === (u.pol || 1)) return;
+        const d = distanceToUnit(segs, o);
+        if (d == null) return;
+        const gap = Math.max(0, d - u.len / 2);
+        if (stop == null || gap < stop.feet) stop = { feet: gap, dir: way };
+      });
+      if (stop) out[u.id] = stop;
+    });
+    return out;
+  }
+
+  // A rolling cut that ran up against a car takes it on, and they roll on together.
+  function joinStruck() {
+    const joins = {};
+    const struck = [];
+    Object.entries(standing).forEach(([id, cut]) => {
+      const carried = cut.bumped || 0;
+      if (Math.abs(carried) < 0.02) return;
+      struck.push(id);
+      const me = equipment.find((u) => u.id === id);
+      if (!me) return;
+      const way = Math.sign(carried) * (cut.pol || 1);
+      const nose = me.mp + (way * me.len) / 2 / 5280;
+      const hit = equipment.find((o) => {
+        if (o.id === id || o.attached || !standing[o.id]) return false;
+        if (trackKey(o.track) !== trackKey(cut.track)) return false;
+        return Math.abs((o.mp - (way * o.len) / 2 / 5280 - nose) * way) <= COUPLE_FT / 5280;
+      });
+      if (!hit) return;
+      [me, ...standingPiece(equipment, hit.id, broken)].forEach((u) => {
+        const pol = u.pol || cut.pol || 1;
+        const v = carried * (cut.pol || 1) * pol;
+        if (!joins[u.id] || Math.abs(v) > Math.abs(joins[u.id].v)) joins[u.id] = { v, pol };
+      });
+    });
+    struck.forEach((id) => {
+      if (standing[id]) standing[id] = { ...standing[id], bumped: null };
+    });
+    Object.entries(joins).forEach(([id, j]) => {
+      if (standing[id]) standing[id] = { ...standing[id], v: j.v, pol: j.pol };
+    });
+    if (Object.keys(joins).length) events({ kind: "impact" });
+  }
+
+  // The crew's work at a station is looked over as the train leaves it.
+  function lookOver(key) {
+    const found = judgeSetOuts(key, cars, placed);
+    const done = new Set(found.map((j) => j.id));
+    found.forEach((j) => {
+      if (judged.has(j.id)) return;
+      judged.add(j.id);
+      events({ kind: "setOut", id: j.id, correct: j.correct });
+    });
+    if (done.size) cars = cars.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c));
+    return found;
+  }
+
+  return {
+    reset,
+    // The sim reads these each frame: where each end of the train is held.
+    get limits() {
+      return limits;
+    },
+    get stationKey() {
+      return stationKey;
+    },
+    get placed() {
+      return placed;
+    },
+    get cars() {
+      return cars;
+    },
+    get caboose() {
+      return caboose;
+    },
+    get trainOrder() {
+      return trainOrder;
+    },
+    get direction() {
+      return direction;
+    },
+    consistFt,
+    coupledCount: () => coupledIds().length,
+    drawbars,
+    // Lay the equipment out where the sim has put the engine, before it moves.
+    prepare(sim, turnouts) {
+      lay(sim, turnouts);
+      const contacts = contactsByDirection(placed, equipment, turnouts);
+      limits = {};
+      contacts.forEach((c) => {
+        if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
+        limits[c.dir] = { feet: c.gap, rail: !!c.rail };
+      });
+    },
+    // After the sim has moved the engine dt seconds: roll the cuts, close any
+    // drawbar that has come home, and look over the station the train has left.
+    settle(dt, sim, turnouts) {
+      now += dt;
+      if (Math.abs(sim.v) > MOVING_MPH) approach = { v: Math.abs(sim.v), t: now };
+      const stops = coastLimits(turnouts);
+      Object.entries(standing).forEach(([id, cut]) => {
+        if (!cut.v) return;
+        const u = { mp: cut.mp, track: cut.track, pol: cut.pol || 1, v: cut.v };
+        stepCoast(u, dt, turnouts, stops[id] || null);
+        standing[id] = { ...cut, mp: u.mp, track: u.track, pol: u.pol, v: u.v, bumped: u.bumped || null };
+      });
+      lay(sim, turnouts);
+      joinStruck();
+      const contacts = contactsByDirection(placed, equipment, turnouts);
+      contacts.forEach((c) => {
+        if (c.unitId && freshCut.has(c.unitId) && c.gap > COUPLE_FT + 2) freshCut.delete(c.unitId);
+      });
+      const hit = contacts.find((c) => !c.rail && c.gap <= COUPLE_FT && !freshCut.has(c.unitId));
+      if (hit) {
+        coupleUp(hit.unitId, hit.dir, hit.end, sim.pol);
+        lay(sim, turnouts);
+      }
+      const prev = lastStation;
+      lastStation = stationKey;
+      if (prev && prev !== stationKey) lookOver(prev);
+      return stationKey;
+    },
+    // The end of the line is a station too.
+    lookOver,
+    // Pull the pin between two coupled units: the side away from the engine comes
+    // off, left standing a drawbar's clearance away, or rolling on if under way.
+    uncouple(aId, bId, sim, turnouts) {
+      const ia = trainOrder.indexOf(aId);
+      const ib = trainOrder.indexOf(bId);
+      if (ia < 0 || ib < 0 || Math.abs(ia - ib) !== 1) return false;
+      const lo = Math.min(ia, ib);
+      const hi = Math.max(ia, ib);
+      const locoIdx = trainOrder.indexOf("loco");
+      if (locoIdx < 0) return false;
+      const aheadOfEngine = locoIdx >= hi;
+      const piece = (aheadOfEngine ? trainOrder.slice(0, lo + 1) : trainOrder.slice(hi)).filter(
+        (id) => id !== "loco" && standing[id] == null
+      );
+      if (!piece.length) return false;
+      const underWay = Math.abs(sim.v) > MOVING_MPH;
+      const cut = {};
+      piece.forEach((id) => {
+        const where = placed.find((p) => p.id === id);
+        if (!where) return;
+        const at = cutAway(where, underWay ? 0 : CUT_GAP_FT, turnouts);
+        cut[id] = { mp: at.mp, track: at.track, ...(underWay ? { v: sim.v, pol: (sim.pol || 1) * (where.flip || 1) } : {}) };
+      });
+      const ids = Object.keys(cut);
+      if (!ids.length) return false;
+      ids.forEach((id) => freshCut.add(id));
+      const at = stationKey || nearestStation(cut[ids[0]].mp).key;
+      Object.assign(standing, cut);
+      trainOrder = trainOrder.filter((id) => !cut[id]);
+      const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
+      if (billed.size) cars = cars.map((x) => (billed.has(x.id) ? { ...x, status: "standing", location: at } : x));
+      lay(sim, turnouts);
+      events({ kind: "cut", underWay, where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}` });
+      return true;
+    },
+    // Every car on the branch, for drawing: the train, the cuts, and the cars
+    // waiting at every industry, not only at this station.
+    everything() {
+      const around = new Set(equipment.map((u) => u.id));
+      const yards = Object.keys(STATIONS).flatMap((key) =>
+        spottedUnits(key, cars.filter((c) => c.status === "waiting" && c.location === key && !around.has(c.id)))
+      );
+      return [...equipment, ...yards];
+    }
+  };
+}

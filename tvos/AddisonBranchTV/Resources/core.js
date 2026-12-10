@@ -723,8 +723,117 @@ var AB = (function(exports) {
 			lng: a.lng + (a.lng - b.lng) * over / span
 		};
 	}
+	// src/data/carRoster.js
+	var CAR_ROSTER = [
+		{
+			number: "8065",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#8b3d2a"
+		},
+		{
+			number: "8073",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#8e3b2a"
+		},
+		{
+			number: "8086",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#9d3d2a"
+		},
+		{
+			number: "8201",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#8c4b37"
+		},
+		{
+			number: "209175",
+			road: "Canadian Pacific",
+			type: "boxcar",
+			color: "#823434"
+		},
+		{
+			number: "10738",
+			road: "Nickel Plate Road",
+			type: "boxcar",
+			color: "#5d4036"
+		},
+		{
+			number: "380",
+			road: "Whiting Milk Co.",
+			type: "milk",
+			color: "#4a5a42"
+		},
+		{
+			number: "990",
+			road: "Sheffield Farms",
+			type: "tank",
+			color: "#435a3e"
+		},
+		{
+			number: "27487",
+			road: "Delaware & Hudson",
+			type: "hopper",
+			color: "#5c3c3a"
+		},
+		{
+			number: "880",
+			road: "Rutland",
+			type: "gondola",
+			color: "#4e634d"
+		},
+		{
+			number: "2764",
+			road: "Rutland",
+			type: "flat",
+			color: "#4e4a42"
+		}
+	];
+	var CABOOSES = [{
+		number: "45",
+		road: "Rutland",
+		color: "#c9573d"
+	}, {
+		number: "X116",
+		road: "Rutland",
+		color: "#a8a9a9"
+	}];
+	function inkFor(hex) {
+		const n = parseInt(hex.slice(1), 16);
+		const r = n >> 16 & 255;
+		const g = n >> 8 & 255;
+		const b = n & 255;
+		return .299 * r + .587 * g + .114 * b > 150 ? "#101010" : "#ffffff";
+	}
+	// src/data/freightCars.js
+	function freightCarCount() {
+		return 5 + Math.floor(Math.random() * 3);
+	}
+	function drawCars(count = freightCarCount(), excludeNumbers = /* @__PURE__ */ new Set()) {
+		const pool = CAR_ROSTER.filter((c) => !excludeNumbers.has(c.number));
+		const picked = [];
+		while (picked.length < count && pool.length) {
+			const idx = Math.floor(Math.random() * pool.length);
+			const car = pool.splice(idx, 1).at(0);
+			if (car) picked.push(car);
+		}
+		return picked.map((car) => ({
+			...car,
+			ink: inkFor(car.color)
+		}));
+	}
+	function pickCaboose() {
+		const caboose = CABOOSES.find((c) => c.number === "45") || CABOOSES.at(0);
+		return {
+			...caboose,
+			ink: inkFor(caboose.color)
+		};
+	}
 	// src/data/branch.js
-	var IMG$1 = "https://base44.com";
+	var IMG$2 = "https://base44.com";
 	var STATION_RADIUS = .05;
 	var STATIONS = {
 		leicester: {
@@ -732,42 +841,42 @@ var AB = (function(exports) {
 			mp: STATION_COORDS.leicester.mp,
 			industry: "Rutland main line interchange",
 			interchange: true,
-			photo: IMG$1 + "ec5072002_generated_image.png",
+			photo: IMG$2 + "ec5072002_generated_image.png",
 			trackside: "depot"
 		},
 		whiting: {
 			name: "Whiting",
 			mp: STATION_COORDS.whiting.mp,
 			industry: "Whiting Creamery",
-			photo: IMG$1 + "c410cc96d_generated_image.png",
+			photo: IMG$2 + "c410cc96d_generated_image.png",
 			trackside: "depot"
 		},
 		shoreham: {
 			name: "Shoreham",
 			mp: STATION_COORDS.shoreham.mp,
 			industry: "Shoreham creamery",
-			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
+			photo: IMG$2 + "2f4c7b4cb_generated_image.png",
 			trackside: "depot"
 		},
 		orwell: {
 			name: "Orwell",
 			mp: STATION_COORDS.orwell.mp,
 			industry: "Orwell creamery",
-			photo: IMG$1 + "3298fdc53_generated_image.png",
+			photo: IMG$2 + "3298fdc53_generated_image.png",
 			trackside: "depot"
 		},
 		houghs: {
 			name: "Hough's Crossing",
 			mp: STATION_COORDS.houghs.mp,
 			industry: "Huff's Crossing Creamery",
-			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
+			photo: IMG$2 + "2f4c7b4cb_generated_image.png",
 			trackside: "depot"
 		},
 		larrabee: {
 			name: "Larrabee's Point",
 			mp: STATION_COORDS.larrabee.mp,
 			industry: "Lake Champlain Fuels",
-			photo: IMG$1 + "2d01c80c0_generated_image.png",
+			photo: IMG$2 + "2d01c80c0_generated_image.png",
 			trackside: "lake"
 		},
 		ticonderoga: {
@@ -775,7 +884,7 @@ var AB = (function(exports) {
 			mp: STATION_COORDS.ticonderoga.mp,
 			industry: "D&H interchange",
 			interchange: true,
-			photo: IMG$1 + "ef4ad60c9_generated_image.png",
+			photo: IMG$2 + "ef4ad60c9_generated_image.png",
 			trackside: "lake"
 		}
 	};
@@ -798,6 +907,217 @@ var AB = (function(exports) {
 		if (Math.abs(mph) >= 1) return null;
 		const s = LIST.find((st) => Math.abs(st.mp - mp) < STATION_RADIUS);
 		return s ? s.key : null;
+	}
+	function nearestStation(mp) {
+		return LIST.reduce((best, st) => Math.abs(st.mp - mp) < Math.abs(best.mp - mp) ? st : best, LIST.at(0));
+	}
+	var STATION_INDUSTRIES = {
+		leicester: [{
+			name: "Leicester Junction interchange",
+			mp: 0,
+			types: [
+				"boxcar",
+				"milk",
+				"tank",
+				"hopper",
+				"gondola",
+				"flat"
+			]
+		}, {
+			name: "Coal shed",
+			mp: .05,
+			types: [
+				"hopper",
+				"gondola",
+				"tank"
+			]
+		}],
+		whiting: [
+			{
+				name: "Crosby Feed",
+				mp: 2.828,
+				types: ["boxcar", "flat"]
+			},
+			{
+				name: "Whiting Creamery",
+				mp: 2.888,
+				types: [
+					"milk",
+					"boxcar",
+					"tank"
+				]
+			},
+			{
+				name: "Freight house",
+				mp: 2.97,
+				types: ["boxcar", "flat"]
+			}
+		],
+		shoreham: [{
+			name: "Shoreham creamery",
+			mp: 5.75,
+			types: [
+				"milk",
+				"boxcar",
+				"tank"
+			]
+		}, {
+			name: "Freight house",
+			mp: 5.83,
+			types: ["boxcar", "flat"]
+		}],
+		orwell: [
+			{
+				name: "Orwell Feed",
+				mp: 8.03,
+				types: ["boxcar", "flat"]
+			},
+			{
+				name: "Orwell creamery",
+				mp: 8.1,
+				types: [
+					"milk",
+					"boxcar",
+					"tank"
+				]
+			},
+			{
+				name: "Freight house",
+				mp: 8.16,
+				types: ["boxcar", "flat"]
+			}
+		],
+		houghs: [{
+			name: "Coal shed",
+			mp: 10.13,
+			types: [
+				"hopper",
+				"gondola",
+				"tank"
+			]
+		}, {
+			name: "Huff's Crossing Creamery",
+			mp: 10.18,
+			types: [
+				"milk",
+				"boxcar",
+				"tank"
+			]
+		}],
+		larrabee: [
+			{
+				name: "Lake Champlain Fuels",
+				mp: 13.325,
+				types: [
+					"hopper",
+					"gondola",
+					"tank",
+					"boxcar"
+				]
+			},
+			{
+				name: "Lakeshore creamery",
+				mp: 13.365,
+				types: ["milk", "boxcar"]
+			},
+			{
+				name: "Larrabee's Point pier",
+				mp: 13.49,
+				types: [
+					"boxcar",
+					"flat",
+					"hopper",
+					"gondola",
+					"tank",
+					"milk"
+				]
+			}
+		]
+	};
+	function spotsForCarType(type) {
+		const all = [];
+		ORDER_STATIONS.forEach((stationKey) => {
+			(STATION_INDUSTRIES[stationKey] || []).forEach((ind) => {
+				if (ind.types.includes(type)) all.push({
+					stationKey,
+					industry: ind.name,
+					mp: ind.mp
+				});
+			});
+		});
+		return all;
+	}
+	function pickRandom(arr) {
+		return arr[Math.floor(Math.random() * arr.length)];
+	}
+	function makeOnboardWaybill(car, direction) {
+		const isWest = direction !== "east";
+		const originKey = isWest ? "leicester" : "larrabee";
+		const originInd = STATION_INDUSTRIES[originKey].at(0);
+		const candidates = spotsForCarType(car.type).filter((s) => isWest ? s.stationKey !== "leicester" && s.mp > originInd.mp + .1 : s.stationKey !== "larrabee" && s.mp < originInd.mp - .1);
+		const fallback = spotsForCarType(car.type).filter((s) => s.stationKey !== originKey);
+		const target = pickRandom(candidates.length ? candidates : fallback);
+		return {
+			id: car.number,
+			number: car.number,
+			road: car.road,
+			type: car.type,
+			color: car.color,
+			ink: car.ink,
+			direction: isWest ? "west" : "east",
+			origin: originKey,
+			originIndustry: originInd.name,
+			originMp: originInd.mp,
+			dest: target.stationKey,
+			destIndustry: target.industry,
+			destMp: target.mp,
+			status: "onboard",
+			location: null
+		};
+	}
+	function makePickupWaybill(car, direction) {
+		const isWest = direction !== "east";
+		const spots = spotsForCarType(car.type);
+		const validPairs = [];
+		for (const o of spots) for (const d of spots) {
+			if (o.stationKey === d.stationKey) continue;
+			if (isWest && o.stationKey !== "leicester" && d.mp > o.mp + .2) validPairs.push({
+				o,
+				d
+			});
+			else if (!isWest && o.stationKey !== "larrabee" && d.mp < o.mp - .2) validPairs.push({
+				o,
+				d
+			});
+		}
+		const pair = validPairs.length ? pickRandom(validPairs) : {
+			o: spots.at(0),
+			d: spots.at(-1)
+		};
+		return {
+			id: car.number,
+			number: car.number,
+			road: car.road,
+			type: car.type,
+			color: car.color,
+			ink: car.ink,
+			direction: isWest ? "west" : "east",
+			origin: pair.o.stationKey,
+			originIndustry: pair.o.industry,
+			originMp: pair.o.mp,
+			dest: pair.d.stationKey,
+			destIndustry: pair.d.industry,
+			destMp: pair.d.mp,
+			status: "waiting",
+			location: pair.o.stationKey
+		};
+	}
+	function initCars(direction = "west") {
+		const dir = direction === "east" ? "east" : "west";
+		const onboardDraw = drawCars(freightCarCount());
+		const used = new Set(onboardDraw.map((c) => c.number));
+		const pickupDraw = drawCars(Math.min(CAR_ROSTER.length - used.size, 1 + Math.floor(Math.random() * 4)), used);
+		return [...onboardDraw.map((c) => makeOnboardWaybill(c, dir)).sort((a, b) => dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp), ...pickupDraw.map((c) => makePickupWaybill(c, dir))];
 	}
 	var SIDE_TRACKS = [
 		{
@@ -1352,7 +1672,7 @@ var AB = (function(exports) {
 	// src/lib/trainPhysics.js
 	var G = 32.174;
 	var MPH_PER_FPS = 3600 / 5280;
-	var LOCO = {
+	var LOCO$1 = {
 		weightLb: 132e3,
 		driversLb: 104e3,
 		startingTeLbf: 26e3,
@@ -1368,16 +1688,16 @@ var AB = (function(exports) {
 		return tons * (5.6 + .01 * mph + .001 * mph * mph);
 	}
 	function tractiveEffortLbf(mph) {
-		const boilerLimited = LOCO.horsepower * 375 / Math.max(mph, 3);
-		return Math.min(LOCO.startingTeLbf, boilerLimited);
+		const boilerLimited = LOCO$1.horsepower * 375 / Math.max(mph, 3);
+		return Math.min(LOCO$1.startingTeLbf, boilerLimited);
 	}
 	function integrate(v, s) {
 		const mph = Math.abs(v);
 		const tons = s.tons;
-		const massLb = (LOCO.weightLb + tons * 2e3) * ROTATING_MASS;
-		const pull = s.rev ? s.rev * Math.min(s.throttle / 100 * tractiveEffortLbf(mph), LOCO.driversLb * adhesion(mph)) : 0;
+		const massLb = (LOCO$1.weightLb + tons * 2e3) * ROTATING_MASS;
+		const pull = s.rev ? s.rev * Math.min(s.throttle / 100 * tractiveEffortLbf(mph), LOCO$1.driversLb * adhesion(mph)) : 0;
 		const rolling = mph < .6 ? tons * BREAKAWAY_LBF_PER_TON : resistanceLbf(tons, mph);
-		const braking = s.brake / 100 * (tons + LOCO.weightLb / 2e3) * 150;
+		const braking = s.brake / 100 * (tons + LOCO$1.weightLb / 2e3) * 150;
 		if (mph < 1e-4) {
 			const net = Math.abs(pull) - rolling - braking;
 			if (net <= 0) return 0;
@@ -1465,6 +1785,28 @@ var AB = (function(exports) {
 			break;
 		}
 		return segs;
+	}
+	function distanceOn(seg, mp) {
+		const lo = Math.min(seg.fromMp, seg.toMp);
+		const hi = Math.max(seg.fromMp, seg.toMp);
+		if (mp < lo - 1e-9 || mp > hi + 1e-9) return null;
+		return seg.startFt + Math.abs(mp - seg.fromMp) * FT_PER_MI$2;
+	}
+	function distanceToUnit(segs, u) {
+		const key = trackKey(u.track);
+		const half = (u.len || 0) / 2 / FT_PER_MI$2;
+		let near = null;
+		let centre = null;
+		for (const seg of segs) {
+			if (seg.track !== key) continue;
+			const c = distanceOn(seg, u.mp);
+			if (c != null && (centre == null || c < centre)) centre = c;
+			const f = distanceOn(seg, u.mp - seg.way * half);
+			if (f != null && (near == null || f < near)) near = f;
+		}
+		if (near != null) return near;
+		if (centre != null) return Math.max(0, centre - (u.len || 0) / 2);
+		return null;
 	}
 	// src/lib/consistPath.js
 	var FT_PER_MI$1 = 5280;
@@ -1639,6 +1981,26 @@ var AB = (function(exports) {
 			bump(s);
 			return;
 		}
+	}
+	var COAST_DRAG = .5;
+	var COAST_QUAD = .0011;
+	function stepCoast(u, dt, turnouts, limit) {
+		if (!u.v) return false;
+		const sign = Math.sign(u.v);
+		const nv = u.v - sign * (COAST_DRAG + COAST_QUAD * u.v * u.v) * dt;
+		u.v = Math.sign(nv) === sign ? nv : 0;
+		if (u.pol == null) u.pol = 1;
+		u.track = trackKey(u.track);
+		if (!u.v) return true;
+		const dmp = u.v / 3600 * dt * u.pol;
+		if (limit && Math.sign(dmp) === limit.dir && Math.abs(dmp) >= limit.feet / 5280) {
+			moveAlongRail(u, limit.dir * (Math.max(0, limit.feet) / 5280), turnouts);
+			u.bumped = u.v;
+			u.v = 0;
+			return true;
+		}
+		moveAlongRail(u, dmp, turnouts);
+		return true;
 	}
 	function stepSim(s, c, dt) {
 		if (s.track === void 0) s.track = null;
@@ -1926,8 +2288,202 @@ var AB = (function(exports) {
 	}
 	var FT_PER_MI = 5280;
 	var SIDING_LEVEL_FT = 28;
+	var FIRST_LEVEL_FT = 34;
 	var TURNOUT_WINDOW_MP = .25;
-	STATIONS.leicester.mp, STATIONS.whiting.mp, STATIONS.shoreham.mp, STATIONS.orwell.mp, STATIONS.houghs.mp, STATIONS.larrabee.mp, STATIONS.ticonderoga.mp, STATIONS.ticonderoga.mp + .025;
+	var STATION_GROUNDS = {
+		leicester: [{
+			kind: "depot",
+			name: "Leicester Junction station",
+			mp: STATIONS.leicester.mp,
+			side: "south",
+			w: 78,
+			d: 30,
+			dy: 23
+		}, {
+			kind: "coal",
+			name: "Coal shed",
+			mp: .05,
+			side: "south",
+			w: 46,
+			d: 22,
+			dy: 85
+		}],
+		whiting: [
+			{
+				kind: "depot",
+				name: "Whiting station",
+				mp: STATIONS.whiting.mp,
+				side: "north",
+				w: 80,
+				d: 28
+			},
+			{
+				kind: "freight",
+				name: "Freight house",
+				mp: 2.97,
+				side: "south",
+				w: 64,
+				d: 26
+			},
+			{
+				kind: "creamery",
+				name: "Crosby Feed",
+				mp: 2.828,
+				side: "south",
+				w: 96,
+				d: 32
+			},
+			{
+				kind: "creamery",
+				name: "Whiting Creamery",
+				mp: 2.888,
+				side: "south",
+				w: 104,
+				d: 34
+			}
+		],
+		shoreham: [
+			{
+				kind: "depot",
+				name: "Shoreham station",
+				mp: STATIONS.shoreham.mp,
+				side: "north",
+				w: 78,
+				d: 28,
+				dy: -51
+			},
+			{
+				kind: "freight",
+				name: "Freight house",
+				mp: 5.83,
+				side: "south",
+				w: 64,
+				d: 26
+			},
+			{
+				kind: "creamery",
+				name: "Shoreham creamery",
+				mp: 5.75,
+				side: "south",
+				w: 104,
+				d: 34
+			}
+		],
+		orwell: [
+			{
+				kind: "depot",
+				name: "Orwell station",
+				mp: STATIONS.orwell.mp,
+				side: "south",
+				w: 78,
+				d: 28,
+				dy: 23
+			},
+			{
+				kind: "freight",
+				name: "Freight house",
+				mp: 8.16,
+				side: "north",
+				w: 64,
+				d: 26
+			},
+			{
+				kind: "creamery",
+				name: "Orwell creamery",
+				mp: 8.1,
+				side: "north",
+				w: 104,
+				d: 34
+			},
+			{
+				kind: "freight",
+				name: "Orwell Feed",
+				mp: 8.03,
+				side: "south",
+				w: 64,
+				d: 26
+			}
+		],
+		houghs: [
+			{
+				kind: "depot",
+				name: "Hough's Crossing station",
+				mp: STATIONS.houghs.mp,
+				side: "north",
+				w: 66,
+				d: 24
+			},
+			{
+				kind: "coal",
+				name: "Coal shed",
+				mp: 10.13,
+				side: "south",
+				w: 46,
+				d: 22
+			},
+			{
+				kind: "creamery",
+				name: "Huff's Crossing Creamery",
+				mp: 10.18,
+				side: "south",
+				w: 104,
+				d: 34
+			}
+		],
+		larrabee: [
+			{
+				kind: "depot",
+				name: "Larrabee's Point station",
+				mp: STATIONS.larrabee.mp,
+				side: "north",
+				w: 76,
+				d: 28,
+				dy: -58,
+				style: "larrabee",
+				label: false
+			},
+			{
+				kind: "turn",
+				name: "Turntable",
+				mp: 13.4636,
+				side: "north",
+				d: 50,
+				dy: -101.5,
+				yawDeg: -40
+			},
+			{
+				kind: "freight",
+				name: "Lake Champlain Fuels",
+				mp: 13.325,
+				side: "south",
+				w: 96,
+				d: 30
+			},
+			{
+				kind: "creamery",
+				name: "Lakeshore creamery",
+				mp: 13.365,
+				side: "south",
+				w: 104,
+				d: 34
+			}
+		],
+		ticonderoga: [{
+			kind: "depot",
+			name: "Fort Ticonderoga station",
+			mp: STATIONS.ticonderoga.mp,
+			side: "north",
+			w: 80,
+			d: 28
+		}, {
+			kind: "freight",
+			name: "D&H interchange freight house",
+			mp: STATIONS.ticonderoga.mp + .025,
+			side: "north",
+			w: 74,
+			d: 28
+		}]
+	};
 	function stationTracks(stationKey) {
 		const station = STATIONS[stationKey];
 		if (!station) return [];
@@ -1980,6 +2536,25 @@ var AB = (function(exports) {
 			});
 		});
 		return drawn;
+	}
+	var PLATFORM_FT = 23;
+	function stationBuildings(stationKey) {
+		const station = STATIONS[stationKey];
+		const tracks = stationTracks(stationKey);
+		const levelsOn = (side) => tracks.filter((t) => t.side === side).length;
+		return (STATION_GROUNDS[stationKey] || []).map((b) => {
+			const w = b.w || 60;
+			const d = b.d || 24;
+			const levels = levelsOn(b.side);
+			const front = (levels ? FIRST_LEVEL_FT + (levels - 1) * SIDING_LEVEL_FT : 0) + PLATFORM_FT;
+			return {
+				...b,
+				w,
+				d,
+				x: (station.mp - b.mp) * FT_PER_MI,
+				y: b.dy != null ? 270 + b.dy : b.side === "north" ? 270 - front - d : 270 + front
+			};
+		});
 	}
 	// src/lib/planTrack.js
 	var sidingPoints = (t) => sidingPointsFor(t, 270);
@@ -2236,37 +2811,79 @@ var AB = (function(exports) {
 		});
 		return out;
 	}
+	// src/lib/stationProximity.js
+	var STATION_AREA_PAD_MP = .05;
+	function nearestStationKey(mp) {
+		const keys = Object.keys(STATIONS);
+		return keys.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, keys[0]);
+	}
+	function yardExtent(key) {
+		const station = STATIONS[key];
+		const mps = [station.mp];
+		for (const t of SIDE_TRACKS) {
+			const ends = t.switchMps || [t.switchMp, t.endMp].filter((m) => m != null);
+			for (const m of ends) if (nearestStationKey(m) === key) mps.push(m);
+		}
+		for (const item of STATION_EXTRAS[key] || []) for (const [x] of item.points || []) mps.push(station.mp - x / 5280);
+		if (key === "leicester") for (const track of JUNCTION_TRACKS) mps.push(track.mp0, track.mp1);
+		return {
+			lo: Math.min(...mps) - STATION_AREA_PAD_MP,
+			hi: Math.max(...mps) + STATION_AREA_PAD_MP
+		};
+	}
+	var STATION_AREAS = Object.keys(STATIONS).map((key) => ({
+		key,
+		station: STATIONS[key],
+		...yardExtent(key)
+	}));
+	function stationInDetailRange(mp, trainMp = 0) {
+		const lo = mp - trainMp;
+		const hi = mp + trainMp;
+		let best = null;
+		for (const area of STATION_AREAS) {
+			if (hi < area.lo || lo > area.hi) continue;
+			const gap = mp < area.lo ? area.lo - mp : mp > area.hi ? mp - area.hi : 0;
+			if (!best || gap < best.gap) best = {
+				key: area.key,
+				station: area.station,
+				gap
+			};
+		}
+		return best;
+	}
 	// src/data/topdown.js
-	var IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
+	var IMG$1 = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
 	var TOPDOWN = {
 		loco: {
-			url: IMG + "5f2d465b8_generated_image.png",
+			url: IMG$1 + "5f2d465b8_generated_image.png",
 			ft: 60
 		},
 		combine: {
-			url: IMG + "478d6df28_generated_image.png",
+			url: IMG$1 + "478d6df28_generated_image.png",
 			ft: 50
 		},
 		milk: {
-			url: IMG + "73834eba5_generated_image.png",
+			url: IMG$1 + "73834eba5_generated_image.png",
 			ft: 40
 		},
 		boxcar: {
-			url: IMG + "0a061ddf8_generated_image.png",
+			url: IMG$1 + "0a061ddf8_generated_image.png",
 			ft: 36
 		},
 		tank: {
-			url: IMG + "18e9d042a_generated_image.png",
+			url: IMG$1 + "18e9d042a_generated_image.png",
 			ft: 32
 		},
 		hopper: { ft: 34 },
 		gondola: { ft: 36 },
 		flat: { ft: 40 },
 		caboose: {
-			url: IMG + "a2cbbe4de_generated_image.png",
+			url: IMG$1 + "a2cbbe4de_generated_image.png",
 			ft: 26
 		}
 	};
+	var TOUCH_FT = 1.5;
+	var COUPLE_FT = TOUCH_FT;
 	var unitLen = (type) => TOPDOWN[type] ? TOPDOWN[type].ft : 40;
 	var cutUnit = (u, len, cut) => ({
 		...u,
@@ -2292,6 +2909,20 @@ var AB = (function(exports) {
 			pol: head.pol || 1,
 			away: s.pol,
 			flip: s.pol * stepDir
+		};
+	}
+	function cutAway(u, feet, turnouts) {
+		const away = u.away || 1;
+		const s = {
+			track: trackKey(u.track),
+			mp: u.mp,
+			pol: away,
+			v: 1
+		};
+		if (feet > 0) moveAlongRail(s, away * feet / 5280, turnouts);
+		return {
+			mp: s.mp,
+			track: s.track || "main"
 		};
 	}
 	function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnouts, standing = {} }) {
@@ -2366,45 +2997,258 @@ var AB = (function(exports) {
 		}
 		return [...front, ...out];
 	}
-	// src/lib/stationProximity.js
-	var STATION_AREA_PAD_MP = .05;
-	function nearestStationKey(mp) {
-		const keys = Object.keys(STATIONS);
-		return keys.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, keys[0]);
+	var pairKey = (a, b) => [a, b].sort().join("|");
+	function touching(a, b, broken) {
+		if (trackKey(a.track) !== trackKey(b.track)) return false;
+		if (broken && broken.has(pairKey(a.id, b.id))) return false;
+		return Math.abs(a.mp - b.mp) * 5280 - (a.len + b.len) / 2 <= TOUCH_FT;
 	}
-	function yardExtent(key) {
-		const station = STATIONS[key];
-		const mps = [station.mp];
-		for (const t of SIDE_TRACKS) {
-			const ends = t.switchMps || [t.switchMp, t.endMp].filter((m) => m != null);
-			for (const m of ends) if (nearestStationKey(m) === key) mps.push(m);
+	function standingPiece(placed, id, broken = /* @__PURE__ */ new Set()) {
+		const start = placed.find((u) => u.id === id);
+		if (!start || start.attached) return [];
+		const string = [start];
+		let grew = true;
+		while (grew) {
+			grew = false;
+			for (const u of placed) {
+				if (u.attached || string.includes(u)) continue;
+				if (string.some((s) => touching(s, u, broken))) {
+					string.push(u);
+					grew = true;
+				}
+			}
 		}
-		for (const item of STATION_EXTRAS[key] || []) for (const [x] of item.points || []) mps.push(station.mp - x / 5280);
-		if (key === "leicester") for (const track of JUNCTION_TRACKS) mps.push(track.mp0, track.mp1);
+		return string;
+	}
+	function stringOrder(string, dir) {
+		return [...string].sort((a, b) => dir * a.mp - dir * b.mp).map((u) => u.id);
+	}
+	function consistReach(placed) {
+		const i = placed.findIndex((u) => u.id === "loco");
+		const loco = placed[i];
+		if (!loco) return null;
+		let ahead = loco.len / 2;
+		let behind = loco.len / 2;
+		for (let k = i - 1; k >= 0; k--) {
+			if (!placed[k].attached) break;
+			ahead += 1 + placed[k].len;
+		}
+		for (let k = i + 1; k < placed.length; k++) {
+			if (!placed[k].attached) break;
+			behind += 1 + placed[k].len;
+		}
 		return {
-			lo: Math.min(...mps) - STATION_AREA_PAD_MP,
-			hi: Math.max(...mps) + STATION_AREA_PAD_MP
+			loco,
+			ahead,
+			behind
 		};
 	}
-	var STATION_AREAS = Object.keys(STATIONS).map((key) => ({
-		key,
-		station: STATIONS[key],
-		...yardExtent(key)
-	}));
-	function stationInDetailRange(mp, trainMp = 0) {
-		const lo = mp - trainMp;
-		const hi = mp + trainMp;
-		let best = null;
-		for (const area of STATION_AREAS) {
-			if (hi < area.lo || lo > area.hi) continue;
-			const gap = mp < area.lo ? area.lo - mp : mp > area.hi ? mp - area.hi : 0;
-			if (!best || gap < best.gap) best = {
-				key: area.key,
-				station: area.station,
-				gap
-			};
+	function contactsByDirection(placed, equipment, turnouts) {
+		const reach = consistReach(placed);
+		if (!reach) return [];
+		const { loco, ahead, behind } = reach;
+		const nose = loco.pol || 1;
+		const start = {
+			track: loco.track,
+			mp: loco.mp
+		};
+		const walks = [{
+			dir: nose,
+			end: "front",
+			extent: ahead,
+			segs: walkRoute(start, nose, turnouts, ahead + 10560)
+		}, {
+			dir: -nose,
+			end: "rear",
+			extent: behind,
+			segs: walkRoute(start, -nose, turnouts, behind + 10560)
+		}];
+		const out = [];
+		for (const w of walks) {
+			const walked = w.segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+			if (walked < w.extent + 10560 - 1) out.push({
+				gap: Math.max(0, walked - w.extent),
+				unitId: null,
+				dir: w.dir,
+				end: w.end,
+				rail: true
+			});
+			let best = null;
+			for (const u of equipment) {
+				if (u.attached || u.id === loco.id) continue;
+				const d = distanceToUnit(w.segs, u);
+				if (d == null) continue;
+				const gap = Math.max(0, d - w.extent);
+				if (!best || gap < best.gap) best = {
+					gap,
+					unitId: u.id,
+					dir: w.dir,
+					end: w.end
+				};
+			}
+			if (best) out.push(best);
 		}
-		return best;
+		return out;
+	}
+	// src/lib/spotPlacement.js
+	var SPOT_FOR = {
+		milk: ["creamery", "freight"],
+		boxcar: ["freight", "creamery"],
+		tank: ["coal", "water"],
+		hopper: ["coal"],
+		gondola: ["coal"],
+		flat: ["freight"],
+		combine: ["depot"],
+		caboose: ["depot"]
+	};
+	var GAP_FT = 8;
+	var END_CLEAR_FT = 12;
+	var rangeOf = (t) => [Math.min(t.x1, t.x2), Math.max(t.x1, t.x2)];
+	function clearRange(t) {
+		if (t.id === "main") return rangeOf(t);
+		const { dx, lead } = leadOf(t);
+		const throatFrog = t.x1 + dx * lead;
+		const farFrog = t.kind === "siding" ? t.x2 - dx * lead : t.x2;
+		const lo = Math.min(throatFrog, farFrog);
+		const hi = Math.max(throatFrog, farFrog);
+		return hi - lo > 1 ? [lo, hi] : rangeOf(t);
+	}
+	var spans = (t, x) => {
+		const [lo, hi] = clearRange(t);
+		return x >= lo && x <= hi;
+	};
+	var gapTo = (t, x) => {
+		const [lo, hi] = clearRange(t);
+		return x < lo ? lo - x : x > hi ? x - hi : 0;
+	};
+	var mainLine$1 = {
+		id: "main",
+		kind: "siding",
+		side: "north",
+		y: 270,
+		x1: 620,
+		x2: -620,
+		throatY: 270
+	};
+	function industryFor(stationKey, buildings, car) {
+		const billed = car.origin === stationKey && car.status !== "delivered" ? car.originIndustry : car.destIndustry;
+		const named = STATIONS[stationKey] && STATIONS[stationKey].industry;
+		for (const name of [billed, named]) {
+			if (!name) continue;
+			const hit = buildings.find((b) => b.name.toLowerCase() === name.toLowerCase());
+			if (hit) return hit;
+		}
+		const kinds = SPOT_FOR[car.type] || [];
+		return buildings.find((b) => kinds.includes(b.kind)) || null;
+	}
+	function industryMp(stationKey, car) {
+		if (!stationKey || !car) return null;
+		const hit = industryFor(stationKey, stationBuildings(stationKey), {
+			...car,
+			status: "delivered"
+		});
+		return hit && hit.mp != null ? hit.mp : null;
+	}
+	function spotCars(stationKey, tracks = [], cars = []) {
+		if (cars.length === 0) return [];
+		const buildings = stationBuildings(stationKey);
+		const yard = tracks.length ? tracks : [mainLine$1];
+		const house = yard.find((t) => t.kind === "siding") || yard[0];
+		const byTrack = /* @__PURE__ */ new Map();
+		cars.forEach((car) => {
+			const spec = TOPDOWN[car.type];
+			const len = spec ? spec.ft : 40;
+			const industry = industryFor(stationKey, buildings, car);
+			let track = house;
+			let target = null;
+			if (industry) {
+				const sameSide = yard.filter((t) => t.side === industry.side);
+				const pool = sameSide.length ? sameSide : yard;
+				track = pool.find((t) => spans(t, industry.x)) || yard.find((t) => spans(t, industry.x)) || pool.reduce((a, b) => gapTo(a, industry.x) <= gapTo(b, industry.x) ? a : b);
+				target = industry.x;
+			}
+			if (target == null) {
+				const [lo, hi] = clearRange(track);
+				target = (lo + hi) / 2;
+			}
+			if (!byTrack.has(track)) byTrack.set(track, []);
+			byTrack.get(track).push({
+				car,
+				len,
+				target
+			});
+		});
+		const placed = [];
+		byTrack.forEach((items, track) => {
+			const [lo, hi] = clearRange(track);
+			const railLo = lo + END_CLEAR_FT;
+			const railHi = hi - END_CLEAR_FT;
+			const pts = sidingPoints(track);
+			const groups = /* @__PURE__ */ new Map();
+			items.forEach((i) => {
+				const key = Math.round(i.target);
+				if (!groups.has(key)) groups.set(key, []);
+				groups.get(key).push(i);
+			});
+			const cuts = [...groups.values()].map((list) => {
+				const total = list.reduce((s, i) => s + i.len, 0) + GAP_FT * (list.length - 1);
+				return {
+					list,
+					total,
+					start: list[0].target - total / 2
+				};
+			}).sort((a, b) => a.start - b.start);
+			let floor = railLo;
+			cuts.forEach((c) => {
+				c.start = Math.max(c.start, floor);
+				floor = c.start + c.total + GAP_FT;
+			});
+			let ceil = railHi;
+			[...cuts].reverse().forEach((c) => {
+				c.start = Math.max(railLo, Math.min(c.start, ceil - c.total));
+				ceil = c.start - GAP_FT;
+			});
+			cuts.forEach((c) => {
+				let cursor = c.start;
+				c.list.forEach((i) => {
+					const x = cursor + i.len / 2;
+					cursor += i.len + GAP_FT;
+					const pos = centerAt(pts, x) || {
+						y: track.y,
+						angle: 0
+					};
+					placed.push({
+						car: i.car,
+						x,
+						y: pos.y,
+						angle: pos.angle,
+						len: i.len,
+						trackId: track.id,
+						pts
+					});
+				});
+			});
+		});
+		return placed;
+	}
+	function spottedUnits(stationKey, cars = []) {
+		const station = STATIONS[stationKey];
+		if (!station || cars.length === 0) return [];
+		return spotCars(stationKey, stationTracks(stationKey), cars).map((s) => ({
+			id: s.car.id,
+			type: s.car.type,
+			number: s.car.number,
+			road: s.car.road,
+			color: s.car.color,
+			ink: s.car.ink,
+			waybill: s.car.id,
+			len: s.len,
+			mp: station.mp - s.x / FT_PER_MI,
+			track: s.trackId,
+			attached: false,
+			spotted: true,
+			v: 0
+		}));
 	}
 	// src/data/timetable.js
 	var BRANCH_TIMETABLE = {
@@ -2522,6 +3366,432 @@ var AB = (function(exports) {
 			to: "Larrabee's Point"
 		};
 	}
+	// src/lib/setOuts.js
+	var AT_REST_FPS = .3;
+	function judgeSetOuts(stationKey, cars, units) {
+		if (!stationKey) return [];
+		const byId = new Map(units.map((u) => [u.id, u]));
+		const out = [];
+		for (const c of cars) {
+			if (c.dest !== stationKey || c.status !== "standing") continue;
+			const u = byId.get(c.id);
+			if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
+			const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);
+			const offFt = target == null ? Infinity : Math.abs(u.mp - target) * 5280;
+			out.push({
+				id: c.id,
+				correct: offFt <= 20,
+				offFt
+			});
+		}
+		return out;
+	}
+	// src/lib/yard.js
+	var MOVING_MPH = .3;
+	function createYard({ events = () => {} } = {}) {
+		let cars = [];
+		let caboose = null;
+		let trainOrder = [];
+		let standing = {};
+		let broken = /* @__PURE__ */ new Set();
+		const freshCut = /* @__PURE__ */ new Set();
+		const judged = /* @__PURE__ */ new Set();
+		let approach = {
+			v: 0,
+			t: -1e9
+		};
+		let now = 0;
+		let lastStation = null;
+		let direction = "west";
+		let placed = [];
+		let equipment = [];
+		let limits = {};
+		let stationKey = null;
+		function reset(dir = "west") {
+			direction = dir === "east" ? "east" : "west";
+			cars = initCars(direction);
+			caboose = pickCaboose();
+			trainOrder = [
+				"loco",
+				...cars.filter((c) => c.status === "onboard").map((c) => c.id),
+				"combine",
+				"caboose"
+			];
+			standing = {};
+			broken = /* @__PURE__ */ new Set();
+			freshCut.clear();
+			judged.clear();
+			approach = {
+				v: 0,
+				t: -1e9
+			};
+			lastStation = null;
+			placed = [];
+			equipment = [];
+			limits = {};
+			stationKey = null;
+		}
+		function units() {
+			const all = [
+				{
+					id: "loco",
+					type: "loco"
+				},
+				...cars.filter((c) => c.status === "onboard" || c.status === "standing" || c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id))).map((c) => ({
+					id: c.id,
+					type: c.type,
+					number: c.number,
+					color: c.color,
+					ink: c.ink,
+					road: c.road,
+					waybill: c.id
+				})),
+				{
+					id: "combine",
+					type: "combine"
+				},
+				{
+					id: "caboose",
+					type: "caboose",
+					number: caboose.number,
+					color: caboose.color,
+					ink: caboose.ink
+				}
+			];
+			const byId = new Map(all.map((u) => [u.id, u]));
+			const train = trainOrder.map((id) => byId.get(id)).filter(Boolean);
+			const on = new Set(train.map((u) => u.id));
+			return [...train, ...all.filter((u) => !on.has(u.id))];
+		}
+		const typeOf = (id) => id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type;
+		const coupledIds = () => trainOrder.filter((id) => id !== "loco" && standing[id] == null);
+		function consistFt() {
+			return unitLen("loco") / 2 + coupledIds().reduce((sum, id) => sum + unitLen(typeOf(id)) + 1, 0);
+		}
+		function drawbars() {
+			const list = [];
+			for (let i = 0; i < placed.length - 1; i += 1) {
+				const a = placed[i];
+				const b = placed[i + 1];
+				if (!a.attached || !b.attached) continue;
+				list.push({
+					key: pairKey(a.id, b.id),
+					pair: [a.id, b.id]
+				});
+			}
+			return list;
+		}
+		function lay(sim, turnouts) {
+			placed = placeUnits(units(), {
+				path: sim.path,
+				head: {
+					track: sim.track,
+					mp: sim.mp,
+					pol: sim.pol
+				},
+				dir: sim.pol || 1,
+				turnouts,
+				standing
+			});
+			const consistMp = placed.filter((u) => u.attached).reduce((sum, u) => sum + u.len, 0) / 5280;
+			const near = stationInDetailRange(sim.mp, consistMp);
+			stationKey = near ? near.key : null;
+			const waiting = spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey));
+			equipment = [...placed, ...waiting];
+		}
+		function coupleUp(id, dir, end, pol) {
+			const string = standingPiece(equipment, id, broken);
+			if (!string.length) return;
+			const unitIds = string.map((u) => u.id);
+			const closing = string.some((u) => standing[u.id] != null || u.spotted);
+			unitIds.forEach((uid) => delete standing[uid]);
+			broken = new Set([...broken].filter((key) => !unitIds.some((uid) => key.split("|").includes(uid))));
+			const made = stringOrder(string, dir);
+			const aheadOfEngine = end ? end === "front" : dir === (pol || 1);
+			const rest = trainOrder.filter((x) => !made.includes(x));
+			trainOrder = aheadOfEngine ? [...made].reverse().concat(rest) : [...rest, ...made];
+			const picked = new Set(string.map((u) => u.waybill).filter(Boolean));
+			cars = cars.map((c) => picked.has(c.id) ? {
+				...c,
+				status: "onboard",
+				location: null
+			} : c);
+			events({
+				kind: "couple",
+				id,
+				closing,
+				cars: string.length,
+				speed: now - approach.t < 3 ? approach.v : 0
+			});
+		}
+		function coastLimits(turnouts) {
+			const out = {};
+			equipment.forEach((u) => {
+				if (u.attached || !u.v) return;
+				const way = Math.sign(u.v) * (u.pol || 1);
+				if (!way) return;
+				const reach = u.len / 2 + 2e3;
+				const segs = walkRoute({
+					track: u.track,
+					mp: u.mp
+				}, way, turnouts, reach);
+				let stop = null;
+				const walked = segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+				if (walked < reach - 1) stop = {
+					feet: Math.max(0, walked - u.len / 2),
+					dir: way
+				};
+				equipment.forEach((o) => {
+					if (o.id === u.id) return;
+					if (o.v && Math.abs(o.v - u.v) < .05 && (o.pol || 1) === (u.pol || 1)) return;
+					const d = distanceToUnit(segs, o);
+					if (d == null) return;
+					const gap = Math.max(0, d - u.len / 2);
+					if (stop == null || gap < stop.feet) stop = {
+						feet: gap,
+						dir: way
+					};
+				});
+				if (stop) out[u.id] = stop;
+			});
+			return out;
+		}
+		function joinStruck() {
+			const joins = {};
+			const struck = [];
+			Object.entries(standing).forEach(([id, cut]) => {
+				const carried = cut.bumped || 0;
+				if (Math.abs(carried) < .02) return;
+				struck.push(id);
+				const me = equipment.find((u) => u.id === id);
+				if (!me) return;
+				const way = Math.sign(carried) * (cut.pol || 1);
+				const nose = me.mp + way * me.len / 2 / 5280;
+				const hit = equipment.find((o) => {
+					if (o.id === id || o.attached || !standing[o.id]) return false;
+					if (trackKey(o.track) !== trackKey(cut.track)) return false;
+					return Math.abs((o.mp - way * o.len / 2 / 5280 - nose) * way) <= COUPLE_FT / 5280;
+				});
+				if (!hit) return;
+				[me, ...standingPiece(equipment, hit.id, broken)].forEach((u) => {
+					const pol = u.pol || cut.pol || 1;
+					const v = carried * (cut.pol || 1) * pol;
+					if (!joins[u.id] || Math.abs(v) > Math.abs(joins[u.id].v)) joins[u.id] = {
+						v,
+						pol
+					};
+				});
+			});
+			struck.forEach((id) => {
+				if (standing[id]) standing[id] = {
+					...standing[id],
+					bumped: null
+				};
+			});
+			Object.entries(joins).forEach(([id, j]) => {
+				if (standing[id]) standing[id] = {
+					...standing[id],
+					v: j.v,
+					pol: j.pol
+				};
+			});
+			if (Object.keys(joins).length) events({ kind: "impact" });
+		}
+		function lookOver(key) {
+			const found = judgeSetOuts(key, cars, placed);
+			const done = new Set(found.map((j) => j.id));
+			found.forEach((j) => {
+				if (judged.has(j.id)) return;
+				judged.add(j.id);
+				events({
+					kind: "setOut",
+					id: j.id,
+					correct: j.correct
+				});
+			});
+			if (done.size) cars = cars.map((c) => done.has(c.id) ? {
+				...c,
+				status: "delivered",
+				location: c.dest
+			} : c);
+			return found;
+		}
+		return {
+			reset,
+			get limits() {
+				return limits;
+			},
+			get stationKey() {
+				return stationKey;
+			},
+			get placed() {
+				return placed;
+			},
+			get cars() {
+				return cars;
+			},
+			get caboose() {
+				return caboose;
+			},
+			get trainOrder() {
+				return trainOrder;
+			},
+			get direction() {
+				return direction;
+			},
+			consistFt,
+			coupledCount: () => coupledIds().length,
+			drawbars,
+			prepare(sim, turnouts) {
+				lay(sim, turnouts);
+				const contacts = contactsByDirection(placed, equipment, turnouts);
+				limits = {};
+				contacts.forEach((c) => {
+					if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
+					limits[c.dir] = {
+						feet: c.gap,
+						rail: !!c.rail
+					};
+				});
+			},
+			settle(dt, sim, turnouts) {
+				now += dt;
+				if (Math.abs(sim.v) > MOVING_MPH) approach = {
+					v: Math.abs(sim.v),
+					t: now
+				};
+				const stops = coastLimits(turnouts);
+				Object.entries(standing).forEach(([id, cut]) => {
+					if (!cut.v) return;
+					const u = {
+						mp: cut.mp,
+						track: cut.track,
+						pol: cut.pol || 1,
+						v: cut.v
+					};
+					stepCoast(u, dt, turnouts, stops[id] || null);
+					standing[id] = {
+						...cut,
+						mp: u.mp,
+						track: u.track,
+						pol: u.pol,
+						v: u.v,
+						bumped: u.bumped || null
+					};
+				});
+				lay(sim, turnouts);
+				joinStruck();
+				const contacts = contactsByDirection(placed, equipment, turnouts);
+				contacts.forEach((c) => {
+					if (c.unitId && freshCut.has(c.unitId) && c.gap > 3.5) freshCut.delete(c.unitId);
+				});
+				const hit = contacts.find((c) => !c.rail && c.gap <= 1.5 && !freshCut.has(c.unitId));
+				if (hit) {
+					coupleUp(hit.unitId, hit.dir, hit.end, sim.pol);
+					lay(sim, turnouts);
+				}
+				const prev = lastStation;
+				lastStation = stationKey;
+				if (prev && prev !== stationKey) lookOver(prev);
+				return stationKey;
+			},
+			lookOver,
+			uncouple(aId, bId, sim, turnouts) {
+				const ia = trainOrder.indexOf(aId);
+				const ib = trainOrder.indexOf(bId);
+				if (ia < 0 || ib < 0 || Math.abs(ia - ib) !== 1) return false;
+				const lo = Math.min(ia, ib);
+				const hi = Math.max(ia, ib);
+				const locoIdx = trainOrder.indexOf("loco");
+				if (locoIdx < 0) return false;
+				const piece = (locoIdx >= hi ? trainOrder.slice(0, lo + 1) : trainOrder.slice(hi)).filter((id) => id !== "loco" && standing[id] == null);
+				if (!piece.length) return false;
+				const underWay = Math.abs(sim.v) > MOVING_MPH;
+				const cut = {};
+				piece.forEach((id) => {
+					const where = placed.find((p) => p.id === id);
+					if (!where) return;
+					const at = cutAway(where, underWay ? 0 : 8, turnouts);
+					cut[id] = {
+						mp: at.mp,
+						track: at.track,
+						...underWay ? {
+							v: sim.v,
+							pol: (sim.pol || 1) * (where.flip || 1)
+						} : {}
+					};
+				});
+				const ids = Object.keys(cut);
+				if (!ids.length) return false;
+				ids.forEach((id) => freshCut.add(id));
+				const at = stationKey || nearestStation(cut[ids[0]].mp).key;
+				Object.assign(standing, cut);
+				trainOrder = trainOrder.filter((id) => !cut[id]);
+				const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
+				if (billed.size) cars = cars.map((x) => billed.has(x.id) ? {
+					...x,
+					status: "standing",
+					location: at
+				} : x);
+				lay(sim, turnouts);
+				events({
+					kind: "cut",
+					underWay,
+					where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}`
+				});
+				return true;
+			},
+			everything() {
+				const around = new Set(equipment.map((u) => u.id));
+				const yards = Object.keys(STATIONS).flatMap((key) => spottedUnits(key, cars.filter((c) => c.status === "waiting" && c.location === key && !around.has(c.id))));
+				return [...equipment, ...yards];
+			}
+		};
+	}
+	// src/data/cars.js
+	var IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
+	var PUBLIC = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/";
+	var LOCO = {
+		label: "Mogul",
+		number: "145",
+		photo: PUBLIC + "669bfb1d2_mogul-145.jpeg"
+	};
+	var CAR_TYPES = {
+		milk: {
+			label: "Milk Refrigerator",
+			photo: IMG + "d0747a9c6_generated_image.png"
+		},
+		boxcar: {
+			label: "Boxcar",
+			photo: IMG + "da205da7f_generated_image.png"
+		},
+		tank: {
+			label: "Milk Tank",
+			photo: IMG + "e0b24f59a_generated_image.png"
+		},
+		hopper: {
+			label: "Hopper",
+			photo: IMG + "da205da7f_generated_image.png"
+		},
+		gondola: {
+			label: "Gondola",
+			photo: IMG + "da205da7f_generated_image.png"
+		},
+		flat: {
+			label: "Flatcar",
+			photo: IMG + "da205da7f_generated_image.png"
+		},
+		combine: {
+			label: "Combine",
+			number: "260",
+			photo: PUBLIC + "2ef343744_combine-260.jpeg"
+		},
+		caboose: {
+			label: "Caboose",
+			photo: PUBLIC + "0697b9152_caboose-28.png"
+		}
+	};
+	LOCO.number, CAR_TYPES.combine.number;
 	// src/lib/scoreKeeper.js
 	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 		let score;
@@ -2804,30 +4074,21 @@ var AB = (function(exports) {
 	var COUPLING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/e94f40b68_coupling.mp3";
 	var STATION_MOVING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/7f7660607_NewRecording19-1.wav";
 	// tvos/core/entry.js
-	var UNITS = [
-		{
-			id: "loco",
-			type: "loco"
-		},
-		{
-			id: "combine",
-			type: "combine"
-		},
-		{
-			id: "caboose",
-			type: "caboose",
-			number: "45"
-		}
-	];
 	var sim;
 	var turnouts;
-	var placed = [];
-	var consistMp = 0;
+	var drawn = [];
+	var happened = [];
+	var picked = null;
 	var fresh = [];
 	var history = [];
 	var keeper = createScoreKeeper({ onEvent: (e) => {
 		fresh.push(e);
 		history.push(e);
+	} });
+	var yard = createYard({ events: (e) => {
+		if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
+		if (e.kind === "setOut") keeper.spotted(e.correct);
+		happened.push(e);
 	} });
 	var TURN_MP = 13.49;
 	var leg = "west";
@@ -2839,21 +4100,9 @@ var AB = (function(exports) {
 	var departed = false;
 	var jumped = /* @__PURE__ */ new Set();
 	function init(startMp) {
-		const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0);
-		const start = startMp > 0 ? startMp : consistFt / 5280;
-		sim = {
-			mp: start,
-			v: 0,
-			track: null,
-			pol: 1,
-			path: [{
-				track: null,
-				from: start - .35,
-				to: start
-			}]
-		};
 		turnouts = initTurnouts();
-		consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0)) / 5280;
+		leg = "west";
+		makeUp(startMp);
 		keeper.reset();
 		fresh = [];
 		history = [];
@@ -2865,19 +4114,32 @@ var AB = (function(exports) {
 		clock = 480;
 		departed = false;
 		jumped.clear();
-		place();
 	}
-	function place() {
-		placed = placeUnits(UNITS, {
-			path: sim.path,
-			head: sim,
-			turnouts
-		});
+	function makeUp(startMp) {
+		yard.reset(leg);
+		const pol = leg === "east" ? -1 : 1;
+		const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + pol * yard.consistFt() / 5280;
+		sim = {
+			mp: start,
+			v: 0,
+			track: null,
+			pol,
+			path: [{
+				track: null,
+				from: start - pol * .35,
+				to: start
+			}]
+		};
+		picked = null;
+		happened = [];
+		yard.prepare(sim, turnouts);
+		yard.settle(0, sim, turnouts);
+		drawn = yard.everything();
 	}
 	function poses(list) {
 		const out = [];
 		for (let i = 0; i < list.length; i += 3) {
-			const u = placed[list[i]];
+			const u = drawn[list[i]];
 			if (!u) {
 				out.push(0, 0, 0);
 				continue;
@@ -2910,20 +4172,23 @@ var AB = (function(exports) {
 			throttle = 0;
 			brake = 100;
 		}
+		yard.prepare(sim, turnouts);
 		stepSim(sim, {
 			throttle,
 			brake,
 			reverser,
-			cars: UNITS.length - 1,
-			turnouts
+			cars: yard.coupledCount(),
+			turnouts,
+			limits: { current: yard.limits }
 		}, dt);
 		if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
-		place();
+		const stationKey = yard.settle(dt, sim, turnouts);
+		drawn = yard.everything();
+		if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
 		const st = stationAt(sim.mp, Math.abs(sim.v));
 		const bang = !!sim.bang;
 		sim.bang = false;
-		const near = stationInDetailRange(sim.mp, consistMp);
-		const stationKey = near ? near.key : null;
+		if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
 		const moving = Math.abs(sim.v) > .3;
 		if (moving) departed = true;
 		if (departed && !trip) clock += dt * (stationKey ? 1 : 3) / 60;
@@ -2970,10 +4235,12 @@ var AB = (function(exports) {
 				points: e.points,
 				label: e.label
 			})),
+			happened: happened.splice(0).map((e) => e.kind),
 			...pose()
 		};
 	}
 	function finish() {
+		yard.lookOver(yard.stationKey);
 		const ends = legEnds(leg);
 		trip = {
 			dir: leg,
@@ -2991,6 +4258,7 @@ var AB = (function(exports) {
 		if (!trip) return leg;
 		leg = trip.dir === "west" ? "east" : "west";
 		trip = null;
+		makeUp(0);
 		keeper.reset();
 		history = [];
 		book = [];
@@ -3126,12 +4394,78 @@ var AB = (function(exports) {
 			};
 		});
 	}
+	function drawList() {
+		return drawn.map((u) => ({
+			id: u.id,
+			model: u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
+		}));
+	}
+	function label(u) {
+		if (u.id === "loco") return "145";
+		if (u.type === "combine") return "Combine 260";
+		if (u.type === "caboose") return `Caboose ${u.number}`;
+		return `${CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
+	}
+	function crew() {
+		return {
+			units: yard.placed.filter((u) => u.attached).map((u) => ({
+				id: u.id,
+				label: label(u),
+				engine: u.id === "loco"
+			})),
+			drawbars: yard.drawbars().map((d) => ({
+				key: d.key,
+				a: d.pair[0],
+				b: d.pair[1]
+			})),
+			picked
+		};
+	}
+	function pickCoupler(step) {
+		const bars = yard.drawbars();
+		if (!bars.length) {
+			picked = null;
+			return null;
+		}
+		const at = bars.findIndex((d) => d.key === picked);
+		picked = (at < 0 ? bars[step > 0 ? 0 : bars.length - 1] : bars[(at + step + bars.length) % bars.length]).key;
+		return picked;
+	}
+	function cutPicked() {
+		const d = yard.drawbars().find((x) => x.key === picked);
+		if (!d) return false;
+		const ok = yard.uncouple(d.pair[0], d.pair[1], sim, turnouts);
+		if (ok) {
+			picked = null;
+			drawn = yard.everything();
+		}
+		return ok;
+	}
+	function pickedAt() {
+		const d = yard.drawbars().find((x) => x.key === picked);
+		if (!d) return null;
+		const a = yard.placed.find((u) => u.id === d.pair[0]);
+		const b = yard.placed.find((u) => u.id === d.pair[1]);
+		if (!a || !b) return null;
+		const sign = Math.sign(b.mp - a.mp) || 1;
+		const mp = a.mp + sign * (a.len / 2 + .5) / 5280;
+		const p = onTrack(a.track, mp);
+		return {
+			x: p.x,
+			z: p.z
+		};
+	}
 	exports.blowWhistle = blowWhistle;
+	exports.crew = crew;
+	exports.cutPicked = cutPicked;
+	exports.drawList = drawList;
 	exports.init = init;
 	exports.mainLine = mainLine;
 	exports.nextLeg = nextLeg;
 	exports.orderBook = orderBook;
 	exports.orderSheet = orderSheet;
+	exports.pickCoupler = pickCoupler;
+	exports.pickedAt = pickedAt;
 	exports.poses = poses;
 	exports.rulebook = rulebook;
 	exports.scorecard = scorecard;

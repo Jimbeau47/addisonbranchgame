@@ -12,6 +12,16 @@ struct Pose {
     var clockText = "8:00 AM", leg = "west", tripDone = false
     /// Point events paid this frame: points and what for.
     var events: [(points: Int, label: String)] = []
+    /// What the train did this frame: "couple", "cut", "impact", "setOut".
+    var happened: [String] = []
+}
+
+/// The engine's train as the crew strip shows it, and the coupler picked.
+struct Crew {
+    var units: [(id: String, label: String, engine: Bool)] = []
+    /// Each drawbar: its key and the two units it joins.
+    var drawbars: [(key: String, a: String, b: String)] = []
+    var picked: String?
 }
 
 final class Core {
@@ -52,7 +62,8 @@ final class Core {
             events: (r.forProperty("events").toArray() ?? []).compactMap { e in
                 guard let e = e as? [String: Any], let pts = e["points"] as? NSNumber else { return nil }
                 return (pts.intValue, e["label"] as? String ?? "")
-            }
+            },
+            happened: (r.forProperty("happened").toArray() as? [String]) ?? []
         )
     }
 
@@ -88,6 +99,35 @@ final class Core {
         let flat = list.flatMap { [Double($0.unit), Double($0.offset), Double($0.half)] }
         let out = (ab.invokeMethod("poses", withArguments: [flat])?.toArray() ?? []).compactMap { ($0 as? NSNumber)?.floatValue }
         return stride(from: 0, to: out.count - 2, by: 3).map { (out[$0], out[$0 + 1], out[$0 + 2]) }
+    }
+
+    /// Everything on the rails to draw, in poses() order: unit id and model name.
+    func drawList() -> [(id: String, model: String)] {
+        let list = (ab.invokeMethod("drawList", withArguments: [])?.toArray() as? [[String: Any]]) ?? []
+        return list.map { ($0["id"] as? String ?? "", $0["model"] as? String ?? "") }
+    }
+
+    func crew() -> Crew {
+        let d = object("crew")
+        let units = (d["units"] as? [[String: Any]] ?? []).map {
+            ($0["id"] as? String ?? "", $0["label"] as? String ?? "", ($0["engine"] as? Bool) ?? false)
+        }
+        let bars = (d["drawbars"] as? [[String: Any]] ?? []).map {
+            ($0["key"] as? String ?? "", $0["a"] as? String ?? "", $0["b"] as? String ?? "")
+        }
+        return Crew(units: units, drawbars: bars, picked: d["picked"] as? String)
+    }
+
+    /// Walks the picked coupler along the train: -1 to the front, +1 to the rear.
+    func pickCoupler(_ step: Int) { ab.invokeMethod("pickCoupler", withArguments: [step]) }
+
+    /// Pulls the pin at the picked coupler; false if none is picked.
+    func cutPicked() -> Bool { ab.invokeMethod("cutPicked", withArguments: [])?.toBool() ?? false }
+
+    /// Where the picked coupler stands in the world.
+    func pickedAt() -> SIMD2<Float>? {
+        guard let r = ab.invokeMethod("pickedAt", withArguments: []), r.isObject else { return nil }
+        return SIMD2(Float(r.forProperty("x").toDouble()), Float(r.forProperty("z").toDouble()))
     }
 
     /// How every switch is lined: id to "main" or "siding".
