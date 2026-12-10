@@ -947,11 +947,11 @@ var AB = (function(exports) {
 	var POST_SWITCH_CLEAR_MP = 100 / 5280;
 	var LAKE_END_MP = 13.5;
 	var STATION_KEYS$1 = Object.keys(STATIONS);
-	function nearestStationKey$1(mp) {
+	function nearestStationKey$2(mp) {
 		return STATION_KEYS$1.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS$1[0]);
 	}
 	var FIRST_SWITCHES = STATION_KEYS$1.map((key) => {
-		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$1(m) === key);
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
 		return mps.length ? {
 			key,
 			name: STATIONS[key].name,
@@ -959,7 +959,7 @@ var AB = (function(exports) {
 		} : null;
 	}).filter(Boolean);
 	var YARD_SPANS = STATION_KEYS$1.map((key) => {
-		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$1(m) === key);
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
 		return mps.length ? {
 			lo: Math.min(...mps),
 			hi: Math.max(...mps)
@@ -981,7 +981,7 @@ var AB = (function(exports) {
 		mp = clearOfRoads(mp, -dir);
 		return Math.max(0, Math.min(LAKE_END_MP, mp));
 	}
-	[1, -1].flatMap((dir) => {
+	var WHISTLE_POSTS = [1, -1].flatMap((dir) => {
 		const ordered = [...ROAD_CROSSINGS].sort((a, b) => dir * a - dir * b);
 		const posts = [];
 		ordered.forEach((mp) => {
@@ -1000,6 +1000,9 @@ var AB = (function(exports) {
 		});
 		return posts;
 	});
+	function whistlePostFor(crossingMp, dir) {
+		return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
+	}
 	FIRST_SWITCHES.flatMap((s) => [{
 		station: s.key,
 		name: s.name,
@@ -1705,7 +1708,7 @@ var AB = (function(exports) {
 	}
 	// src/data/turnouts.js
 	var STATION_KEYS = Object.keys(STATIONS);
-	function nearestStationKey(mp) {
+	function nearestStationKey$1(mp) {
 		return STATION_KEYS.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS[0]);
 	}
 	var SIDE_TURNOUTS = SIDE_TRACKS.flatMap((track) => {
@@ -1718,7 +1721,7 @@ var AB = (function(exports) {
 			end: i === 0 ? "east" : "west",
 			mp
 		}))).map((point) => {
-			const station = nearestStationKey(point.mp);
+			const station = nearestStationKey$1(point.mp);
 			return {
 				id: point.id,
 				mp: point.mp,
@@ -1744,23 +1747,34 @@ var AB = (function(exports) {
 	function initTurnouts() {
 		return Object.fromEntries(TURNOUTS.map((t) => [t.id, WYE_LINED.has(t.id) ? "siding" : "main"]));
 	}
-	[...JUNCTION_TRACKS.map((track) => ({
-		kind: "track",
-		id: track.id,
-		width: track.width,
-		points: track.points,
-		label: track.label,
-		labelAt: track.labelAt,
-		rotate: track.rotate,
-		anchor: track.anchor,
-		bleed: track.bleed
-	})), ...JUNCTION_BLEED.map((track) => ({
-		kind: "track",
-		id: track.id,
-		width: track.width,
-		points: track.points,
-		bleed: true
-	}))];
+	// src/data/stationExtras.js
+	var STATION_EXTRAS = {
+		leicester: [...JUNCTION_TRACKS.map((track) => ({
+			kind: "track",
+			id: track.id,
+			width: track.width,
+			points: track.points,
+			label: track.label,
+			labelAt: track.labelAt,
+			rotate: track.rotate,
+			anchor: track.anchor,
+			bleed: track.bleed
+		})), ...JUNCTION_BLEED.map((track) => ({
+			kind: "track",
+			id: track.id,
+			width: track.width,
+			points: track.points,
+			bleed: true
+		}))],
+		larrabee: [{
+			kind: "mark",
+			id: "end-track",
+			mp: 13.49,
+			dy: 40,
+			label: "End of usable track · MP 13.49 (bridge repairs)",
+			anchor: "start"
+		}]
+	};
 	// src/data/shorehamSiding.js
 	var ANGLED_KNEE = .35;
 	// src/lib/turnoutGeometry.js
@@ -2352,6 +2366,314 @@ var AB = (function(exports) {
 		}
 		return [...front, ...out];
 	}
+	// src/lib/stationProximity.js
+	var STATION_AREA_PAD_MP = .05;
+	function nearestStationKey(mp) {
+		const keys = Object.keys(STATIONS);
+		return keys.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, keys[0]);
+	}
+	function yardExtent(key) {
+		const station = STATIONS[key];
+		const mps = [station.mp];
+		for (const t of SIDE_TRACKS) {
+			const ends = t.switchMps || [t.switchMp, t.endMp].filter((m) => m != null);
+			for (const m of ends) if (nearestStationKey(m) === key) mps.push(m);
+		}
+		for (const item of STATION_EXTRAS[key] || []) for (const [x] of item.points || []) mps.push(station.mp - x / 5280);
+		if (key === "leicester") for (const track of JUNCTION_TRACKS) mps.push(track.mp0, track.mp1);
+		return {
+			lo: Math.min(...mps) - STATION_AREA_PAD_MP,
+			hi: Math.max(...mps) + STATION_AREA_PAD_MP
+		};
+	}
+	var STATION_AREAS = Object.keys(STATIONS).map((key) => ({
+		key,
+		station: STATIONS[key],
+		...yardExtent(key)
+	}));
+	function stationInDetailRange(mp, trainMp = 0) {
+		const lo = mp - trainMp;
+		const hi = mp + trainMp;
+		let best = null;
+		for (const area of STATION_AREAS) {
+			if (hi < area.lo || lo > area.hi) continue;
+			const gap = mp < area.lo ? area.lo - mp : mp > area.hi ? mp - area.hi : 0;
+			if (!best || gap < best.gap) best = {
+				key: area.key,
+				station: area.station,
+				gap
+			};
+		}
+		return best;
+	}
+	// src/data/timetable.js
+	var BRANCH_TIMETABLE = {
+		subdivision: "Addison Sub-Division",
+		number: "Time Table No. 119",
+		effective: "Effective June 1, 1946",
+		mileageFrom: "Miles from Larrabees Point",
+		trains: {
+			south: {
+				no: "458",
+				direction: "Southward",
+				featured: false
+			},
+			north: {
+				no: "457",
+				direction: "Northward",
+				featured: true
+			}
+		},
+		stops: [
+			{
+				key: "larrabee",
+				name: "Larrabees Point",
+				miles: 0,
+				office: null,
+				south: {
+					time: 565,
+					mark: "L"
+				},
+				north: {
+					time: 540,
+					mark: "A"
+				}
+			},
+			{
+				key: "orwell",
+				name: "Orwell",
+				miles: 5.2,
+				office: "W",
+				south: {
+					time: 580,
+					mark: "s"
+				},
+				north: {
+					time: 521,
+					mark: "s"
+				}
+			},
+			{
+				key: "shoreham",
+				name: "Shoreham",
+				miles: 7.4,
+				office: null,
+				south: {
+					time: 592,
+					mark: "s"
+				},
+				north: {
+					time: 507,
+					mark: "s"
+				}
+			},
+			{
+				key: "whiting",
+				name: "Whiting",
+				miles: 10.4,
+				office: null,
+				south: {
+					time: 605,
+					mark: "s"
+				},
+				north: {
+					time: 495,
+					mark: "s"
+				}
+			},
+			{
+				key: "leicester",
+				name: "Leicester Jct.",
+				miles: 13.4,
+				office: "J N",
+				south: {
+					time: 625,
+					mark: "A"
+				},
+				north: {
+					time: 480,
+					mark: "L"
+				}
+			}
+		],
+		rules: ["Southward trains are superior to northward trains of the same class, unless otherwise specified.", "No. 457 is superior to No. 458."]
+	};
+	function scheduledMinutes(stationKey, direction) {
+		const stop = BRANCH_TIMETABLE.stops.find((s) => s.key === stationKey);
+		if (!stop) return null;
+		const leg = direction === "east" ? stop.south : stop.north;
+		return leg ? leg.time : null;
+	}
+	// src/lib/scoreKeeper.js
+	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
+		let score;
+		let visit;
+		let line;
+		let arrived;
+		let whistle;
+		let fresh;
+		let lastKey = null;
+		let lastActive = false;
+		let prevMp = null;
+		let seq = 0;
+		let at = {
+			mp: 0,
+			clockMinutes: 0
+		};
+		function reset() {
+			score = 100;
+			visit = null;
+			line = {
+				open: false,
+				over: false,
+				fromMp: 0
+			};
+			arrived = /* @__PURE__ */ new Set();
+			whistle = {
+				blows: [],
+				judged: /* @__PURE__ */ new Set(),
+				armed: {}
+			};
+			fresh = true;
+		}
+		reset();
+		function add(points, label) {
+			seq += 1;
+			score += points;
+			const e = {
+				id: seq,
+				points,
+				label,
+				mp: at.mp,
+				clockMinutes: at.clockMinutes,
+				total: score
+			};
+			if (onEvent) onEvent(e);
+			return e;
+		}
+		function note(mp, clockMinutes) {
+			at = {
+				mp,
+				clockMinutes
+			};
+		}
+		function settleLine(mp) {
+			const seg = line;
+			if (!seg.open) return;
+			line = {
+				open: false,
+				over: false,
+				fromMp: 0
+			};
+			if (Math.abs(mp - seg.fromMp) < .25) return;
+			if (seg.over) add(-15, "Over 25 mph on the line");
+			else add(25, "25 mph or less on the line");
+		}
+		function yards(key, mp, mph) {
+			const prev = visit;
+			if (prev && (!key || key !== prev.key)) {
+				if (now() - prev.t > 2e3) {
+					if (prev.over) add(-5, "Over 15 mph in the yard");
+					else add(5, "Held 15 mph in the yard");
+				}
+				visit = null;
+			}
+			if (key && (!prev || key !== prev.key)) {
+				settleLine(mp);
+				visit = {
+					key,
+					over: Math.abs(mph) > 15,
+					t: now()
+				};
+			}
+			if (!key && !visit && !line.open) line = {
+				open: true,
+				over: false,
+				fromMp: mp
+			};
+		}
+		function crossings(prev, mp) {
+			if (Math.abs(mp - prev) > .05) return;
+			const dir = Math.sign(mp - prev);
+			const w = whistle;
+			const passed = (p) => dir > 0 ? prev < p && mp >= p : prev > p && mp <= p;
+			ROAD_CROSSINGS.forEach((crossing) => {
+				const post = whistlePostFor(crossing, dir);
+				if (!post || post.crossing !== crossing) return;
+				if (passed(post.mp - dir * .028409090909090908)) w.armed[`${dir}:${post.mp}`] = w.blows.length;
+			});
+			ROAD_CROSSINGS.forEach((crossing) => {
+				if (!passed(crossing) || w.judged.has(crossing)) return;
+				w.judged.add(crossing);
+				const post = whistlePostFor(crossing, dir);
+				if (!post) return;
+				const since = w.armed[`${dir}:${post.mp}`] || 0;
+				if (w.blows.slice(since).some((b) => Math.abs(b - post.mp) <= .028409090909090908)) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
+				else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
+			});
+		}
+		function update({ active, mp, mph, stationKey, atStation, clockMinutes, direction = "west" }) {
+			note(mp, clockMinutes);
+			const key = stationKey || null;
+			if (fresh || key !== lastKey || active !== lastActive) {
+				if (active) {
+					yards(key, mp, mph);
+					fresh = false;
+				}
+			}
+			lastKey = key;
+			lastActive = active;
+			if (active) {
+				const v = Math.abs(mph);
+				if (key && visit && v > 15) visit.over = true;
+				if (!key && line.open && v > 25) line.over = true;
+			}
+			if (active && atStation && !arrived.has(atStation)) {
+				arrived.add(atStation);
+				const sched = scheduledMinutes(atStation, direction);
+				if (sched != null) {
+					const effective = clockMinutes < sched ? sched : clockMinutes;
+					if (clockMinutes < sched) at = {
+						...at,
+						clockMinutes: sched
+					};
+					if (Math.abs(effective - sched) <= 5) add(5, "Arrived on time");
+					else add(-5, "Late arrival");
+				}
+			}
+			const prev = prevMp;
+			prevMp = mp;
+			if (active && prev != null && prev !== mp) crossings(prev, mp);
+		}
+		return {
+			update,
+			note,
+			add,
+			reset,
+			get score() {
+				return score;
+			},
+			blowWhistle(atMp) {
+				whistle.blows.push(atMp);
+			},
+			coupled(speedMph) {
+				if (speedMph <= 7) add(5, "Couple under 7 mph");
+				else if (speedMph >= 8) add(-5, "Couple at 8 mph or more");
+			},
+			spotted(correct) {
+				if (correct) add(5, "Car spotted right");
+				else add(-5, "Car spotted wrong");
+			},
+			hasArrived(key) {
+				return arrived.has(key);
+			}
+		};
+	}
+	// src/data/media.js
+	var WHISTLE_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/49b9a71d5_whistle.wav";
+	var BELL_SOUND = "https://archive.org/download/Red_Library_Bells_Horns_Whistles/R04-39-Trolley%20Bell.mp3";
+	var COUPLING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/e94f40b68_coupling.mp3";
+	var STATION_MOVING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/7f7660607_NewRecording19-1.wav";
 	// tvos/core/entry.js
 	var UNITS = [
 		{
@@ -2371,6 +2693,13 @@ var AB = (function(exports) {
 	var sim;
 	var turnouts;
 	var placed = [];
+	var consistMp = 0;
+	var fresh = [];
+	var keeper = createScoreKeeper({ onEvent: (e) => fresh.push(e) });
+	var clock = 480;
+	var departed = false;
+	var lastDir = 1;
+	var jumped = /* @__PURE__ */ new Set();
 	function init(startMp) {
 		const consistFt = unitLen("loco") / 2 + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0);
 		const start = startMp > 0 ? startMp : consistFt / 5280;
@@ -2386,6 +2715,12 @@ var AB = (function(exports) {
 			}]
 		};
 		turnouts = initTurnouts();
+		consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + 1, 0)) / 5280;
+		keeper.reset();
+		fresh = [];
+		clock = 480;
+		departed = false;
+		jumped.clear();
 		place();
 	}
 	function place() {
@@ -2439,13 +2774,63 @@ var AB = (function(exports) {
 		const st = stationAt(sim.mp, Math.abs(sim.v));
 		const bang = !!sim.bang;
 		sim.bang = false;
+		const near = stationInDetailRange(sim.mp, consistMp);
+		const stationKey = near ? near.key : null;
+		const moving = Math.abs(sim.v) > .3;
+		if (moving) {
+			departed = true;
+			lastDir = Math.sign(sim.v) * sim.pol || lastDir;
+		}
+		if (departed) clock += dt * (stationKey ? 1 : 3) / 60;
+		const direction = lastDir >= 0 ? "west" : "east";
+		if (departed && st && !jumped.has(st)) {
+			const sched = scheduledMinutes(st, direction);
+			if (sched != null && clock < sched) {
+				jumped.add(st);
+				clock = sched;
+			}
+		}
+		keeper.update({
+			active: true,
+			mp: sim.mp,
+			mph: sim.v,
+			stationKey,
+			atStation: st,
+			clockMinutes: clock,
+			direction
+		});
+		const events = fresh;
+		fresh = [];
 		return {
 			mp: sim.mp,
 			mph: sim.v,
 			track: sim.track || "main",
 			station: st ? STATIONS[st]?.name || "" : "",
+			yard: stationKey ? STATIONS[stationKey]?.name || "" : "",
+			moving,
 			bang,
+			score: keeper.score,
+			clock,
+			timeScale: stationKey ? 1 : 3,
+			events: events.map((e) => ({
+				points: e.points,
+				label: e.label
+			})),
 			...pose()
+		};
+	}
+	function blowWhistle() {
+		keeper.blowWhistle(sim.mp);
+	}
+	function startScore() {
+		return 100;
+	}
+	function sounds() {
+		return {
+			whistle: WHISTLE_SOUND,
+			bell: BELL_SOUND,
+			coupling: COUPLING_SOUND,
+			working: STATION_MOVING_SOUND
 		};
 	}
 	function travelDir(reverser) {
@@ -2495,10 +2880,13 @@ var AB = (function(exports) {
 			};
 		});
 	}
+	exports.blowWhistle = blowWhistle;
 	exports.init = init;
 	exports.mainLine = mainLine;
 	exports.poses = poses;
 	exports.sideLines = sideLines;
+	exports.sounds = sounds;
+	exports.startScore = startScore;
 	exports.stations = stations;
 	exports.step = step;
 	exports.throwAhead = throwAhead;

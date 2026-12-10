@@ -6,8 +6,11 @@ import JavaScriptCore
 struct Pose {
     var mp = 0.0, mph = 0.0
     var x = 0.0, z = 0.0, hx = 1.0, hz = 0.0
-    var track = "main", station = ""
-    var bang = false
+    var track = "main", station = "", yard = ""
+    var bang = false, moving = false
+    var score = 100, clock = 480.0, timeScale = 1.0
+    /// Point events paid this frame: points and what for.
+    var events: [(points: Int, label: String)] = []
 }
 
 final class Core {
@@ -36,8 +39,25 @@ final class Core {
             x: num("x"), z: num("z"), hx: num("hx"), hz: num("hz"),
             track: r.forProperty("track").toString(),
             station: r.forProperty("station").toString(),
-            bang: r.forProperty("bang").toBool()
+            yard: r.forProperty("yard").toString(),
+            bang: r.forProperty("bang").toBool(),
+            moving: r.forProperty("moving").toBool(),
+            score: Int(r.forProperty("score").toInt32()),
+            clock: num("clock"),
+            timeScale: num("timeScale"),
+            events: (r.forProperty("events").toArray() ?? []).compactMap { e in
+                guard let e = e as? [String: Any], let pts = e["points"] as? NSNumber else { return nil }
+                return (pts.intValue, e["label"] as? String ?? "")
+            }
         )
+    }
+
+    /// The crew pulls the whistle cord; the score's watch reads where.
+    func blowWhistle() { ab.invokeMethod("blowWhistle", withArguments: []) }
+
+    /// The run's sound clips by name, as the web game has them.
+    func sounds() -> [String: String] {
+        (ab.invokeMethod("sounds", withArguments: [])?.toDictionary() as? [String: String]) ?? [:]
     }
 
     /// Where each piece stands: `list` is (unit index, offset, half) per piece, in

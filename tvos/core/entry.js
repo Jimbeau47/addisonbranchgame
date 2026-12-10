@@ -8,6 +8,11 @@ import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
 import { placeUnits, unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
+import { stationInDetailRange } from "@/lib/stationProximity";
+import { createScoreKeeper } from "@/lib/scoreKeeper";
+import { scheduledMinutes, START_SCORE } from "@/data/scoring";
+import { OPENING_MINUTES } from "@/data/timetable";
+import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 
 // The test train: Mogul 145, combine 260 and caboose 45, in train order.
 const UNITS = [
@@ -18,6 +23,21 @@ const UNITS = [
 let sim;
 let turnouts;
 let placed = [];
+let consistMp = 0;
+
+// The trip score, kept by the web game's own rules, and the point events paid
+// since the app last asked.
+let fresh = [];
+const keeper = createScoreKeeper({ onEvent: (e) => fresh.push(e) });
+
+// The branch clock, as the web game keeps it: 8:00 AM until the train first
+// moves, then one simulated second a second in the yards and three times as
+// quick on the line between them. Arriving early holds the train to the
+// timetable: the clock is put forward to the scheduled time.
+let clock = OPENING_MINUTES;
+let departed = false;
+let lastDir = 1;
+const jumped = new Set();
 
 export function init(startMp) {
   // As in the web game: the rear of the caboose touches MP 0.0, so the engine
@@ -27,6 +47,12 @@ export function init(startMp) {
   const start = startMp > 0 ? startMp : consistFt / 5280;
   sim = { mp: start, v: 0, track: null, pol: 1, path: [{ track: null, from: start - 0.35, to: start }] };
   turnouts = initTurnouts();
+  consistMp = (unitLen("loco") + UNITS.slice(1).reduce((s, u) => s + unitLen(u.type) + DRAW_GAP_FT, 0)) / 5280;
+  keeper.reset();
+  fresh = [];
+  clock = OPENING_MINUTES;
+  departed = false;
+  jumped.clear();
   place();
 }
 
@@ -74,7 +100,55 @@ export function step(dt, throttle, brake, reverser) {
   const st = stationAt(sim.mp, Math.abs(sim.v));
   const bang = !!sim.bang;
   sim.bang = false;
-  return { mp: sim.mp, mph: sim.v, track: sim.track || "main", station: st ? STATIONS[st]?.name || "" : "", bang, ...pose() };
+
+  const near = stationInDetailRange(sim.mp, consistMp);
+  const stationKey = near ? near.key : null;
+  const moving = Math.abs(sim.v) > 0.3;
+  if (moving) {
+    departed = true;
+    lastDir = Math.sign(sim.v) * sim.pol || lastDir;
+  }
+  if (departed) clock += (dt * (stationKey ? 1 : 3)) / 60;
+  const direction = lastDir >= 0 ? "west" : "east";
+  if (departed && st && !jumped.has(st)) {
+    const sched = scheduledMinutes(st, direction);
+    if (sched != null && clock < sched) {
+      jumped.add(st);
+      clock = sched;
+    }
+  }
+  keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction });
+  const events = fresh;
+  fresh = [];
+
+  return {
+    mp: sim.mp,
+    mph: sim.v,
+    track: sim.track || "main",
+    station: st ? STATIONS[st]?.name || "" : "",
+    yard: stationKey ? STATIONS[stationKey]?.name || "" : "",
+    moving,
+    bang,
+    score: keeper.score,
+    clock,
+    timeScale: stationKey ? 1 : 3,
+    events: events.map((e) => ({ points: e.points, label: e.label })),
+    ...pose()
+  };
+}
+
+// The crew pulls the whistle cord: the watch reads where it was blown.
+export function blowWhistle() {
+  keeper.blowWhistle(sim.mp);
+}
+
+export function startScore() {
+  return START_SCORE;
+}
+
+// The run's sounds, the same recordings the web game plays.
+export function sounds() {
+  return { whistle: WHISTLE_SOUND, bell: BELL_SOUND, coupling: COUPLING_SOUND, working: STATION_MOVING_SOUND };
 }
 
 // The way the engine is going along the mileposts: its motion, or the way the

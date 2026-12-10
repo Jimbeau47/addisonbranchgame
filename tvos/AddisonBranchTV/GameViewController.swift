@@ -6,6 +6,9 @@ import UIKit
 final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let core = Core()
     private let input = Input()
+    private lazy var sound = Sound(urls: core.sounds())
+    private var whistleRate: Float = 1
+    private var holds: [UIPress.PressType: DispatchWorkItem] = [:]
     private let scene = SCNScene()
     /// The engine piece: the cameras ride on it.
     private var loco = SCNNode()
@@ -25,6 +28,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let hud = UILabel()
     private let note = UILabel()
     private let help = UILabel()
+    private let badge = UILabel()
+    private let bursts = UIStackView()
     private var scnView: SCNView { view as! SCNView }
 
     override func loadView() { view = SCNView() }
@@ -45,6 +50,49 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onThrow = { [weak self] in self?.pendingThrow = true }
         input.onCamera = { [weak self] d in self?.switchCamera(by: d) }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
+        input.onWhistle = { [weak self] in
+            guard let self else { return }
+            self.core.blowWhistle()
+            self.sound.whistle(rate: self.whistleRate)
+        }
+        input.onBell = { [weak self] in self?.sound.ring("bell") }
+        _ = sound
+    }
+
+    /// The Siri Remote's centre and Play/Pause tell a click from a hold: a click
+    /// of the centre blows the whistle and holding it throws the switch ahead; a
+    /// press of Play/Pause flips the reverser and holding it rings the bell.
+    private func startHold(_ type: UIPress.PressType, hold: @escaping () -> Void) {
+        let work = DispatchWorkItem { [weak self] in
+            self?.holds[type] = nil
+            hold()
+        }
+        holds[type]?.cancel()
+        holds[type] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private func endHold(_ type: UIPress.PressType, click: () -> Void) {
+        guard let work = holds.removeValue(forKey: type) else { return }
+        work.cancel()
+        click()
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handled = false
+        for press in presses {
+            switch press.type {
+            case .select: endHold(.select) { input.whistle() }; handled = true
+            case .playPause: endHold(.playPause) { input.flipReverser() }; handled = true
+            default: break
+            }
+        }
+        if !handled { super.pressesEnded(presses, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        presses.forEach { holds.removeValue(forKey: $0.type)?.cancel() }
+        super.pressesCancelled(presses, with: event)
     }
 
     // Siri Remote clicks and arrow keys. Menu is left alone, so it still leaves the app.
@@ -56,8 +104,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             case .downArrow: input.notch(-1); handled = true
             case .leftArrow: switchCamera(by: -1); handled = true
             case .rightArrow: switchCamera(by: 1); handled = true
-            case .select: input.throwSwitch(); handled = true
-            case .playPause: input.flipReverser(); handled = true
+            case .select:
+                if !input.gamepadEcho { startHold(.select) { [weak self] in self?.input.throwSwitch() } }
+                handled = true
+            case .playPause:
+                if !input.gamepadEcho { startHold(.playPause) { [weak self] in self?.input.bell() } }
+                handled = true
             default: break
             }
         }
@@ -179,9 +231,34 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "RT throttle · LT brake · D-pad up/down throttle notch, left/right view · left stick throttle lever · A throw switch ahead · B reverser · LB/RB view\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · click centre throw switch · Play/Pause reverser"
+        help.text = "RT throttle · LT brake · D-pad up/down throttle notch, left/right view · left stick throttle lever · A throw switch ahead · B reverser · X whistle · Y bell · LB/RB view\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · click centre whistle, hold it to throw switch · Play/Pause reverser, hold it for bell"
         help.textColor = UIColor(white: 1, alpha: 0.85)
+        // The score badge, top right: the trip score and the branch clock.
+        badge.font = .monospacedDigitSystemFont(ofSize: 40, weight: .bold)
+        badge.textColor = UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)
+        badge.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
+        badge.textAlignment = .center
+        badge.numberOfLines = 2
+        badge.layer.cornerRadius = 18
+        badge.layer.borderWidth = 4
+        badge.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+        badge.clipsToBounds = true
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(badge)
+        // Point bursts stack under it and fade away.
+        bursts.axis = .vertical
+        bursts.alignment = .trailing
+        bursts.spacing = 14
+        bursts.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(bursts)
+
         NSLayoutConstraint.activate([
+            badge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -90),
+            badge.topAnchor.constraint(equalTo: view.topAnchor, constant: 60),
+            badge.widthAnchor.constraint(equalToConstant: 300),
+            badge.heightAnchor.constraint(equalToConstant: 130),
+            bursts.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -90),
+            bursts.topAnchor.constraint(equalTo: badge.bottomAnchor, constant: 24),
             hud.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 90),
             hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 60),
             note.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -189,6 +266,34 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             help.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 90),
             help.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
         ])
+    }
+
+    /// One point event: a burst that holds a moment, then fades.
+    private func burst(_ points: Int, _ label: String) {
+        let good = points >= 0
+        let b = PaddedLabel()
+        b.text = "\(good ? "+" : "")\(points)  \(label)"
+        b.font = .systemFont(ofSize: 34, weight: .heavy)
+        b.textColor = .white
+        b.backgroundColor = good ? UIColor(red: 0.12, green: 0.50, blue: 0.20, alpha: 0.92)
+                                 : UIColor(red: 0.70, green: 0.13, blue: 0.10, alpha: 0.92)
+        b.layer.cornerRadius = 14
+        b.clipsToBounds = true
+        b.alpha = 0
+        b.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        bursts.addArrangedSubview(b)
+        while bursts.arrangedSubviews.count > 4 { bursts.arrangedSubviews.first?.removeFromSuperview() }
+        UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0.8) {
+            b.alpha = 1
+            b.transform = .identity
+        }
+        UIView.animate(withDuration: 0.6, delay: 3.1) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
+    }
+
+    private static func clockText(_ minutes: Double) -> String {
+        let m = Int(minutes) % (24 * 60)
+        let h = m / 60
+        return String(format: "%d:%02d %@", h % 12 == 0 ? 12 : h % 12, m % 60, h < 12 ? "AM" : "PM")
     }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
@@ -208,6 +313,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         let p = core.step(dt: dt, throttle: Double(throttle) * 100, brake: Double(brake) * 100, reverser: input.reverser)
         if p.bang { flash("Bump! Out of rail") }
+        whistleRate = Float(p.timeScale)
+        let events = p.events
+        let working = p.moving && !p.yard.isEmpty
+        let score = p.score
+        let clock = GameViewController.clockText(p.clock)
 
         if pieces.isEmpty {
             loco.position = SCNVector3(Float(p.x), 0.62, Float(p.z))
@@ -235,6 +345,18 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         DispatchQueue.main.async {
             self.hud.text = status
             self.note.text = [station, msg].filter { !$0.isEmpty }.joined(separator: "\n")
+            self.badge.text = "Score \(score)\n\(clock)"
+            events.forEach { self.burst($0.points, $0.label) }
+            self.sound.working(working)
         }
+    }
+}
+
+/// A label with room round its words, for the point bursts.
+final class PaddedLabel: UILabel {
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.insetBy(dx: 22, dy: 10)) }
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + 44, height: s.height + 20)
     }
 }

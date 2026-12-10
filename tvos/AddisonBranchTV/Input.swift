@@ -4,16 +4,20 @@ import GameController
 //
 // Gamepad: right trigger opens the throttle, left trigger applies the brake,
 // D-pad / left stick up and down notch the throttle lever, A throws the next
-// switch ahead, B flips the reverser, the shoulder buttons change the view.
+// switch ahead, B flips the reverser, X blows the whistle, Y rings the bell, the
+// shoulder buttons change the view.
 // Siri Remote: click up/down notches the throttle lever (down past closed is the
-// brake), left/right changes the view, click centre throws the switch ahead,
-// Play/Pause flips the reverser.
+// brake), left/right changes the view, a click of the centre blows the whistle
+// and holding it throws the switch ahead, a press of Play/Pause flips the
+// reverser and holding it rings the bell.
 final class Input {
     private(set) var lever: Float = 0      // throttle lever, 0...1
     private(set) var reverser = 1          // 1 forward, -1 reverse
     var onThrow: (() -> Void)?
     var onCamera: ((Int) -> Void)?
     var onReverser: ((Int) -> Void)?
+    var onWhistle: (() -> Void)?
+    var onBell: (() -> Void)?
 
     init() {
         NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
@@ -28,8 +32,16 @@ final class Input {
     }
 
     private func pressed(_ action: @escaping () -> Void) -> GCControllerButtonValueChangedHandler {
-        { _, _, down in if down { DispatchQueue.main.async(execute: action) } }
+        { [weak self] _, _, down in
+            self?.padPressed = Date()
+            if down { DispatchQueue.main.async(execute: action) }
+        }
     }
+
+    /// When a gamepad button last moved. A gamepad's buttons also reach UIKit as
+    /// remote presses; those echoes are not the Siri Remote and are let go.
+    private(set) var padPressed = Date.distantPast
+    var gamepadEcho: Bool { Date().timeIntervalSince(padPressed) < 0.6 }
 
     // A gamepad's buttons also reach UIKit as remote presses, so one press can
     // arrive twice: the second within a moment is the same press.
@@ -42,6 +54,8 @@ final class Input {
     }
 
     func throwSwitch() { once("throw") { onThrow?() } }
+    func whistle() { once("whistle") { onWhistle?() } }
+    func bell() { once("bell") { onBell?() } }
 
     func flipReverser() {
         once("reverser") {
@@ -65,13 +79,11 @@ final class Input {
             g.buttonB.pressedChangedHandler = pressed { [weak self] in self?.flipReverser() }
             g.leftShoulder.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(-1) }
             g.rightShoulder.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
-            g.buttonY.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
-        } else if let m = c.microGamepad {
-            m.reportsAbsoluteDpadValues = false
-            m.allowsRotation = true
-            m.buttonA.pressedChangedHandler = pressed { [weak self] in self?.throwSwitch() }
-            m.buttonX.pressedChangedHandler = pressed { [weak self] in self?.flipReverser() }
+            g.buttonX.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
+            g.buttonY.pressedChangedHandler = pressed { [weak self] in self?.bell() }
         }
+        // The Siri Remote's buttons are read as UIKit presses, where a click can be
+        // told from a hold.
     }
 
     private func attachKeyboard(_ kb: GCKeyboard) {
@@ -79,6 +91,8 @@ final class Input {
         k.button(forKeyCode: .keyF)?.pressedChangedHandler = pressed { [weak self] in self?.throwSwitch() }
         k.button(forKeyCode: .keyR)?.pressedChangedHandler = pressed { [weak self] in self?.flipReverser() }
         k.button(forKeyCode: .keyC)?.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
+        k.button(forKeyCode: .keyQ)?.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
+        k.button(forKeyCode: .keyE)?.pressedChangedHandler = pressed { [weak self] in self?.bell() }
     }
 
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.
