@@ -103,6 +103,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         up.direction = .up
         view.addGestureRecognizer(up)
 
+        // The run begins at the dispatcher's logbook. A test run can sign in for
+        // the crew (AB_SIGNED=name), or skip straight to a document or the strip.
+        paperwork.onSigned = { [weak self] in
+            guard let crew = Logbook.crew else { return }
+            self?.flash("\(crew.name), \(crew.position) · signed in")
+        }
+        paperwork.onNewName = { [weak self] in self?.askName() }
+        let env = ProcessInfo.processInfo.environment
+        if let name = env["AB_SIGNED"] {
+            DispatchQueue.main.async { self.paperwork.sign(name) }
+        } else if env["AB_DOCS"] == nil && env["AB_CREW"] == nil {
+            DispatchQueue.main.async { self.paperwork.openSignIn() }
+        }
+
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
                                                  "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook]
@@ -113,6 +127,33 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if ProcessInfo.processInfo.environment["AB_CREW"] != nil {
             DispatchQueue.main.async { self.toggleCrew() }
         }
+    }
+
+    /// A new page in the logbook: the TV's keyboard takes the crew member's name.
+    private func askName() {
+        let ask = UIAlertController(title: "A new page in the station logbook", message: "Write your name for the dispatcher.", preferredStyle: .alert)
+        let sign: (UIAlertController?) -> Void = { [weak self] ask in
+            let name = ask?.textFields?.first?.text ?? ""
+            if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                self?.flash("The dispatcher needs your name on the page.")
+            } else {
+                self?.paperwork.sign(name)
+            }
+        }
+        ask.addTextField { [weak self, weak ask] field in
+            field.placeholder = "your name"
+            field.autocapitalizationType = .words
+            field.returnKeyType = .done
+            // Done on the keyboard signs the page straight away.
+            field.addAction(UIAction { _ in
+                guard let ask, !(field.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                // Close the keyboard and the box together, then sign.
+                self?.dismiss(animated: true) { sign(ask) }
+            }, for: .editingDidEndOnExit)
+        }
+        ask.addAction(UIAlertAction(title: "Sign the logbook", style: .default) { [weak ask] _ in sign(ask) })
+        ask.addAction(UIAlertAction(title: "Back", style: .cancel))
+        present(ask, animated: true)
     }
 
     @objc private func swipedDown() {
@@ -144,7 +185,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     private func toggleDocuments() {
         if paperwork.isOpen {
-            if paperwork.page != .logbook { paperwork.close() }
+            if paperwork.page != .logbook && paperwork.page != .signIn { paperwork.close() }
         } else {
             paperwork.open()
         }

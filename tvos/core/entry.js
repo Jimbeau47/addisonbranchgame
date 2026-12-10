@@ -8,6 +8,7 @@ import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
+import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper } from "@/lib/scoreKeeper";
@@ -442,4 +443,10 @@ export function stationNote() {
     ...pulls.map((c) => `Pick up ${carName(c)}: couple on to it, billed to ${nameOf(c.dest)}`)
   ];
   return { station: st.name, industry: st.industry || "", lines };
+}
+
+// The crew ladder posted at Leicester Junction: the position a crew member signs
+// in at, by how many pages of the logbook already carry their name.
+export function rank(plays) {
+  return rankForPlays(plays);
 }

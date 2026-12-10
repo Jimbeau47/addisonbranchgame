@@ -3748,6 +3748,17 @@ var AB = (function(exports) {
 			}
 		};
 	}
+	// src/data/ranks.js
+	var LADDER = [
+		[12, "Conductor"],
+		[8, "Engineer"],
+		[5, "Fireman"],
+		[3, "Brakeman"]
+	];
+	function rankForPlays(plays) {
+		const step = LADDER.find(([at]) => plays >= at);
+		return step ? step[1] : "Section Hand";
+	}
 	// src/data/cars.js
 	var IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
 	var PUBLIC = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/";
@@ -4556,6 +4567,9 @@ var AB = (function(exports) {
 			lines
 		};
 	}
+	function rank(plays) {
+		return rankForPlays(plays);
+	}
 	exports.blowWhistle = blowWhistle;
 	exports.crew = crew;
 	exports.cutPicked = cutPicked;
@@ -4568,6 +4582,7 @@ var AB = (function(exports) {
 	exports.pickCoupler = pickCoupler;
 	exports.pickedAt = pickedAt;
 	exports.poses = poses;
+	exports.rank = rank;
 	exports.rulebook = rulebook;
 	exports.scorecard = scorecard;
 	exports.sideLines = sideLines;

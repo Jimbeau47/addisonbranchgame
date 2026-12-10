@@ -9,12 +9,16 @@ import UIKit
 // centre opens it (on an order, takes it into the book), Play/Pause turns from
 // the order sheet to the book and back, Menu goes back and then closes.
 final class Paperwork: UIView {
-    enum Page { case menu, timetable, orders, book, waybills, scorecard, rulebook, logbook }
+    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, rulebook, logbook }
 
     private(set) var page: Page = .menu
     var isOpen: Bool { !isHidden }
     /// The crew closed the logbook: the next leg begins.
     var onLogbookClosed: (() -> Void)?
+    /// The crew signed the page at Leicester Junction: the run may begin.
+    var onSigned: (() -> Void)?
+    /// The crew chose a new page: the game asks for their name.
+    var onNewName: (() -> Void)?
 
     private let core: Core
     private let card = UIView()
@@ -27,6 +31,9 @@ final class Paperwork: UIView {
         ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Rulebook", .rulebook)
     ]
     private var trip: [String: Any] = [:]
+    /// The name picked on the sign-in page; one past the names is a new page.
+    private var signIndex = 0
+    private var signNames: [String] = []
     /// The bill on top of the stack.
     private var billIndex = 0
 
@@ -125,7 +132,10 @@ final class Paperwork: UIView {
         switch type {
         case .upArrow, .downArrow:
             let d = type == .upArrow ? -1 : 1
-            if page == .menu {
+            if page == .signIn {
+                signIndex = (signIndex + d + signNames.count + 1) % (signNames.count + 1)
+                show(.signIn)
+            } else if page == .menu {
                 menuIndex = (menuIndex + d + menuItems.count) % menuItems.count
                 show(.menu)
             } else {
@@ -135,6 +145,8 @@ final class Paperwork: UIView {
             }
         case .select:
             switch page {
+            case .signIn:
+                if signIndex < signNames.count { sign(signNames[signIndex]) } else { onNewName?() }
             case .menu:
                 if menuItems[menuIndex].1 == .waybills { billIndex = 0 }
                 show(menuItems[menuIndex].1)
@@ -153,6 +165,7 @@ final class Paperwork: UIView {
             if page == .orders { show(.book) } else if page == .book { show(.orders) }
         case .menu:
             switch page {
+            case .signIn: break
             case .menu: close()
             case .logbook: closeLogbook()
             case .book: show(.orders)
@@ -160,6 +173,23 @@ final class Paperwork: UIView {
             }
         default: break
         }
+    }
+
+    /// The dispatcher's logbook at Leicester Junction, open on a fresh page.
+    func openSignIn() {
+        signNames = Logbook.names()
+        let latest = Logbook.latestName()?.lowercased()
+        signIndex = signNames.firstIndex { $0.lowercased() == latest } ?? signNames.count
+        open(.signIn)
+    }
+
+    /// The crew writes their name on the page and goes out to the engine.
+    func sign(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        Logbook.sign(name: n, position: core.rank(plays: Logbook.plays(n)))
+        close()
+        onSigned?()
     }
 
     private func closeLogbook() {
@@ -173,6 +203,7 @@ final class Paperwork: UIView {
         page = p
         let text = NSMutableAttributedString()
         switch p {
+        case .signIn: signInPage(text)
         case .menu:
             heading.text = "Addison Branch · Documents"
             for (i, item) in menuItems.enumerated() {
@@ -209,6 +240,31 @@ final class Paperwork: UIView {
         s.append(NSAttributedString(string: str, attributes: [
             .font: Paperwork.serif(size, bold: bold, italic: italic), .foregroundColor: color, .paragraphStyle: para
         ]))
+    }
+
+    private func signInPage(_ s: NSMutableAttributedString) {
+        heading.text = "Rutland Railroad Company\nLeicester Junction Dispatch Station"
+        add(s, "Engineers must sign in with the dispatcher at Leicester Junction before handling trains on the Addison Branch. If you are a new crew member, you'll need to enter your name on a new page in the station logbook.\n", size: 24, align: .center, space: 8)
+        add(s, "You're automatically a section hand the first time you play. Play often and you can be promoted to Brakeman, Fireman, Engineer and Conductor!\n", size: 22, italic: true, align: .center, space: 22)
+        let rows = signNames + ["New crew member…"]
+        for (i, name) in rows.enumerated() {
+            let on = i == signIndex
+            add(s, (on ? "\u{25B6}\u{FE0E}  " : "     ") + name + "\n", size: 32, bold: on, color: on ? Paperwork.blue : Paperwork.ink, space: 10)
+        }
+        let picked = signIndex < signNames.count ? signNames[signIndex] : ""
+        let position = core.rank(plays: picked.isEmpty ? 0 : Logbook.plays(picked))
+        let f = DateFormatter()
+        f.dateFormat = "MMMM d, yyyy\th:mm a"
+        let tabs: [CGFloat] = [0, 330, 520]
+        add(s, "\nDate\tTime\tPosition\n", size: 22, bold: true, color: Paperwork.blue, space: 4, tabs: tabs)
+        add(s, "\(f.string(from: Date()))\t\(position)\n", size: 26, space: 22, tabs: tabs)
+        add(s, "Top Scorers\n", size: 24, bold: true, align: .center, space: 6)
+        let top = Logbook.top()
+        for (i, place) in ["1st.", "2nd.", "3rd."].enumerated() {
+            let line = i < top.count ? "\(place)  \(top[i].name)   \(top[i].score) PT" : "\(place)  —"
+            add(s, line + "\n", size: 24, align: .center, space: 4)
+        }
+        hint.text = "Up / down to pick your name · click to sign the logbook"
     }
 
     private func timetablePage(_ s: NSMutableAttributedString) {
@@ -324,34 +380,83 @@ final class Paperwork: UIView {
         add(s, "\(trip["legName"] ?? "") · \(trip["from"] ?? "") to \(trip["to"] ?? "")\n", size: 26, italic: true, align: .center, space: 24)
         add(s, "Score  \(trip["score"] ?? "")\n", size: 56, bold: true, align: .center, space: 8)
         add(s, "Branch clock \(trip["clock"] ?? "")\n\n", size: 24, italic: true, align: .center, space: 18)
-        let tabs: [CGFloat] = [0, 420, 700]
+        let tabs: [CGFloat] = [0, 360, 680, 900]
         add(s, "Logbook\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
-        add(s, "Date\tDirection\tScore\n", size: 22, bold: true, space: 6, tabs: tabs)
+        add(s, "Date\tName\tDirection\tScore\n", size: 22, bold: true, space: 6, tabs: tabs)
         for e in Logbook.entries().suffix(8).reversed() {
-            add(s, "\(e.date)\t\(e.direction)\t\(e.score)\n", size: 24, space: 4, tabs: tabs)
+            add(s, "\(e.date)\t\(e.name)\t\(e.direction)\t\(e.score)\n", size: 24, space: 4, tabs: tabs)
         }
         hint.text = "Click or Menu to close the logbook and start the next leg"
     }
 }
 
-/// The logbook kept on this Apple TV: one line per completed trip.
+/// The station logbook kept on this Apple TV, as the web game keeps its own in
+/// the browser: a page for each sign-in, and one for each finished trip with
+/// its score. A crew member's position comes from how many pages carry their name.
 enum Logbook {
-    struct Entry { let date: String, direction: String, score: Int }
+    struct Entry { let date: String, name: String, direction: String, score: Int }
     private static let key = "addison_branch_logbook"
+    /// Who signed in for this sitting.
+    private(set) static var crew: (name: String, position: String)?
 
-    static func post(score: Int, direction: String) {
-        var list = UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
-        list.append(["at": Date().timeIntervalSince1970, "score": score, "direction": direction])
-        UserDefaults.standard.set(list, forKey: key)
+    private static func all() -> [[String: Any]] {
+        UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
     }
 
+    private static func append(_ e: [String: Any]) {
+        UserDefaults.standard.set(all() + [e], forKey: key)
+    }
+
+    static func sign(name: String, position: String) {
+        crew = (name, position)
+        append(["at": Date().timeIntervalSince1970, "name": name, "position": position])
+    }
+
+    static func post(score: Int, direction: String) {
+        var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction]
+        if let crew { e["name"] = crew.name; e["position"] = crew.position }
+        append(e)
+    }
+
+    /// How many pages carry this name, any way it is capitalised.
+    static func plays(_ name: String) -> Int {
+        let n = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return all().filter { (($0["name"] as? String) ?? "").lowercased() == n }.count
+    }
+
+    /// Everyone who has signed, A to Z.
+    static func names() -> [String] {
+        var seen: [String: String] = [:]
+        for e in all() {
+            let n = ((e["name"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty { seen[n.lowercased()] = n }
+        }
+        return seen.values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// The name on the most recent page.
+    static func latestName() -> String? {
+        all().reversed().compactMap { $0["name"] as? String }.first
+    }
+
+    /// The three best trips on the books.
+    static func top() -> [(name: String, score: Int)] {
+        all().compactMap { e -> (String, Int)? in
+            guard let s = e["score"] as? Int else { return nil }
+            return ((e["name"] as? String) ?? "Crew member", s)
+        }.sorted { $0.1 > $1.1 }.prefix(3).map { ($0.0, $0.1) }
+    }
+
+    /// The finished trips.
     static func entries() -> [Entry] {
         let f = DateFormatter()
         f.dateFormat = "MMM d, yyyy  h:mm a"
-        return (UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []).map {
-            Entry(date: f.string(from: Date(timeIntervalSince1970: $0["at"] as? Double ?? 0)),
-                  direction: ($0["direction"] as? String) == "east" ? "Eastbound" : "Westbound",
-                  score: $0["score"] as? Int ?? 0)
+        return all().compactMap { e in
+            guard let score = e["score"] as? Int else { return nil }
+            return Entry(date: f.string(from: Date(timeIntervalSince1970: e["at"] as? Double ?? 0)),
+                         name: e["name"] as? String ?? "Crew member",
+                         direction: (e["direction"] as? String) == "east" ? "Eastbound" : "Westbound",
+                         score: score)
         }
     }
 }

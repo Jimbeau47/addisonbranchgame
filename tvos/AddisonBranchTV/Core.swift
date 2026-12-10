@@ -82,6 +82,10 @@ final class Core {
     /// Takes the order on the sheet into the book; returns how many are in it.
     func takeOrder() -> Int { Int(ab.invokeMethod("takeOrder", withArguments: [])?.toInt32() ?? 0) }
     func tripReport() -> [String: Any] { object("tripReport") }
+    /// The position a crew member signs in at, by the pages already carrying their name.
+    func rank(plays: Int) -> String {
+        ab.invokeMethod("rank", withArguments: [plays])?.toString() ?? "Section Hand"
+    }
     /// The waybills, one per car on this leg, in the order they will be worked.
     func waybills() -> [[String: Any]] {
         (ab.invokeMethod("waybills", withArguments: [])?.toArray() as? [[String: Any]]) ?? []
