@@ -67,6 +67,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
         input.isHeld = { [weak self] in self?.paperwork.isOpen == true }
         input.onDocuments = { [weak self] in self?.toggleDocuments() }
+        input.onRate = { [weak self] in
+            guard let self, !self.paperwork.isOpen else { return }
+            self.toggleRate()
+        }
         input.onWhistle = { [weak self] in
             guard let self, !self.paperwork.isOpen else { return }
             self.core.blowWhistle()
@@ -217,6 +221,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             switch kind(press) {
             case .select: endHold(.select) { input.whistle() }; handled = true
             case .playPause: endHold(.playPause) { input.flipReverser() }; handled = true
+            case .leftArrow: endHold(.leftArrow) { switchCamera(by: -1) }; handled = true
+            case .rightArrow: endHold(.rightArrow) { switchCamera(by: 1) }; handled = true
             default: break
             }
         }
@@ -274,8 +280,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             switch kind(press) {
             case .upArrow: input.notch(1); handled = true
             case .downArrow: input.notch(-1); handled = true
-            case .leftArrow: switchCamera(by: -1); handled = true
-            case .rightArrow: switchCamera(by: 1); handled = true
+            case .leftArrow, .rightArrow:
+                // A click changes the view; holding either side changes the rate of time.
+                let t = kind(press)
+                startHold(t) { [weak self] in self?.toggleRate() }
+                handled = true
             case .select:
                 if !input.gamepadEcho { startHold(.select) { [weak self] in self?.input.throwSwitch() } }
                 handled = true
@@ -354,7 +363,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             guard let model = models[item.id] else { continue }
             for p in model.pieces {
                 next.append((model, p, i))
-                if p.engine { loco = p.node }
+                // The cameras ride with engine 145, never an extra.
+                if p.engine && item.id == "loco" { loco = p.node }
             }
         }
         pieces = next
@@ -419,9 +429,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         flash("\(cameras[cameraIndex].name) view")
     }
 
-    private func flash(_ text: String) {
+    /// The rate of time the core runs at, and the hooks last hung.
+    private var rate = 1
+    private var hooksShown = ""
+
+    /// The crew changes the rate of time: the engine, the clock and the work
+    /// extra all run 1× or 3×.
+    private func toggleRate() {
+        rate = core.setRate(rate >= 3 ? 1 : 3)
+        flash("Time runs at \(rate)×")
+    }
+
+    private func flash(_ text: String, for seconds: TimeInterval = 2.5) {
         message = text
-        messageUntil = Date().addingTimeInterval(2.5)
+        messageUntil = Date().addingTimeInterval(seconds)
     }
 
     private func buildHud() {
@@ -434,7 +455,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -560,12 +581,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             DispatchQueue.main.async { self.paperwork.openLogbook(report) }
         }
         if p.bang { flash("Bump! Out of rail") }
+        if p.setBack { input.shut() }
         whistleRate = Float(p.timeScale)
+        rate = Int(p.timeScale)
+        let hooksSig = p.hooks.joined(separator: ",")
+        if hooksSig != hooksShown {
+            hooksShown = hooksSig
+            line?.showHooks(p.hooks)
+        }
         let events = p.events
         if p.happened.contains(where: { $0 == "couple" || $0 == "cut" || $0 == "impact" }) {
             DispatchQueue.main.async { self.sound.ring("coupling") }
         }
         if p.happened.contains("couple") { flash("Drawbar closed") }
+        if let n = p.notes.last { flash(n, for: 6) }
         syncModels()
         let stripOut = crewOpen
         var crew: Crew? = stripOut ? core.crew() : nil
@@ -589,7 +618,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         let working = p.moving && !p.yard.isEmpty
         let score = p.score
-        let clock = p.clockText
+        let clock = p.clockText + (p.timeScale >= 3 ? "  ·  3×" : "  ·  1×")
 
         if pieces.isEmpty {
             loco.position = SCNVector3(Float(p.x), 0.62, Float(p.z))

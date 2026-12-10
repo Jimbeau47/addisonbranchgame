@@ -19,6 +19,8 @@ final class Input {
     var onWhistle: (() -> Void)?
     var onBell: (() -> Void)?
     var onDocuments: (() -> Void)?
+    /// Change the rate of time, 1× or 3×.
+    var onRate: (() -> Void)?
     /// The crew strip: out or away, walk the couplers, pull the pin.
     var onCrew: (() -> Void)?
     var onPick: ((Int) -> Void)?
@@ -125,6 +127,7 @@ final class Input {
         k.button(forKeyCode: .openBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(-1) }
         k.button(forKeyCode: .closeBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(1) }
         k.button(forKeyCode: .keyM)?.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
+        k.button(forKeyCode: .keyT)?.pressedChangedHandler = pressed { [weak self] in self?.onRate?() }
     }
 
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.

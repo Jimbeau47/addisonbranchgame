@@ -32,6 +32,7 @@ import {
 import { CAR_ROSTER, CABOOSES } from "@/data/carRoster";
 import { LOCO, CAR_TYPES } from "@/data/cars";
 import { unitLen } from "@/lib/consistUnits";
+import { WORK_CRANE } from "@/data/workTrain";
 
 const BLK = 0x2c3033;
 const BLK2 = 0x222528;
@@ -64,7 +65,8 @@ const lettersFor = (road) => ROAD_LETTERS[road] || (road || "RUTLAND").toUpperCa
 function rosterFor(u) {
   if (u.type === "caboose") return CABOOSES.find((c) => c.number === u.number) || { road: "Rutland", number: u.number || "45", color: u.color };
   if (u.type === "combine") return { road: "Rutland", number: CAR_TYPES.combine.number || "260", color: "#2f6b3c" };
-  if (u.type === "loco") return { road: "Rutland", number: LOCO.number || "145" };
+  if (u.type === "loco") return { road: "Rutland", number: u.number || LOCO.number || "145" };
+  if (u.type === "crane") return { ...WORK_CRANE, color: u.color || WORK_CRANE.color };
   return CAR_ROSTER.find((c) => c.number === u.number) || { road: "Rutland", number: u.number || "", color: u.color };
 }
 
@@ -186,7 +188,12 @@ const HEAD = 11.8;
 const EAVE = 13.4;
 const CROWN = 14.7;
 
+// Engine 74, the work extra's Ten-Wheeler (4-6-0), is drawn on the same frame
+// with a four-wheel engine truck under her cylinders in place of the pony truck.
+const TEN_WHEELERS = ["74"];
+
 function buildEngine(number) {
+  const ten = TEN_WHEELERS.includes(String(number));
   const { soot, grime } = textures();
   const piece = new THREE.Group();
   const loco = new THREE.Group();
@@ -334,11 +341,17 @@ function buildEngine(number) {
     rod(cyl(loco, 0.13, 0.13, 1, 0xc8ccd0, 0, GUIDE, s * 3.42, { axis: "x", t: 0.03, seg: 8 }), "pr");
   });
 
-  // wheels: the pony truck and three pairs of drivers
-  cyl(loco, 0.17, 0.17, 4.7, 0x1c1c1c, 17.2, 1.45, 0, { axis: "z", ol: false });
-  wheel(loco, 17.2, 2.35, 1.45, "lead");
-  wheel(loco, 17.2, -2.35, 1.45, "lead");
-  [1, -1].forEach((s) => box(loco, 2.6, 0.5, 0.4, BLK2, 16.0, 2.1, s * 1.2, { rz: 0.25, t: 0.04 }));
+  // wheels: the pony truck (or a Ten-Wheeler's four-wheel truck) and three
+  // pairs of drivers
+  const leads = ten ? [14.4, 17.6] : [17.2];
+  const LR = ten ? 1.3 : 1.45;
+  leads.forEach((x) => {
+    cyl(loco, 0.17, 0.17, 4.7, 0x1c1c1c, x, LR, 0, { axis: "z", ol: false });
+    wheel(loco, x, 2.35, LR, "lead");
+    wheel(loco, x, -2.35, LR, "lead");
+  });
+  if (ten) [1, -1].forEach((s) => box(loco, 5.2, 0.7, 0.4, BLK2, 16.0, LR + 0.3, s * 1.55, { t: 0.04 }));
+  else [1, -1].forEach((s) => box(loco, 2.6, 0.5, 0.4, BLK2, 16.0, 2.1, s * 1.2, { rz: 0.25, t: 0.04 }));
   DRV.forEach((x) => {
     cyl(loco, 0.2, 0.2, 4.7, 0x1c1c1c, x, DRIVER_R, 0, { axis: "z", ol: false });
     [1, -1].forEach((s) => {
@@ -766,6 +779,7 @@ function buildCaboose(spec, len) {
   const D = darker(C, 0.7);
   const L = len - 5;
   const ink = inkCol(spec.ink || (C > 0x999999 ? "#101010" : "#ffffff"));
+  if (spec.number === "X116") return buildWorkCaboose(spec, len, C, "#efe5cb");
   box(g, L, 7.8, 8.4, C, 0, 8.3, 0, { tex: grime });
   const seams = [];
   for (let x = -L / 2 + 0.5; x < L / 2; x += 0.5) seams.push(x);
@@ -816,7 +830,122 @@ function buildCaboose(spec, len) {
   return bake(g.parent);
 }
 
+// Work caboose X116: a short board-sided house in the middle of a flat deck,
+// open platforms with railings at both ends, no cupola, and a ladder to the
+// roof at one corner.
+function buildWorkCaboose(spec, len, C, ink) {
+  const { grime, boards } = textures();
+  const g = carBody();
+  const L = len - 3;
+  const H = 11; // the house's length
+  box(g, L, 0.6, 9.0, 0x2e2b28, 0, 4.7, 0, { tex: boards });
+  box(g, H, 7.2, 8.2, C, 0.8, 8.6, 0, { tex: grime });
+  const seams = [];
+  for (let x = 0.8 - H / 2 + 0.45; x < 0.8 + H / 2; x += 0.45) seams.push(x);
+  grooves(g, seams, 8.6, 7.0, 4.11, darker(C, 0.82));
+  box(g, H + 1.6, 0.3, 9.2, 0x34302c, 0.8, 12.35, 0);
+  cyl(g, 0.22, 0.22, 1.6, 0x232323, 3.6, 13.2, -1.4);
+  [1, -1].forEach((s) => {
+    const z = s * 4.12;
+    box(g, 1.6, 1.9, 0.1, 0x9fb5bd, 4.4, 10.0, z, { t: 0.05 });
+    box(g, 1.9, 0.18, 0.2, darker(C, 0.7), 4.4, 8.95, z, { t: 0.04 });
+    [-1, 1].forEach((e) => {
+      const x0 = e > 0 ? 0.8 + H / 2 : -L / 2 + 0.2;
+      const x1 = e > 0 ? L / 2 - 0.2 : 0.8 - H / 2;
+      tube(g, [x0, 7.6, s * 4.2], [x1, 7.6, s * 4.2], 0.07, 0x3a3a3a, { t: 0.03 });
+      for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 3) tube(g, [x, 5.0, s * 4.2], [x, 7.6, s * 4.2], 0.06, 0x3a3a3a, { t: 0.03 });
+    });
+  });
+  [-1, 1].forEach((e) => {
+    const ex = e * (L / 2 - 0.2);
+    tube(g, [ex, 7.6, -4.2], [ex, 7.6, 4.2], 0.07, 0x3a3a3a, { t: 0.03 });
+    [1, -1].forEach((s) => [3.9, 3.1].forEach((y) => box(g, 1.4, 0.12, 0.7, 0x2b2b2b, e * (L / 2 - 1), y, s * 4.1, { t: 0.04 })));
+    box(g, 0.15, 6.0, 2.6, darker(C, 0.7), 0.8 + e * (H / 2 + 0.05), 8.0, 0, { t: 0.05 });
+  });
+  ladder(g, 0.8 - H / 2 - 0.15, 4.9, 12.3, 3.1, 0.01);
+  const letters = lettersFor(spec.road);
+  sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 10 }], 6.6, 1.3, { col: ink }), 6.6, 1.3, 0.2, 10.4, 4.13);
+  sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.0, 1.3, { col: ink }), 3.0, 1.3, 0.2, 8.9, 4.13);
+  underframe(g.parent, len, [-(L / 2 - 4), L / 2 - 4]);
+  return bake(g.parent);
+}
+
+// Wrecking crane X-100 on her flat car, Rutland 490900: the deck, the turntable
+// ring, the house with its door and window on each side, the hoisting gear
+// showing at its front, and a lattice boom raised forward (toward +x, the
+// engine end) with its two hooks hanging from the head. All in Rutland green.
+function buildCrane(spec, len) {
+  const { grime, boards } = textures();
+  const g = carBody();
+  const C = hex(spec.color, 0x3f5a45);
+  const D = darker(C, 0.72);
+  const L = len - 3;
+  const ink = "#e9dcb8";
+  // the flat car
+  box(g, L, 1.4, 9.2, C, 0, 4.7, 0, { tex: grime });
+  box(g, L - 0.4, 0.25, 8.8, 0x4a3e30, 0, 5.5, 0, { tex: boards });
+  [1, -1].forEach((s) => {
+    for (let i = 0; i < 9; i++) box(g, 0.22, 1.4, 0.18, D, -L / 2 + 1 + (i * (L - 2)) / 8, 4.7, s * 4.65, { t: 0.04 });
+  });
+  sides(g, paint([{ t: "RUTLAND", size: 0.7, y: 0.52, sp: 10 }], 7.5, 1.0, { col: ink }), 7.5, 1.0, -6, 4.7, 4.66);
+  sides(g, paint([{ t: `R ${spec.body || "490900"}`, size: 0.7, y: 0.52, sp: 6 }], 5.5, 1.0, { col: ink }), 5.5, 1.0, 5.5, 4.7, 4.66);
+  // the turntable ring and the house, set back toward the rear of the car
+  const HX = -6.5;
+  cyl(g, 4.0, 4.2, 0.8, 0x2a2c2e, HX + 1.5, 6.0, 0);
+  const HL = 13;
+  box(g, HL, 8.0, 8.4, C, HX, 10.4, 0, { tex: grime });
+  box(g, HL + 0.4, 0.35, 8.8, D, HX, 14.55, 0);
+  box(g, 4.0, 0.9, 4.0, D, HX + 1.5, 15.1, 0);
+  cyl(g, 0.4, 0.4, 1.4, 0x2a2c2e, HX - 3.5, 15.3, 1.5);
+  // the rounded counterweight at the back of the house
+  cyl(g, 1.0, 1.0, 7.0, D, HX - HL / 2 - 0.2, 9.8, 0, { axis: "z" });
+  [1, -1].forEach((s) => {
+    const z = s * 4.22;
+    box(g, 1.7, 4.4, 0.1, darker(C, 0.85), HX + 0.2, 10.0, z, { t: 0.04 });
+    box(g, 0.9, 1.3, 0.08, 0x9fb5bd, HX + 0.2, 11.4, z * 1.005, { t: 0.04 });
+    box(g, 1.6, 1.6, 0.08, 0x9fb5bd, HX + 2.8, 11.4, z, { t: 0.04 });
+    // the gear train at the front of the house
+    [[HX + HL / 2 + 0.5, 12.4, 1.5], [HX + HL / 2 + 0.6, 9.2, 1.3]].forEach(([x, y, r]) => {
+      cyl(g, r, r, 0.3, 0x2e2f30, x, y, s * 2.6, { axis: "z", t: 0.05 });
+      cyl(g, r * 0.35, r * 0.35, 0.45, 0x55585b, x, y, s * 2.6, { axis: "z", t: 0.04 });
+    });
+  });
+  sides(g, paint([{ t: "RUTLAND", size: 0.7, y: 0.52, sp: 8 }], 5.2, 1.0, { col: ink }), 5.2, 1.0, HX - 3.6, 9.6, 4.23);
+  sides(g, paint([{ t: spec.number, size: 0.75, y: 0.52, sp: 6 }], 3.6, 1.0, { col: ink }), 3.6, 1.0, HX + 3.4, 9.6, 4.23);
+  box(g, 2.6, 6.5, 6.0, D, HX + HL / 2 + 0.9, 9.5, 0, { t: 0.05 });
+  // the boom: two lattice sides from the foot by the house to the head over
+  // the front of the car
+  const foot = [HX + HL / 2 + 1.6, 8.2];
+  const head = [L / 2 + 0.5, 20.5];
+  [1, -1].forEach((s) => {
+    const z = s * 1.3;
+    tube(g, [foot[0], foot[1] + 1.2, z], [head[0], head[1], z * 0.7], 0.22, C, { t: 0.05 });
+    tube(g, [foot[0], foot[1] - 0.8, z], [head[0], head[1] - 1.6, z * 0.7], 0.22, C, { t: 0.05 });
+    for (let i = 1; i < 7; i++) {
+      const f0 = (i - 1) / 7;
+      const f1 = i / 7;
+      const ax = foot[0] + (head[0] - foot[0]) * f0;
+      const ay = foot[1] + 1.2 + (head[1] - foot[1] - 1.2) * f0;
+      const bx = foot[0] + (head[0] - foot[0]) * f1;
+      const by = foot[1] - 0.8 + (head[1] - 1.6 - foot[1] + 0.8) * f1;
+      tube(g, [ax, ay, z * (1 - 0.3 * f0)], [bx, by, z * (1 - 0.3 * f1)], 0.1, D, { t: 0.03 });
+    }
+  });
+  box(g, 1.6, 1.8, 2.2, D, head[0], head[1] - 0.6, 0, { t: 0.05 });
+  // the hoisting lines back to the gear, and the two hooks hanging from the head
+  tube(g, [head[0], head[1] + 0.3, 0.4], [HX + HL / 2, 14.0, 0.4], 0.05, 0x1d1d1d, { t: 0.02 });
+  tube(g, [head[0], head[1] + 0.3, -0.4], [HX + 1.5, 15.6, -0.4], 0.05, 0x1d1d1d, { t: 0.02 });
+  [[head[0] - 0.8, 13.0], [head[0] + 0.6, 15.5]].forEach(([x, y]) => {
+    tube(g, [x, head[1] - 1.2, 0], [x, y + 1.2, 0], 0.05, 0x1d1d1d, { t: 0.02 });
+    box(g, 0.9, 1.4, 0.7, 0x2e2f30, x, y + 0.6, 0, { t: 0.05 });
+    torus(g, 0.5, 0.13, 0x3a3b3c, x, y - 0.4, 0, {});
+  });
+  underframe(g.parent, len, [-(L / 2 - 5), L / 2 - 5]);
+  return bake(g.parent);
+}
+
 const BUILDERS = {
+  crane: buildCrane,
   boxcar: buildBoxcar,
   milk: buildMilk,
   tank: buildTank,

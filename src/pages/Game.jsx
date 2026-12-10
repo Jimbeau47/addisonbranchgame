@@ -35,8 +35,10 @@ import { OPENING_MINUTES } from "@/data/timetable";
 import DocumentsMenu from "@/components/orders/DocumentsMenu";
 import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
-import useExtraTrains from "@/hooks/useExtraTrains";
-import { buildExtra, extrasOnPlan } from "@/lib/extraTrains";
+import useWorkExtra from "@/hooks/useWorkExtra";
+import { limitsForExtra, mergeLimits } from "@/lib/workExtra";
+import { deliveredOrder, summerDate } from "@/data/trainOrders";
+import { formatClock } from "@/data/timetable";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { SPOT_FT, scheduledMinutes } from "@/data/scoring";
@@ -93,11 +95,11 @@ export default function Game() {
   // The pad's printed layout sheet, laid over the cab on G while the crew learns
   // the buttons.
   const [layoutOpen, setLayoutOpen] = useState(false);
-  // Orders handed up by the dispatcher this run; the crew works to them by hand.
-  // The book starts empty every run, so train orders number from 1 each game.
+  // Orders picked up off the hooks this run, as filed in the order book. The book
+  // starts empty every run, so train orders number from 1 each game.
   const [orders, setOrders] = useState([]);
-  // Extras the dispatcher has put on the road against the crew's orders.
-  const [extras, setExtras] = useState([]);
+  // Where the train is set back down after running against its order.
+  const [setDown, setSetDown] = useState(null);
   // The name signed on this crew member's page of the station logbook.
   const [crewName, setCrewName] = useState("");
   const [crewPosition, setCrewPosition] = useState("Section Hand");
@@ -253,7 +255,8 @@ export default function Game() {
     controls: { throttle, reverser, brake, paused: paused || !signedIn, turnouts, limits: limitRef },
     timeScale,
     carCount: coupledCars,
-    resetToken: runReset
+    resetToken: runReset,
+    setDown
   });
 
   // Running out of rail — the end of a track, or points set against the move — is
@@ -291,14 +294,7 @@ export default function Game() {
     jumpToken: clockJump.n,
     jumpMinutes: clockJump.minutes
   });
-  const liveExtras = useExtraTrains({ extras, running: departed && !paused, timeScale });
-
-  // Filing a Form 19 in the order book puts any extra it calls for on the road.
-  const issueOrder = (order) => {
-    setOrders((list) => [...list, order]);
-    if (order.extra) setExtras((list) => [...list, buildExtra(order, clockMinutes)]);
-    base44.analytics.track({ eventName: "railroad_train_order", properties: { form: order.form, station: order.stationKey } });
-  };
+  const orderDate = useMemo(() => summerDate(), [runReset]);
 
   // Working a station on the track diagram, the engine's own recording runs on a
   // loop: it starts when the wheels turn, stops when they stop, and is silenced
@@ -390,7 +386,6 @@ export default function Game() {
     setBroken(new Set());
     setTurnouts(initTurnouts());
     setOrders([]);
-    setExtras([]);
     setThrottle(0);
     setBrake(0);
     setReverser(dir === "east" ? -1 : 1);
@@ -445,6 +440,53 @@ export default function Game() {
   );
   const equipment = useMemo(() => [...placed, ...waiting], [placed, waiting]);
 
+  // The run's work extra and the train order that protects it. The order hangs
+  // on the hooks ahead until the train goes by one; the extra runs itself. Going
+  // out of the meeting station before the order allows costs 25 points, and the
+  // train is set back where it should be standing.
+  const train = useMemo(() => placed.filter((u) => u.attached), [placed]);
+  const work = useWorkExtra({
+    runToken: runReset,
+    leg: legDir,
+    cars,
+    startMinutes: legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
+    startMp,
+    regularFt: consistFt + unitLen("loco"),
+    clock: clockMinutes,
+    running: departed && !paused,
+    timeScale,
+    train,
+    mph: telemetry.v,
+    others: waiting,
+    mp: telemetry.mp,
+    onPickup: (stationKey, plan) => {
+      const at = formatClock(clockMinutes);
+      setOrders((list) => [
+        ...list,
+        deliveredOrder({
+          plan,
+          no: list.length + 1,
+          date: orderDate,
+          madeAt: formatClock(legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES),
+          pickedAt: at,
+          pickedAtName: STATIONS[stationKey].name,
+          crew: crewName
+        })
+      ]);
+      toast({ title: `Train order picked up at ${STATIONS[stationKey].name}`, description: plan.order.lines.join(" ") });
+      base44.analytics.track({ eventName: "railroad_train_order", properties: { form: "work", station: plan.stationKey } });
+    },
+    onBreach: (place, plan) => {
+      scoringRef.current?.add?.(-25, `Left ${plan.stationName} against train order`);
+      setThrottle(0);
+      setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
+      toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
+    },
+    onNote: (text) => toast({ title: text })
+  });
+  // Everything the views draw: the equipment about the train, and the work extra.
+  const shown = useMemo(() => [...equipment, ...work.units], [equipment, work.units]);
+
   // Every car standing at an industry anywhere on the branch, described the same
   // way as the equipment around the train, so the map can set each one down on
   // the siding or spur it is really standing on and not only at this yard.
@@ -456,8 +498,8 @@ export default function Game() {
         cars.filter((c) => c.status === "waiting" && c.location === key && !around.has(c.id))
       )
     );
-    return [...equipment, ...yards];
-  }, [equipment, cars]);
+    return [...shown, ...yards];
+  }, [shown, equipment, cars]);
   // What the train would meet at either end of itself, found along the rails the
   // points really lead over: the move is held at it and couples up there, never
   // run through.
@@ -557,7 +599,8 @@ export default function Game() {
     if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
     limits[c.dir] = { feet: c.gap, rail: !!c.rail };
   });
-  limitRef.current = limits;
+  // ...and short of the work extra, which it never couples to or runs through.
+  limitRef.current = mergeLimits(limits, limitsForExtra(train, work.units));
 
   // Where a cut that is still rolling has to stop: up against the nearest piece of
   // equipment on its own rails, so it comes to it and couples instead of running
@@ -810,8 +853,6 @@ export default function Game() {
     setTimeScale(stationKey ? 1 : 3);
   }, [stationKey]);
 
-  // The extras running on the plan the crew is looking at.
-  const planExtras = extrasOnPlan(liveExtras, stationKey);
 
   const dirCars = cars.filter((c) => !c.direction || c.direction === legDir);
   const moves = atStation
@@ -1126,13 +1167,13 @@ export default function Game() {
             throttle={throttle}
             cars={cars}
             condition={condition}
-            units={equipment}
+            units={shown}
             mapUnits={mapUnits}
+            orderHooks={work.hooks}
             facing={heading}
             pol={telemetry.pol}
             turnouts={turnouts}
             stationKey={stationKey}
-            extras={planExtras}
             highlight={coupledId}
             broken={broken}
             fouled={fouled}
@@ -1184,10 +1225,6 @@ export default function Game() {
         onClose={() => setOrdersOpen(false)}
         minutes={clockMinutes}
         orders={orders}
-        onIssue={issueOrder}
-        atStation={atStation}
-        mp={telemetry.mp}
-        facing={heading}
         crewName={crewName}
       />
 
@@ -1206,10 +1243,6 @@ export default function Game() {
         onClose={() => setDocView(null)}
         minutes={clockMinutes}
         orders={orders}
-        onIssue={issueOrder}
-        atStation={atStation}
-        mp={telemetry.mp}
-        facing={heading}
         crewName={crewName}
       />
 

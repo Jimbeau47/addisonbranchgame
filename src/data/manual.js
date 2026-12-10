@@ -46,7 +46,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The branch is dark territory. There are no signals. Trains run on the printed timetable and on train orders handed up by the dispatcher, and the crew is responsible for reading each order and working to it by hand."
+              "The branch is dark territory. There are no signals. Trains run on the printed timetable and on the train orders that protect the work extra, picked up off the hooks at the stations, and the crew is responsible for working to each order."
           },
           {
             t: "table",
@@ -114,14 +114,13 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The rate is set from the right-hand console at 1×, 2×, 4× or 8×. It is the branch clock and the extras that speed up, never the fidelity of the engine: the physics is stepped in slices of a tenth of a second whatever the rate, so a fast clock cannot make the train skip over its own behaviour."
+              "The rate is set from the right-hand console at 1× or 3×. It is the branch clock and the work extra that speed up, never the fidelity of the engine: the physics is stepped in slices of a tenth of a second whatever the rate, so a fast clock cannot make the train skip over its own behaviour."
           },
           {
             t: "ul",
             items: [
-              "The rate drops to 1× automatically while the train is working inside a station yard, and returns to the rate you had set once the last car is clear.",
-              "It also drops to 1× whenever an extra train is on the station plan you are looking at.",
-              "On a gamepad, pressing the right stick steps through the four rates."
+              "The rate drops to 1× automatically when the train comes into a station, and goes to 3× when the last car leaves it. You can change it at any time, waiting for the work extra included.",
+              "On a gamepad, pressing the right stick switches between the two rates."
             ]
           }
         ]
@@ -460,31 +459,36 @@ export const MANUAL_PARTS = [
       },
       {
         id: "orders",
-        title: "Train Orders and Extras",
+        title: "Train Orders and the Work Extra",
         blocks: [
           {
             t: "p",
             text:
-              "The dispatcher hands up orders drawn at random from the three forms in use on the branch. Orders number from 1 in every run, and each is made up against the branch clock and a date in the summer of 1949. The station named is always one you are still to reach, and the order takes effect three minutes out, so you have time to bring the train to a stand."
+              "Once every run the Rutland sends a work extra over the branch: engine 74, a Ten-Wheeler, with one to eight company gondolas and flat cars, the wrecking crane X-100 with her boom facing forward, and work caboose X116 on the rear. The work extra is the only reason the dispatcher ever holds the regular, and its order is the only train order you will receive."
+          },
+          {
+            t: "p",
+            text:
+              "The order is put out as soon as it is needed, and is hung on the train order hook at every station ahead of you up to the one it names. A white square hanging from a station's hook means an order is waiting there. You pick it up on the fly as the engine goes by; it goes into the order book as delivered, and the white squares come down. The order book can be opened at any time to read it again."
           },
           {
             t: "table",
-            head: ["Form", "What the order reads"],
+            head: ["The order says", "What you do"],
             rows: [
-              ["Hold", "Hold at the station named."],
-              ["Hold until a time", "Hold at the station until a stated hour, always on the five minutes."],
-              ["Hold for an extra", "Hold at the station until a numbered extra has cleared, and where the extra is running your way, then wait until a stated hour before following it out."]
+              ["Hold on main track at a station until a time", "Stand wholly on the main between the passing track's switches, and do not leave before the hour named."],
+              ["Hold on siding at a station until a time", "Head in and stand wholly on the passing track, and do not leave before the hour named."],
+              ["Hold on main track or siding until Work Extra 74 has passed", "Stand on the track named until the whole work extra has gone by you."]
             ]
           },
           {
             t: "p",
             text:
-              "An extra named in an order is put on the road when the order is handed up, far enough out to come onto the station plan two to four minutes later. Extras run through at 22 mph and are drawn on the plan of the station they are passing. While one is on the plan, the rate of time is held at 1× so the meet is worked at the pace of the railroad."
+              "The work extra runs itself, at 15 mph inside yard limits and 20 mph on the line. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Setting the rate to 3× while you wait speeds the extra up with the clock."
           },
           {
             t: "note",
             text:
-              "Orders are read, not obeyed automatically. Nothing in the simulator enforces a hold: the crew is responsible for stopping where and when the order says."
+              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says."
           }
         ]
       },

@@ -1,8 +1,8 @@
 import React from "react";
 
-// The order book for the run: every order the dispatcher has handed up, kept on
-// the same aged paper as the sheets themselves. The crew reads them and works
-// the branch to them by hand; nothing here moves the train.
+// The order book for the run: every order the train has picked up off a train
+// order hook, kept on the same aged paper as the sheets themselves, to be read
+// again whenever the crew wants.
 export default function OrderBook({ orders, onBack }) {
   const listed = [...orders].reverse();
 
@@ -28,13 +28,13 @@ export default function OrderBook({ orders, onBack }) {
           <span className="h-px flex-1 bg-[#a99876]" />
         </div>
         <p className="mt-1.5 font-serif text-[10px] italic text-[#4b3f2f]">
-          Addison Sub-Division · orders issued on this run
+          Addison Sub-Division · orders delivered on this run
         </p>
       </div>
 
       {listed.length === 0 ? (
         <p className="mt-5 border-y border-[#4a4a4a] py-4 text-center font-serif text-[12px] italic text-[#4b3f2f]">
-          No orders have been handed up on this run.
+          No orders have been picked up on this run.
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-[#b9a884] border-y border-[#4a4a4a]">
@@ -46,23 +46,22 @@ export default function OrderBook({ orders, onBack }) {
               </div>
               <p className="mt-1 font-serif text-[13px] italic leading-snug">{order.lines.join(" ")}</p>
               <p className="mt-0.5 font-serif text-[8.5px] uppercase tracking-[0.1em] text-[#4b3f2f]">
-                Effective {order.effective}
-                {order.checkedAt ? ` · Checked ${order.checkedAt}` : " · Not checked"}
+                Delivered{order.deliveredAt ? ` at ${order.deliveredAt}` : ""} · {order.effective}
               </p>
             </li>
           ))}
         </ol>
       )}
 
-      <div className="mt-3 flex justify-center">
+      {onBack && <div className="mt-3 flex justify-center">
         <button
           type="button"
           onClick={onBack}
           className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-4 py-1.5 font-serif text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0e6cc] transition-colors hover:bg-[#24603a]"
         >
-          New order
+          Latest order
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

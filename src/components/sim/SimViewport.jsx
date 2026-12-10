@@ -26,7 +26,7 @@ const VIEW_LABELS = {
   rear: "BACK \u00B7 FROM THE LAST CAR"
 };
 
-export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
+export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, orderHooks = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
   const moving = Math.abs(mph) > 0.3;
   const amp = Math.min(1, Math.abs(mph) / 30) * 2.2;
 
@@ -50,7 +50,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
             units={units}
             turnouts={turnouts}
             highlight={highlight}
-            extras={extras}
             broken={broken}
             fouled={fouled}
             onTurnout={onTurnout}
@@ -96,6 +95,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
             onTurnout={onTurnout}
             onUncouple={onUncouple}
             couplerKey={couplerKey}
+            orderHooks={orderHooks}
           />
           <WeatherFX condition={condition} mode="tint" />
           <WeatherFX condition={condition} mode="particles" />

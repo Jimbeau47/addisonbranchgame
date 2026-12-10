@@ -1323,7 +1323,7 @@ var AB = (function(exports) {
 	function whistlePostFor(crossingMp, dir) {
 		return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
 	}
-	FIRST_SWITCHES.flatMap((s) => [{
+	var YARD_LIMITS = FIRST_SWITCHES.flatMap((s) => [{
 		station: s.key,
 		name: s.name,
 		mp: clearOfRoads(s.mp - YARD_LIMIT_OFFSET_MP, 0, 3)
@@ -2659,7 +2659,7 @@ var AB = (function(exports) {
 		};
 	}
 	// src/lib/three3d/worldPath.js
-	var FT = 5280;
+	var FT$1 = 5280;
 	var FT_PER_DEG = 364e3;
 	var STEP_FT = 5;
 	var SMOOTH = 30;
@@ -2667,7 +2667,7 @@ var AB = (function(exports) {
 	var HI = Math.max(TRACK_MAX_MP, 13.6) + .4;
 	var ORIGIN = trackPointAt(7);
 	var COS = Math.cos(ORIGIN.lat * Math.PI / 180);
-	var N = Math.ceil((HI - LO) * FT / STEP_FT) + 1;
+	var N = Math.ceil((HI - LO) * FT$1 / STEP_FT) + 1;
 	var CX = new Float64Array(N);
 	var CZ = new Float64Array(N);
 	var TX = new Float64Array(N);
@@ -2676,7 +2676,7 @@ var AB = (function(exports) {
 		const rx = new Float64Array(N);
 		const rz = new Float64Array(N);
 		for (let i = 0; i < N; i++) {
-			const p = trackPointAt(LO + i * STEP_FT / FT);
+			const p = trackPointAt(LO + i * STEP_FT / FT$1);
 			rx[i] = (p.lng - ORIGIN.lng) * FT_PER_DEG * COS;
 			rz[i] = -(p.lat - ORIGIN.lat) * FT_PER_DEG;
 		}
@@ -2703,7 +2703,7 @@ var AB = (function(exports) {
 		}
 	}
 	function centre(mp) {
-		const f = Math.max(0, Math.min(N - 1.001, (mp - LO) * FT / STEP_FT));
+		const f = Math.max(0, Math.min(N - 1.001, (mp - LO) * FT$1 / STEP_FT));
 		const i = Math.floor(f);
 		const t = f - i;
 		let x = CX[i] + (CX[i + 1] - CX[i]) * t;
@@ -2713,8 +2713,8 @@ var AB = (function(exports) {
 		const len = Math.hypot(tx, tz) || 1;
 		const over = mp < LO ? mp - LO : mp > HI ? mp - HI : 0;
 		if (over) {
-			x += tx / len * over * FT;
-			z += tz / len * over * FT;
+			x += tx / len * over * FT$1;
+			z += tz / len * over * FT$1;
 		}
 		return {
 			x,
@@ -2783,7 +2783,7 @@ var AB = (function(exports) {
 		};
 		const p = r.rail.at(mp);
 		return {
-			mp: r.stationMp - p.x / FT,
+			mp: r.stationMp - p.x / FT$1,
 			lat: p.y - 270
 		};
 	}
@@ -2803,7 +2803,7 @@ var AB = (function(exports) {
 				out.push({
 					id: t.id,
 					pts: r.rail.pts.map((p) => ({
-						mp: r.stationMp - p.x / FT,
+						mp: r.stationMp - p.x / FT$1,
 						lat: p.y - 270
 					}))
 				});
@@ -2877,6 +2877,7 @@ var AB = (function(exports) {
 		hopper: { ft: 34 },
 		gondola: { ft: 36 },
 		flat: { ft: 40 },
+		crane: { ft: 44 },
 		caboose: {
 			url: IMG$1 + "a2cbbe4de_generated_image.png",
 			ft: 26
@@ -3792,6 +3793,10 @@ var AB = (function(exports) {
 			label: "Flatcar",
 			photo: IMG + "da205da7f_generated_image.png"
 		},
+		crane: {
+			label: "Wrecking crane",
+			photo: IMG + "da205da7f_generated_image.png"
+		},
 		combine: {
 			label: "Combine",
 			number: "260",
@@ -4036,74 +4041,500 @@ var AB = (function(exports) {
 		};
 	}
 	// src/data/trainOrders.js
-	var EXTRAS = [
-		"202",
-		"207",
-		"212",
-		"215",
-		"220",
-		"223",
-		"228",
-		"231"
-	];
-	var pick = (list) => list[Math.floor(Math.random() * list.length)];
-	var roundToFive = (minutes) => Math.ceil(minutes / 5) * 5;
-	var summerDate = () => {
-		const day = Math.floor(Math.random() * 62);
+	function summerDate(rng = Math.random) {
+		const day = Math.floor(rng() * 62);
 		return `${day < 31 ? "Jul" : "Aug"} ${day < 31 ? day + 1 : day - 30} 1949`;
+	}
+	function deliveredOrder({ plan, no, date, madeAt, pickedAt, pickedAtName, crew = "" }) {
+		return {
+			id: `work-order-${no}`,
+			no,
+			date,
+			form: "work",
+			stationKey: plan.stationKey,
+			lines: plan.order.lines,
+			regular: plan.order.regular,
+			direction: plan.order.direction,
+			madeAt,
+			effective: pickedAt,
+			checkedAt: pickedAt,
+			deliveredAt: pickedAtName,
+			crew
+		};
+	}
+	// src/data/workTrain.js
+	var WORK_ENGINE = {
+		number: "74",
+		label: "Ten-Wheeler"
 	};
-	function drawOrder({ minutes, orderNo, atStationKey, mp = null, facing = 1 }) {
-		const ahead = ORDER_STATIONS.filter((key) => {
-			if (key === atStationKey) return false;
-			if (mp == null) return true;
-			return facing >= 0 ? STATIONS[key].mp > mp + .1 : STATIONS[key].mp < mp - .1;
+	var WORK_CRANE = {
+		number: "X-100",
+		body: "490900",
+		road: "Rutland",
+		type: "crane",
+		color: "#3f5a45"
+	};
+	var WORK_CABOOSE = {
+		number: "X116",
+		road: "Rutland",
+		type: "caboose",
+		color: "#a8a9a9"
+	};
+	var WORK_CARS = [
+		{
+			number: "881",
+			road: "Rutland",
+			type: "gondola",
+			color: "#4e634d"
+		},
+		{
+			number: "884",
+			road: "Rutland",
+			type: "gondola",
+			color: "#4a5e49"
+		},
+		{
+			number: "887",
+			road: "Rutland",
+			type: "gondola",
+			color: "#52654f"
+		},
+		{
+			number: "892",
+			road: "Rutland",
+			type: "gondola",
+			color: "#485b47"
+		},
+		{
+			number: "2766",
+			road: "Rutland",
+			type: "flat",
+			color: "#4e4a42"
+		},
+		{
+			number: "2771",
+			road: "Rutland",
+			type: "flat",
+			color: "#4a4740"
+		},
+		{
+			number: "2778",
+			road: "Rutland",
+			type: "flat",
+			color: "#514c44"
+		},
+		{
+			number: "2785",
+			road: "Rutland",
+			type: "flat",
+			color: "#4b4840"
+		}
+	];
+	// src/lib/workExtra.js
+	var FT = 5280;
+	var MEET_STATIONS = [
+		"whiting",
+		"shoreham",
+		"orwell"
+	];
+	var SIDINGS = Object.fromEntries(SIDE_TRACKS.filter((t) => t.kind === "siding").map((t) => [t.spotStation, t]));
+	var OFF_BRANCH_MP = TRACK_MIN_MP;
+	var LP = SIDINGS.larrabee;
+	var CLEAR_FT = 60;
+	var STAND_OFF_FT = 150;
+	var DECEL = 1.2;
+	var ACCEL = .6;
+	var sidingFt = (key) => (SIDINGS[key].switchMps[1] - SIDINGS[key].switchMps[0]) * FT;
+	var LIMITS = (() => {
+		const by = {};
+		YARD_LIMITS.forEach((l) => {
+			(by[l.station] = by[l.station] || []).push(l.mp);
 		});
-		const stationKey = pick(ahead.length ? ahead : ORDER_STATIONS.filter((key) => key !== atStationKey));
-		const stationName = STATIONS[stationKey].name;
-		const form = pick([
-			"hold",
-			"holdUntil",
-			"holdClear"
-		]);
-		const effective = Math.ceil(minutes) + 3;
-		let lines;
-		let timeLabel;
-		let extra = null;
-		if (form === "hold") lines = [`Hold at ${stationName}.`];
-		else if (form === "holdUntil") {
-			timeLabel = formatClock(roundToFive(effective + 15 + Math.floor(Math.random() * 16)));
-			lines = [`Hold at ${stationName}`, `until ${timeLabel}.`];
-		} else {
-			const no = pick(EXTRAS);
-			const direction = Math.random() < .5 ? 1 : -1;
-			const enterMinutes = Math.ceil(minutes) + 2 + Math.floor(Math.random() * 3);
-			const delayUntil = direction === (facing >= 0 ? 1 : -1) ? roundToFive(enterMinutes + 6 + Math.floor(Math.random() * 10)) : null;
-			const word = direction > 0 ? "westbound" : "eastbound";
-			lines = delayUntil ? [
-				`Hold at ${stationName}`,
-				`until Extra ${no} ${word} clears,`,
-				`then wait until ${formatClock(delayUntil)}.`
-			] : [`Hold at ${stationName}`, `until Extra ${no} ${word} clears.`];
-			extra = {
-				no,
-				direction,
-				enterMinutes,
-				delayUntil
+		return Object.values(by).map((mps) => [Math.min(...mps), Math.max(...mps)]);
+	})();
+	function inYardLimits(mp) {
+		return LIMITS.some(([lo, hi]) => mp >= lo && mp <= hi);
+	}
+	var speedAt = (mp) => inYardLimits(mp) ? 15 : 20;
+	function travelMinutes(from, to) {
+		const d = Math.sign(to - from);
+		let t = 0;
+		for (let mp = from; (to - mp) * d > 1e-9; mp += d * .01) {
+			const step = Math.min(.01, Math.abs(to - mp));
+			t += step / speedAt(mp) * 60;
+		}
+		return t;
+	}
+	function backFrom(to, dir, minutes, limit) {
+		let mp = to;
+		let t = 0;
+		while (t < minutes && (mp - limit) * dir > 0) {
+			mp -= dir * .01;
+			t += .01 / speedAt(mp) * 60;
+		}
+		return mp;
+	}
+	function shuffle(list, rng) {
+		const out = list.slice();
+		for (let i = out.length - 1; i > 0; i--) {
+			const j = Math.floor(rng() * (i + 1));
+			[out[i], out[j]] = [out[j], out[i]];
+		}
+		return out;
+	}
+	var ceilFive = (m) => Math.ceil(m / 5) * 5;
+	function makeUpWorkTrain(rng = Math.random) {
+		const middle = shuffle(WORK_CARS, rng).slice(0, 1 + Math.floor(rng() * 8));
+		return [
+			{
+				id: "work-74",
+				type: "loco",
+				number: WORK_ENGINE.number,
+				road: "Rutland",
+				work: true
+			},
+			...middle.map((c) => ({
+				id: `work-${c.number}`,
+				type: c.type,
+				number: c.number,
+				road: c.road,
+				color: c.color,
+				work: true
+			})),
+			{
+				id: "work-crane",
+				type: "crane",
+				number: WORK_CRANE.number,
+				road: WORK_CRANE.road,
+				color: WORK_CRANE.color,
+				work: true
+			},
+			{
+				id: "work-caboose",
+				type: "caboose",
+				number: WORK_CABOOSE.number,
+				road: WORK_CABOOSE.road,
+				color: WORK_CABOOSE.color,
+				work: true
+			}
+		];
+	}
+	function clearRoom(cars = [], strict = true) {
+		const shut = /* @__PURE__ */ new Set();
+		MEET_STATIONS.forEach((key) => {
+			if (spottedUnits(key, cars.filter((c) => c.status === "waiting" && c.location === key || strict && c.status === "onboard" && c.dest === key).map((c) => c.status === "onboard" ? {
+				...c,
+				status: "delivered"
+			} : c)).some((u) => u.track === SIDINGS[key].id)) shut.add(key);
+		});
+		return (key) => shut.has(key) ? 0 : sidingFt(key);
+	}
+	function planForCars(args, cars) {
+		return planWorkExtra({
+			...args,
+			clearFt: clearRoom(cars, true)
+		}) || planWorkExtra({
+			...args,
+			clearFt: clearRoom(cars, false)
+		}) || planWorkExtra({
+			...args,
+			clearFt: sidingFt
+		});
+	}
+	var trainFt = (units) => units.reduce((sum, u) => sum + unitLen(u.type) + 1, 0);
+	var REGULAR = {
+		west: {
+			no: "457",
+			word: "North"
+		},
+		east: {
+			no: "458",
+			word: "South"
+		}
+	};
+	var wordFor = (dir) => dir > 0 ? "North" : "South";
+	function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random }) {
+		const legDir = leg === "east" ? -1 : 1;
+		const units = makeUpWorkTrain(rng);
+		const extraFt = trainFt(units);
+		const lpRoom = clearFt("larrabee") >= extraFt + CLEAR_FT;
+		const options = [];
+		MEET_STATIONS.forEach((key) => {
+			const st = STATIONS[key];
+			if ((st.mp - regularMp) * legDir < .25) return;
+			const room = clearFt(key);
+			const tracks = [];
+			if (regularFt + CLEAR_FT <= room) tracks.push("siding");
+			if (extraFt + CLEAR_FT <= room) tracks.push("main");
+			if (!tracks.length) return;
+			const due = Math.max(scheduledMinutes(key, leg) ?? now, now + travelMinutes(regularMp, st.mp));
+			{
+				const dir = -legDir;
+				const target = due + 4 + Math.floor(rng() * 9);
+				const fromLP = dir < 0;
+				const originMp = fromLP ? LP.switchMps[0] + .015 : OFF_BRANCH_MP;
+				if (lpRoom) {
+					const depart = target - travelMinutes(originMp, st.mp);
+					const start = depart >= now ? {
+						mp: originMp,
+						minutes: depart,
+						standing: fromLP
+					} : {
+						mp: backFrom(st.mp, dir, target - now, originMp),
+						minutes: now,
+						standing: false
+					};
+					tracks.forEach((track) => options.push({
+						kind: "meet",
+						key,
+						dir,
+						target,
+						start,
+						track
+					}));
+				}
+			}
+			{
+				const dir = legDir;
+				const target = due + 6 + Math.floor(rng() * 10);
+				const fromLP = dir < 0;
+				const originMp = fromLP ? LP.switchMps[0] + .015 : OFF_BRANCH_MP;
+				const depart = target - travelMinutes(originMp, st.mp);
+				if (depart >= now + 3 && lpRoom) tracks.forEach((track) => options.push({
+					kind: "pass",
+					key,
+					dir,
+					target,
+					start: {
+						mp: originMp,
+						minutes: depart,
+						standing: fromLP
+					},
+					track
+				}));
+			}
+		});
+		if (!options.length) return null;
+		const pick = options[Math.floor(rng() * options.length)];
+		const st = STATIONS[pick.key];
+		const byTime = rng() < .5;
+		const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
+		const reg = REGULAR[leg] || REGULAR.west;
+		const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
+		const lines = [`No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`, byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`];
+		return {
+			leg,
+			kind: pick.kind,
+			stationKey: pick.key,
+			stationName: st.name,
+			regularTrack: pick.track,
+			extraTrack: pick.track === "siding" ? "main" : "siding",
+			dir: pick.dir,
+			target: pick.target,
+			start: pick.start,
+			until,
+			units,
+			extraFt,
+			extraName,
+			order: {
+				form: "work",
+				stationKey: pick.key,
+				stationName: st.name,
+				lines,
+				extraName,
+				timeLabel: byTime ? formatClock(until.minutes) : void 0,
+				regular: reg.no,
+				direction: reg.word,
+				hungAt: hookStations(regularMp, legDir, pick.key)
+			}
+		};
+	}
+	function hookStations(regularMp, legDir, upTo) {
+		const end = STATIONS[upTo].mp;
+		return Object.entries(STATIONS).filter(([, s]) => (s.mp - regularMp) * legDir > .03 && (end - s.mp) * legDir >= -1e-6).sort((a, b) => (a[1].mp - b[1].mp) * legDir).map(([key]) => key);
+	}
+	function pickedUpAt(hungAt, prevMp, mp) {
+		if (!hungAt || prevMp == null) return null;
+		return hungAt.find((key) => {
+			const s = STATIONS[key].mp;
+			return Math.abs(mp - s) < 150 / FT || (prevMp - s) * (mp - s) < 0;
+		}) || null;
+	}
+	function createWorkExtra(plan) {
+		const dir = plan.dir;
+		const st = STATIONS[plan.stationKey];
+		const siding = SIDINGS[plan.stationKey];
+		const [lo, hi] = siding.switchMps;
+		const near = dir > 0 ? lo : hi;
+		const far = dir > 0 ? hi : lo;
+		const viaSiding = plan.extraTrack === "siding";
+		const holdAt = viaSiding ? far - dir * 80 / FT : near - dir * 200 / FT;
+		const endsAtLP = dir > 0;
+		const stopAt = endsAtLP ? LP.switchMps[1] - 30 / FT : OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+		const lens = plan.units.map((u) => unitLen(u.type));
+		const state = {
+			head: plan.start.mp,
+			mph: 0,
+			met: false,
+			phase: "waiting",
+			notes: []
+		};
+		function trackAt(mp) {
+			if (viaSiding && mp >= lo && mp <= hi) return siding.id;
+			if (mp >= LP.switchMps[0] && mp <= LP.switchMps[1] && (endsAtLP || plan.start.standing)) return LP.id;
+			return null;
+		}
+		function regularInClear(regular) {
+			const train = regular.units.filter((u) => u.attached !== false);
+			if (!train.length || Math.abs(regular.mph) >= 1) return false;
+			if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
+			return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+		}
+		function regularGoneBy(regular) {
+			const engine = regular.units.find((u) => u.id === "loco") || regular.units[0];
+			if (!engine) return true;
+			if (plan.kind === "meet") return (engine.mp - state.head) * dir < 0;
+			return (engine.mp - far) * dir > .05;
+		}
+		function roomFt(regular) {
+			let room = (stopAt - state.head) * dir * FT;
+			if (!state.met) room = Math.min(room, (holdAt - state.head) * dir * FT);
+			[...regular.units, ...regular.others || []].forEach((u) => {
+				const ahead = (u.mp - state.head) * dir * FT;
+				if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
+				room = Math.min(room, ahead - lens[0] / 2 - u.len / 2 - STAND_OFF_FT);
+			});
+			return room;
+		}
+		function step(seconds, clockMinutes, regular) {
+			state.notes = [];
+			if (state.phase === "gone" || state.phase === "done") return state;
+			if (state.phase === "waiting") {
+				if (clockMinutes < plan.start.minutes) return state;
+				state.phase = "running";
+			}
+			if (!state.met && (regularInClear(regular) || regularGoneBy(regular))) state.met = true;
+			const room = roomFt(regular);
+			const limit = speedAt(state.head);
+			const fps = state.mph * 1.4667;
+			const canStop = Math.sqrt(Math.max(0, 2 * DECEL * Math.max(0, room)));
+			let next = Math.min(fps + ACCEL * seconds, limit * 1.4667, canStop);
+			if (fps > next) next = Math.max(next, fps - DECEL * 2 * seconds);
+			const move = Math.max(0, Math.min(next * seconds, Math.max(0, room)));
+			state.mph = next / 1.4667;
+			const was = state.head;
+			state.head += dir * move / FT;
+			const word = `${plan.extraName}`;
+			const edge = st.mp - dir * .15;
+			if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
+			const standing = move < .01 && room < 5;
+			if (standing && !state.standing && state.phase === "running") {
+				if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
+				else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
+			}
+			state.standing = standing;
+			const tail = state.head - dir * plan.extraFt / FT;
+			if (!state.cleared && (tail - (far + dir * .02)) * dir > 0) {
+				state.cleared = true;
+				state.notes.push(`${word} has passed ${st.name}.`);
+			}
+			if (Math.abs(stopAt - state.head) * FT < 2) {
+				state.phase = endsAtLP ? "done" : "gone";
+				state.mph = 0;
+			}
+			return state;
+		}
+		function units() {
+			if (state.phase === "gone") return [];
+			if (state.phase === "waiting" && !plan.start.standing) return [];
+			const out = [];
+			let back = 0;
+			plan.units.forEach((u, i) => {
+				const centre = back + lens[i] / 2;
+				back += lens[i] + 1;
+				const mp = state.head - dir * centre / FT;
+				if (mp < TRACK_MIN_MP + .005) return;
+				out.push({
+					...u,
+					mp,
+					track: trackAt(mp),
+					pol: dir,
+					len: lens[i]
+				});
+			});
+			return out;
+		}
+		return {
+			plan,
+			state,
+			step,
+			units
+		};
+	}
+	function createOrderWatch(plan) {
+		const legDir = plan.leg === "east" ? -1 : 1;
+		const siding = SIDINGS[plan.stationKey];
+		const [lo, hi] = siding.switchMps;
+		const exitMp = legDir > 0 ? hi : lo;
+		const watch = {
+			held: false,
+			released: false,
+			breaches: 0
+		};
+		function inClear(regular) {
+			const train = regular.units.filter((u) => u.attached !== false);
+			if (!train.length || Math.abs(regular.mph) >= 1) return false;
+			if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
+			return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+		}
+		function step({ regular, prevMp, mp, clock, extra }) {
+			if (watch.done) return false;
+			if (inClear(regular)) watch.held = true;
+			if (!watch.released) {
+				if (plan.until.minutes != null) watch.released = watch.held && clock >= plan.until.minutes;
+				else watch.released = watch.held && !!extra?.state.cleared;
+			}
+			if (prevMp == null || !((prevMp - exitMp) * legDir < 0 && (mp - exitMp) * legDir >= 0)) return false;
+			if (watch.released) {
+				watch.done = true;
+				return false;
+			}
+			watch.breaches += 1;
+			return true;
+		}
+		function placeFor() {
+			return {
+				mp: exitMp - legDir * 90 / FT,
+				track: plan.regularTrack === "siding" ? siding.id : null,
+				dir: legDir,
+				from: legDir > 0 ? lo : hi
 			};
 		}
 		return {
-			id: `${Date.now()}-${orderNo}`,
-			no: orderNo,
-			form,
-			stationKey,
-			stationName,
-			lines,
-			timeLabel,
-			extra,
-			date: summerDate(),
-			effective: formatClock(effective),
-			madeAt: formatClock(minutes)
+			watch,
+			step,
+			placeFor,
+			exitMp
 		};
+	}
+	function limitsForExtra(train, extraUnits) {
+		const out = {};
+		const attached = train.filter((u) => u.attached !== false);
+		if (!attached.length || !extraUnits.length) return out;
+		[1, -1].forEach((dir) => {
+			const end = attached.reduce((a, b) => (b.mp + dir * b.len / 2 / FT) * dir > (a.mp + dir * a.len / 2 / FT) * dir ? b : a);
+			const edge = end.mp + dir * end.len / 2 / FT;
+			extraUnits.forEach((e) => {
+				if ((e.track || null) !== (end.track || null)) return;
+				const gap = (e.mp - dir * e.len / 2 / FT - edge) * dir * FT - 25;
+				if ((e.mp - edge) * dir <= 0) return;
+				if (!out[dir] || gap < out[dir].feet) out[dir] = {
+					feet: Math.max(0, gap),
+					rail: false
+				};
+			});
+		});
+		return out;
 	}
 	// src/data/rulebook.js
 	var RULE_STATIONS = [
@@ -4172,8 +4603,14 @@ var AB = (function(exports) {
 	var leg = "west";
 	var trip = null;
 	var lastMp = null;
-	var sheet = null;
+	var work = null;
 	var book = [];
+	var orderDate = summerDate();
+	var notes = [];
+	var setBack = false;
+	var testRng = null;
+	var rate = 1;
+	var rateYard = null;
 	var clock = 480;
 	var departed = false;
 	var jumped = /* @__PURE__ */ new Set();
@@ -4188,11 +4625,38 @@ var AB = (function(exports) {
 		leg = "west";
 		trip = null;
 		lastMp = null;
-		sheet = null;
-		book = [];
 		clock = 480;
 		departed = false;
 		jumped.clear();
+		rate = 1;
+		rateYard = null;
+		planWork();
+	}
+	function planWork() {
+		book = [];
+		orderDate = summerDate(testRng || Math.random);
+		setBack = false;
+		const plan = planForCars({
+			leg,
+			now: clock,
+			regularMp: sim.mp,
+			regularFt: yard.consistFt() + 60,
+			rng: testRng || Math.random
+		}, yard.cars);
+		work = plan ? {
+			plan,
+			extra: createWorkExtra(plan),
+			watch: createOrderWatch(plan),
+			picked: false,
+			madeAt: formatClock(clock)
+		} : null;
+	}
+	function workUnits() {
+		if (!work) return [];
+		return work.extra.units().map((u) => ({
+			...u,
+			model: u.type === "loco" ? "work-74" : u.type === "crane" ? "work-crane" : u.type === "caboose" ? `caboose-${u.number}` : `work-${u.number}`
+		}));
 	}
 	function makeUp(startMp) {
 		yard.reset(leg);
@@ -4224,9 +4688,9 @@ var AB = (function(exports) {
 				continue;
 			}
 			const pol = u.pol || 1;
-			const c = u.mp + pol * list[i + 1] / FT;
-			const a = onTrack(u.track, c + pol * list[i + 2] / FT);
-			const b = onTrack(u.track, c - pol * list[i + 2] / FT);
+			const c = u.mp + pol * list[i + 1] / FT$1;
+			const a = onTrack(u.track, c + pol * list[i + 2] / FT$1);
+			const b = onTrack(u.track, c - pol * list[i + 2] / FT$1);
 			out.push((a.x + b.x) / 2, (a.z + b.z) / 2, Math.atan2(-(a.z - b.z), a.x - b.x));
 		}
 		return out;
@@ -4251,7 +4715,12 @@ var AB = (function(exports) {
 			throttle = 0;
 			brake = 100;
 		}
+		const span = dt * rate;
 		yard.prepare(sim, turnouts);
+		const lim = yard.limits;
+		Object.entries(limitsForExtra(yard.placed, work ? work.extra.units() : [])).forEach(([d, l]) => {
+			if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
+		});
 		stepSim(sim, {
 			throttle,
 			brake,
@@ -4259,9 +4728,13 @@ var AB = (function(exports) {
 			cars: yard.coupledCount(),
 			turnouts,
 			limits: { current: yard.limits }
-		}, dt);
+		}, span);
 		if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
-		const stationKey = yard.settle(dt, sim, turnouts);
+		const stationKey = yard.settle(span, sim, turnouts);
+		if (stationKey !== rateYard) {
+			if (!!stationKey !== !!rateYard) rate = stationKey ? 1 : 3;
+			rateYard = stationKey;
+		}
 		drawn = yard.everything();
 		if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
 		const st = stationAt(sim.mp, Math.abs(sim.v));
@@ -4271,7 +4744,20 @@ var AB = (function(exports) {
 		if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
 		const moving = Math.abs(sim.v) > .3;
 		if (moving) departed = true;
-		if (departed && !trip) clock += dt * (stationKey ? 1 : 3) / 60;
+		if (departed && !trip) {
+			clock += span / 60;
+			if (work) {
+				const train = yard.placed.filter((u) => u.attached);
+				work.extra.step(span, clock, {
+					units: train,
+					mph: sim.v,
+					others: yard.everything().filter((u) => !u.attached)
+				});
+				notes.push(...work.extra.state.notes);
+			}
+		}
+		watchOrder(lastMp, sim.mp);
+		drawn = [...drawn, ...workUnits()];
 		const direction = leg;
 		if (departed && st && !jumped.has(st)) {
 			const sched = scheduledMinutes(st, direction);
@@ -4307,7 +4793,7 @@ var AB = (function(exports) {
 			bang,
 			score: keeper.score,
 			clock,
-			timeScale: stationKey ? 1 : 3,
+			timeScale: rate,
 			clockText: formatClock(clock),
 			leg,
 			tripDone: !!trip,
@@ -4316,8 +4802,82 @@ var AB = (function(exports) {
 				label: e.label
 			})),
 			happened: happened.splice(0).map((e) => e.kind),
+			notes: notes.splice(0),
+			hooks: work && !work.picked ? work.plan.order.hungAt : [],
+			setBack: takeSetBack(),
 			...pose()
 		};
+	}
+	function takeSetBack() {
+		const was = setBack;
+		setBack = false;
+		return was;
+	}
+	function watchOrder(prev, mp) {
+		if (!work || prev == null || trip) return;
+		if (!work.picked) {
+			const at = pickedUpAt(work.plan.order.hungAt, prev, mp);
+			if (at) {
+				work.picked = true;
+				book.push(deliveredOrder({
+					plan: work.plan,
+					no: book.length + 1,
+					date: orderDate,
+					madeAt: work.madeAt,
+					pickedAt: formatClock(clock),
+					pickedAtName: STATIONS[at].name
+				}));
+				notes.push(`Train order picked up at ${STATIONS[at].name}: ${work.plan.order.lines.join(" ")}`);
+			}
+		}
+		const train = yard.placed.filter((u) => u.attached);
+		if (work.watch.step({
+			regular: {
+				units: train,
+				mph: sim.v
+			},
+			prevMp: prev,
+			mp,
+			clock,
+			extra: work.extra
+		})) {
+			const place = work.watch.placeFor();
+			keeper.add(-25, `Left ${work.plan.stationName} against train order`);
+			const pol = place.dir;
+			sim.mp = place.mp;
+			sim.v = 0;
+			sim.track = place.track;
+			sim.pol = pol;
+			sim.path = place.track ? [{
+				track: null,
+				from: place.from - pol * .35,
+				to: place.from
+			}, {
+				track: place.track,
+				from: place.from,
+				to: place.mp
+			}] : [{
+				track: null,
+				from: place.mp - pol * .35,
+				to: place.mp
+			}];
+			yard.prepare(sim, turnouts);
+			yard.settle(0, sim, turnouts);
+			lastMp = sim.mp;
+			setBack = true;
+			notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+		}
+	}
+	function setRate(r) {
+		rate = r >= 3 ? 3 : 1;
+		return rate;
+	}
+	function testWork(seed) {
+		let x = Math.max(1, Number(seed) || 1);
+		testRng = () => (x = x * 16807 % 2147483647) / 2147483647;
+		planWork();
+		departed = true;
+		return work ? `${work.plan.kind} at ${work.plan.stationKey} · ${work.plan.order.lines.join(" ")}` : "no work extra";
 	}
 	function finish() {
 		yard.lookOver(yard.stationKey);
@@ -4341,9 +4901,8 @@ var AB = (function(exports) {
 		makeUp(0);
 		keeper.reset();
 		history = [];
-		book = [];
-		sheet = null;
 		jumped.clear();
+		planWork();
 		return leg;
 	}
 	function scorecard() {
@@ -4387,28 +4946,13 @@ var AB = (function(exports) {
 		};
 	}
 	function orderSheet() {
-		if (!sheet) {
-			const st = stationAt(sim.mp, Math.abs(sim.v));
-			sheet = drawOrder({
-				minutes: clock,
-				orderNo: book.length + 1,
-				atStationKey: st,
-				mp: sim.mp,
-				facing: leg === "west" ? 1 : -1
-			});
-			sheet.addressAt = st ? STATIONS[st].name : "Leicester Junction";
-			sheet.direction = leg === "west" ? "North" : "South";
-		}
-		return sheet;
-	}
-	function takeOrder() {
-		if (!sheet) return book.length;
-		book.push({
-			...sheet,
-			checkedAt: formatClock(clock)
-		});
-		sheet = null;
-		return book.length;
+		const o = book[book.length - 1];
+		if (!o) return {};
+		return {
+			...o,
+			addressAt: o.deliveredAt,
+			trainLabel: `No. ${o.regular}`
+		};
 	}
 	function orderBook() {
 		return book;
@@ -4477,7 +5021,7 @@ var AB = (function(exports) {
 	function drawList() {
 		return drawn.map((u) => ({
 			id: u.id,
-			model: u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
+			model: u.model ? u.model : u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
 		}));
 	}
 	function label(u) {
@@ -4517,7 +5061,7 @@ var AB = (function(exports) {
 		const ok = yard.uncouple(d.pair[0], d.pair[1], sim, turnouts);
 		if (ok) {
 			picked = null;
-			drawn = yard.everything();
+			drawn = [...yard.everything(), ...workUnits()];
 		}
 		return ok;
 	}
@@ -4585,13 +5129,14 @@ var AB = (function(exports) {
 	exports.rank = rank;
 	exports.rulebook = rulebook;
 	exports.scorecard = scorecard;
+	exports.setRate = setRate;
 	exports.sideLines = sideLines;
 	exports.sounds = sounds;
 	exports.startScore = startScore;
 	exports.stationNote = stationNote;
 	exports.stations = stations;
 	exports.step = step;
-	exports.takeOrder = takeOrder;
+	exports.testWork = testWork;
 	exports.throwAhead = throwAhead;
 	exports.timetable = timetable;
 	exports.tripReport = tripReport;

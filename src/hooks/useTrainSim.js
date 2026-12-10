@@ -9,7 +9,7 @@ import { MPH_PER_FPS } from "@/lib/trainPhysics";
 // has come over and the slack standing on each car, which is what the view lays
 // the consist out with: the cars ride the rails the engine actually took, and each
 // one sits where its own weight and its couplers put it.
-export default function useTrainSim({ startMp, startPol = 1, seedPath = [], order = [], controls, timeScale, carCount, flip = 0, flipShift = 0, resetToken = 0 }) {
+export default function useTrainSim({ startMp, startPol = 1, seedPath = [], order = [], controls, timeScale, carCount, flip = 0, flipShift = 0, resetToken = 0, setDown = null }) {
   const simRef = useRef({ mp: startMp, v: 0, track: null, pol: startPol, path: [...seedPath] });
   const resetRef = useRef(resetToken);
   useEffect(() => {
@@ -31,6 +31,24 @@ export default function useTrainSim({ startMp, startPol = 1, seedPath = [], orde
     sim.path = [{ track: sim.track, from: sim.mp - sim.pol * 0.25, to: sim.mp }];
     setTelemetry((prev) => ({ ...prev, mp: sim.mp, v: 0, pol: sim.pol, path: [...sim.path] }));
   }, [flip, flipShift]);
+  // Setting the train down somewhere else, stopped: `setDown` is { n, mp, track,
+  // pol, from } — a fresh `n` each time — with the rails behind the engine run
+  // back from `from` (where its own track starts) onto the main.
+  const setDownRef = useRef(setDown?.n ?? 0);
+  useEffect(() => {
+    if (!setDown || setDown.n === setDownRef.current) return;
+    setDownRef.current = setDown.n;
+    const sim = simRef.current;
+    const pol = setDown.pol || 1;
+    sim.mp = setDown.mp;
+    sim.v = 0;
+    sim.track = setDown.track || null;
+    sim.pol = pol;
+    sim.path = setDown.track
+      ? [{ track: null, from: setDown.from - pol * 0.35, to: setDown.from }, { track: setDown.track, from: setDown.from, to: setDown.mp }]
+      : [{ track: null, from: setDown.mp - pol * 0.35, to: setDown.mp }];
+    setTelemetry((prev) => ({ ...prev, mp: sim.mp, v: 0, track: sim.track, pol: sim.pol, path: [...sim.path] }));
+  }, [setDown]);
   const chainRef = useRef(createChain());
   const ctrlRef = useRef(null);
   ctrlRef.current = { ...controls, order, cars: carCount, timeScale };

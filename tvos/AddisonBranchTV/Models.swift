@@ -53,6 +53,9 @@ private struct Manifest: Decodable {
         let spin: Float?
         let rod: Rod?
         let stand: String?
+        /// A station's train order hook: the white square hangs from it while an
+        /// order waits there.
+        let hook: String?
     }
     struct Piece: Decodable { let offset: Float; let half: Float; let engine: Bool; let meshes: [Mesh]; let movers: [Mover] }
     struct Node: Decodable { let matrix: [Float]; let meshes: [Mesh]; let movers: [Mover]; let centre: [Float]? }
@@ -342,6 +345,7 @@ final class LineScene {
     let root = SCNNode()
     let painterly: Bool
     private var targets: [String: SCNNode] = [:]
+    private var hooks: [String: SCNNode] = [:]
     private let green: SCNMaterial
     private let red: SCNMaterial
 
@@ -397,6 +401,10 @@ final class LineScene {
                 let (holder, part) = a.mover(m)
                 root.addChildNode(holder)
                 if let id = m.stand { targets[id] = part }
+                if let key = m.hook {
+                    hooks[key] = part
+                    part.isHidden = true
+                }
             }
         }
     }
@@ -434,6 +442,11 @@ final class LineScene {
                 s.far.forEach { $0.isHidden = false }
             }
         }
+    }
+
+    /// Hang the white square on the hooks of the stations holding an order.
+    func showHooks(_ keys: [String]) {
+        for (key, node) in hooks { node.isHidden = !keys.contains(key) }
     }
 
     /// Show each stand's target green for the main, red for the siding.

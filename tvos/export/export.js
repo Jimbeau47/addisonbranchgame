@@ -13,16 +13,25 @@ import { unitLen } from "@/lib/consistUnits";
 import { CAR_ROSTER, CABOOSES, inkFor } from "@/data/carRoster";
 import { PAINTERLY, realize } from "@/lib/three3d/look";
 import { treeKit, grassKit } from "@/lib/three3d/paintedScenery";
+import { WORK_CARS, WORK_CRANE } from "@/data/workTrain";
 
 // The engine, the combine, each caboose and every freight car on the roster,
 // each lettered with its own number, so the app can draw any train the waybills
 // make up. Named as the core names them: loco, combine, caboose-45, car-8065.
 const UNITS = [
   { name: "loco", unit: { id: "loco", type: "loco" } },
+  // The work extra: engine 74, the crane, and the company cars of its middle.
+  { name: "work-74", unit: { id: "loco", type: "loco", number: "74" } },
+  { name: "work-crane", unit: { id: "work-crane", type: "crane", number: WORK_CRANE.number, color: WORK_CRANE.color } },
+  ...WORK_CARS.map((c) => ({ name: `work-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color) } })),
   { name: "combine", unit: { id: "combine", type: "combine" } },
   ...CABOOSES.map((c) => ({ name: `caboose-${c.number}`, unit: { id: "caboose", type: "caboose", number: c.number, color: c.color, ink: inkFor(c.color) } })),
   ...CAR_ROSTER.map((c) => ({ name: `car-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color), waybill: c.number } }))
 ];
+
+// ?only=extra exports just the items whose names start with that, and not the
+// line, with their textures named apart so the ones already written stay.
+const ONLY = new URLSearchParams(location.search).get("only");
 
 const log = (s) => (document.getElementById("log").textContent += "\n" + s);
 
@@ -35,7 +44,7 @@ async function put(name, body) {
 const images = new Map();
 async function imageFile(img) {
   if (images.has(img)) return images.get(img);
-  const name = `tex${images.size}.png`;
+  const name = ONLY ? `${ONLY}-tex${images.size}.png` : `tex${images.size}.png`;
   images.set(img, name);
   const cv = document.createElement("canvas");
   cv.width = img.width;
@@ -259,6 +268,7 @@ async function moverOut(item, root, o) {
   if (o.userData.spin) out.spin = o.userData.spin;
   if (o.userData.rod) out.rod = o.userData.rod;
   if (o.userData.standTarget) out.stand = o.userData.standTarget;
+  if (o.userData.orderHook) out.hook = o.userData.orderHook;
   return out;
 }
 
@@ -384,8 +394,8 @@ async function exportLine() {
 
 (async () => {
   try {
-    for (const u of UNITS) await exportUnit(u);
-    await exportLine();
+    for (const u of UNITS) if (!ONLY || u.name.startsWith(ONLY)) await exportUnit(u);
+    if (!ONLY || ONLY === "line") await exportLine();
     log("Done.");
     document.title = "Export done";
   } catch (e) {

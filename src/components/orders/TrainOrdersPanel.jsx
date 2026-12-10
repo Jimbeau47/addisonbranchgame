@@ -2,24 +2,18 @@ import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import TrainOrderSheet from "@/components/orders/TrainOrderSheet";
 import OrderBook from "@/components/orders/OrderBook";
-import { drawOrder } from "@/data/trainOrders";
-import { formatClock } from "@/data/timetable";
 import { STATIONS } from "@/data/branch";
 
-// The dispatcher's window: each time it is opened it draws a new Form 19, and
-// the crew either files it in the order book or closes the window. The sheet is
-// only paper — the orders are worked by hand from the order book.
-export default function TrainOrdersPanel({ open, onClose, minutes, orders, onIssue, atStation, mp, facing = 1, crewName = "", fullScreen = false }) {
+// The crew's train orders: the latest one picked up off a hook, as the sheet
+// reads, and the order book with every order delivered on this run. Orders are
+// only ever put out to protect the work extra, and they are picked up on the
+// fly as the train goes by a station that holds one; nothing is filed here.
+export default function TrainOrdersPanel({ open, onClose, orders, crewName = "", fullScreen = false }) {
   const [view, setView] = useState("sheet");
-  const [order, setOrder] = useState(null);
-  const [checkedAt, setCheckedAt] = useState(null);
+  const order = orders[orders.length - 1] || null;
 
   useEffect(() => {
-    if (!open) return;
-    setView("sheet");
-    setCheckedAt(null);
-    setOrder(drawOrder({ minutes, orderNo: orders.length + 1, atStationKey: atStation, mp, facing }));
-    // A fresh order is drawn each time the window opens, against the clock then showing.
+    if (open) setView(order ? "sheet" : "book");
   }, [open]);
 
   useEffect(() => {
@@ -31,13 +25,7 @@ export default function TrainOrdersPanel({ open, onClose, minutes, orders, onIss
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open || !order) return null;
-
-  const issue = () => {
-    onIssue({ ...order, crew: crewName, checkedAt });
-    setCheckedAt(null);
-    setOrder(drawOrder({ minutes, orderNo: order.no + 1, atStationKey: atStation, mp, facing }));
-  };
+  if (!open) return null;
 
   return (
     <div
@@ -59,24 +47,17 @@ export default function TrainOrdersPanel({ open, onClose, minutes, orders, onIss
           </button>
         </div>
 
-        {view === "sheet" ? (
+        {view === "sheet" && order ? (
           <>
             <TrainOrderSheet
               order={order}
-              addressAt={atStation ? STATIONS[atStation].name : "Leicester Junction"}
-              direction={facing >= 0 ? "North" : "South"}
-              crewName={crewName}
-              checkedAt={checkedAt}
-              onCheck={() => setCheckedAt(formatClock(minutes))}
+              addressAt={order.deliveredAt || (STATIONS[order.stationKey] || {}).name}
+              trainLabel={`No. ${order.regular}`}
+              direction={order.direction}
+              crewName={order.crew || crewName}
+              checkedAt={order.checkedAt}
             />
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={issue}
-                className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-4 py-2 font-serif text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0e6cc] transition-colors hover:bg-[#24603a]"
-              >
-                Add to order book
-              </button>
               <button
                 type="button"
                 onClick={() => setView("book")}
@@ -87,7 +68,7 @@ export default function TrainOrdersPanel({ open, onClose, minutes, orders, onIss
             </div>
           </>
         ) : (
-          <OrderBook orders={orders} onBack={() => setView("sheet")} />
+          <OrderBook orders={orders} onBack={order ? () => setView("sheet") : null} />
         )}
       </div>
     </div>

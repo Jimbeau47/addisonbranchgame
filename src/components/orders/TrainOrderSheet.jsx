@@ -7,11 +7,10 @@ import React from "react";
 export default function TrainOrderSheet({
   order,
   addressAt = "Leicester Junction",
-  extraNo = "457",
+  trainLabel = "No. 457",
   direction = "North",
   crewName = "",
-  checkedAt = null,
-  onCheck
+  checkedAt = null
 }) {
   const bodyLines = Array.from({ length: 10 }, (_, i) => order.lines[i] || "");
   const signed = crewName || "";
@@ -57,8 +56,8 @@ export default function TrainOrderSheet({
 
       <p className="mt-2 font-serif text-[11px] leading-relaxed">
         To{" "}
-        <span className="border-b border-[#1a1a1a] px-1 font-serif text-[13px] italic">{signed || "—"}</span> Extra{" "}
-        <span className="border-b border-[#1a1a1a] px-1">{extraNo}</span> {direction} at{" "}
+        <span className="border-b border-[#1a1a1a] px-1 font-serif text-[13px] italic">{signed || "—"}</span>{" "}
+        <span className="border-b border-[#1a1a1a] px-1">{trainLabel}</span> {direction} at{" "}
         <span className="border-b border-[#1a1a1a] px-1">{addressAt}</span>
       </p>
 
@@ -83,14 +82,9 @@ export default function TrainOrderSheet({
       <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5 border-t border-[#1a1a1a] pt-1.5 font-serif text-[9px] uppercase tracking-[0.08em]">
         <span className="flex items-center gap-1.5">
           Status:
-          <button
-            type="button"
-            onClick={onCheck}
-            aria-label="Check this order"
-            className="flex h-4 w-4 items-center justify-center border border-[#1a1a1a] transition-colors hover:bg-[#1a1a1a]/10"
-          >
+          <span className="flex h-4 w-4 items-center justify-center border border-[#1a1a1a]">
             {checkedAt && <span className="font-serif text-[12px] leading-none">✓</span>}
-          </button>
+          </span>
         </span>
         <span className="flex items-baseline gap-1.5">
           Time:

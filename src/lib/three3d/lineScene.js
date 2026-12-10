@@ -15,7 +15,7 @@ import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP, ROAD_HA
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
-import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures } from "@/lib/three3d/toonKit";
+import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
 import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
 import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
 import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
@@ -323,7 +323,7 @@ function windowsAlong(g, L, y, z, every, w, h, glass = 0x9fb5bd, trim = 0xf1ead8
   }
 }
 
-function depot(name, W, D, toward) {
+function depot(name, W, D, toward, key) {
   const { boards } = textures();
   const g = new THREE.Group();
   const wall = 0xd8bf7e;
@@ -355,6 +355,17 @@ function depot(name, W, D, toward) {
   // the train order board: a mast with two arms beside the bay
   box(g, 0.5, 22, 0.5, 0xeeeeee, 5.5, 11, toward * (Dd / 2 + 3.4));
   [1, -1].forEach((s) => box(g, 4.2, 0.7, 0.15, 0xc9302c, 5.5 + s * 2.3, 20.5, toward * (Dd / 2 + 3.4), { t: 0.05 }));
+  // the train order hook: an iron arm off the mast toward the rails, and the
+  // white square that hangs from it while an order is waiting here for the
+  // regular. It moves on its own so the view can show it or take it down.
+  box(g, 0.25, 0.25, 3.0, 0x2a2a2a, 5.5, 12.4, toward * (Dd / 2 + 4.9), { t: 0.03 });
+  const hook = dynamic(new THREE.Group());
+  hook.position.set(5.5, 12.3, toward * (Dd / 2 + 6.3));
+  box(hook, 0.08, 1.0, 0.08, 0x2a2a2a, 0, -0.5, 0, { ol: false });
+  box(hook, 1.7, 1.7, 0.12, 0xf7f5ee, 0, -1.9, 0, { t: 0.04 });
+  hook.rotation.y = Math.PI / 2;
+  hook.userData.orderHook = key;
+  g.add(hook);
   return g;
 }
 
@@ -1163,7 +1174,7 @@ export function buildLine() {
       const depth = Math.max(12, Math.abs(s1 - s0));
       const toward = lat > 0 ? 1 : -1;
       let g;
-      if (b.kind === "depot") g = depot(STATIONS[key].name, b.w, depth, toward);
+      if (b.kind === "depot") g = depot(STATIONS[key].name, b.w, depth, toward, key);
       else if (b.kind === "freight") g = freightHouse(b.w, depth, toward);
       else if (b.kind === "creamery") g = creamery(b.name || "Creamery", b.w, depth, toward);
       else if (b.kind === "coal") g = coalShed(b.w, depth);
@@ -1322,9 +1333,15 @@ export function buildLine() {
   root.add(fixed);
 
   if (PAINTERLY) realize(root, true);
+  // The train order hooks, one at each depot, by station.
+  const hooks = [];
+  root.traverse((o) => {
+    if (o.userData.orderHook) hooks.push({ key: o.userData.orderHook, obj: o });
+  });
   built = {
     root,
     stands,
+    hooks,
     chunks,
     occluders,
     grow: PAINTERLY ? (x, z) => grow(chunks, occluders, x, z) : () => {},

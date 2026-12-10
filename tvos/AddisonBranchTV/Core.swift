@@ -14,6 +14,12 @@ struct Pose {
     var events: [(points: Int, label: String)] = []
     /// What the train did this frame: "couple", "cut", "impact", "setOut".
     var happened: [String] = []
+    /// Word of the extras: coming up to a station, standing, clear of it.
+    var notes: [String] = []
+    /// The stations whose train order hooks hold an order for the train.
+    var hooks: [String] = []
+    /// The train was set back at the meeting station for running against its order.
+    var setBack = false
 }
 
 /// The engine's train as the crew strip shows it, and the coupler picked.
@@ -40,6 +46,10 @@ final class Core {
         // A test run can start further down the line: AB_START_MP=5.9
         let startMp = Double(ProcessInfo.processInfo.environment["AB_START_MP"] ?? "") ?? 0
         ab.invokeMethod("init", withArguments: [startMp])
+        // ...and with the work extra drawn from a fixed seed, under way at once: AB_EXTRA=4
+        if let seed = Int(ProcessInfo.processInfo.environment["AB_EXTRA"] ?? "") {
+            print("work extra:", ab.invokeMethod("testWork", withArguments: [seed])?.toString() ?? "")
+        }
     }
 
     func step(dt: Double, throttle: Double, brake: Double, reverser: Int) -> Pose {
@@ -63,7 +73,10 @@ final class Core {
                 guard let e = e as? [String: Any], let pts = e["points"] as? NSNumber else { return nil }
                 return (pts.intValue, e["label"] as? String ?? "")
             },
-            happened: (r.forProperty("happened").toArray() as? [String]) ?? []
+            happened: (r.forProperty("happened").toArray() as? [String]) ?? [],
+            notes: (r.forProperty("notes").toArray() as? [String]) ?? [],
+            hooks: (r.forProperty("hooks").toArray() as? [String]) ?? [],
+            setBack: r.forProperty("setBack").toBool()
         )
     }
 
@@ -80,7 +93,8 @@ final class Core {
         (ab.invokeMethod("orderBook", withArguments: [])?.toArray() as? [[String: Any]]) ?? []
     }
     /// Takes the order on the sheet into the book; returns how many are in it.
-    func takeOrder() -> Int { Int(ab.invokeMethod("takeOrder", withArguments: [])?.toInt32() ?? 0) }
+    /// Set the rate of time, 1× or 3×; answers the rate set.
+    @discardableResult func setRate(_ r: Int) -> Int { Int(ab.invokeMethod("setRate", withArguments: [r])?.toInt32() ?? 1) }
     func tripReport() -> [String: Any] { object("tripReport") }
     /// The position a crew member signs in at, by the pages already carrying their name.
     func rank(plays: Int) -> String {

@@ -150,9 +150,7 @@ final class Paperwork: UIView {
             case .menu:
                 if menuItems[menuIndex].1 == .waybills { billIndex = 0 }
                 show(menuItems[menuIndex].1)
-            case .orders:
-                let n = core.takeOrder()
-                show(.orders, note: "Order No. \(n) is in the order book.")
+            case .orders: show(.book)
             case .logbook: closeLogbook()
             default: break
             }
@@ -283,23 +281,30 @@ final class Paperwork: UIView {
 
     private func orderPage(_ s: NSMutableAttributedString, note: String?) {
         let o = core.orderSheet()
+        guard o["no"] != nil else {
+            heading.text = "Train Orders"
+            add(s, "No train order picked up yet this leg.\n", size: 30, italic: true, align: .center, space: 14)
+            add(s, "An order waiting for the train hangs as a white square on the train order hook at the station. It is picked up as the engine goes by.\n", size: 24, align: .center)
+            hint.text = "Play/Pause for the order book · Menu for the documents"
+            return
+        }
         heading.text = "Rutland Railway Corporation\nTrain Order No. \(o["no"] ?? "")"
         add(s, "Addison Sub-Division · east end Leicester Jct. · west end Larrabees Point\n", size: 20, italic: true, align: .center, space: 18)
         add(s, "Date  \(o["date"] ?? "")        Made at  \(o["madeAt"] ?? "")\n", size: 26, space: 10)
-        add(s, "To  C & E  No. 457 \(o["direction"] ?? "North") at \(o["addressAt"] ?? "")\n\n", size: 26, space: 10)
+        add(s, "To  C & E  \(o["trainLabel"] ?? "No. 457") \(o["direction"] ?? "North") at \(o["addressAt"] ?? "")\n\n", size: 26, space: 10)
         for line in o["lines"] as? [String] ?? [] { add(s, line + "\n", size: 38, bold: true, space: 6) }
-        add(s, "\nEffective  \(o["effective"] ?? "")\n", size: 26, space: 10)
+        add(s, "\nDelivered at \(o["deliveredAt"] ?? "")  \(o["effective"] ?? "")\n", size: 26, space: 10)
         add(s, "Conductor and engineman must each have a copy of this order.\n", size: 22, italic: true, space: 10)
         if let note { add(s, "\n" + note + "\n", size: 26, bold: true, color: Paperwork.green, align: .center) }
-        hint.text = "Click to take this order into the book · Play/Pause for the order book · Menu for the documents"
+        hint.text = "Play/Pause for the order book · Menu for the documents"
     }
 
     private func bookPage(_ s: NSMutableAttributedString) {
         let book = core.orderBook()
         heading.text = "Order Book · \(book.count) order\(book.count == 1 ? "" : "s")"
-        if book.isEmpty { add(s, "No orders taken yet this leg.\n", italic: true, align: .center) }
+        if book.isEmpty { add(s, "No orders picked up yet this leg.\n", italic: true, align: .center) }
         for o in book.reversed() {
-            add(s, "No. \(o["no"] ?? "")   \(o["date"] ?? "")   taken at \(o["checkedAt"] ?? "")\n", size: 24, bold: true, color: Paperwork.blue, space: 4)
+            add(s, "No. \(o["no"] ?? "")   \(o["date"] ?? "")   delivered at \(o["deliveredAt"] ?? "") \(o["checkedAt"] ?? "")\n", size: 24, bold: true, color: Paperwork.blue, space: 4)
             add(s, (o["lines"] as? [String] ?? []).joined(separator: " ") + "\n", size: 28, space: 22)
         }
         hint.text = "Up / down to scroll · Play/Pause for the order sheet · Menu for the documents"

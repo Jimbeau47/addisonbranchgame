@@ -48,7 +48,7 @@ const modelKey = (u) => `${u.id}|${u.type}|${u.number || ""}|${u.color || ""}|${
 // A drawbar between two units, found where their ends meet on the rails.
 const COUPLER_Y = 2.9;
 
-export default function TrainView3D({ units = [], scenery = null, throttle = 0, mph = 0, turnouts = {}, stationKey = null, broken = null, onTurnout, onUncouple, couplerKey = null }) {
+export default function TrainView3D({ units = [], scenery = null, throttle = 0, mph = 0, turnouts = {}, stationKey = null, broken = null, onTurnout, onUncouple, couplerKey = null, orderHooks = [] }) {
   const hostRef = useRef(null);
   const [mode, setMode] = useState("chase");
   const [hint, setHint] = useState(null);
@@ -74,7 +74,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       seen.current.set(u.id, { mp: u.mp, track: u.track, t: now, vel });
     }
   });
-  live.current = { units: drawn, near: units, throttle, mph, turnouts, mode, stationKey, broken, onTurnout, onUncouple, couplerKey };
+  live.current = { units: drawn, near: units, throttle, mph, turnouts, mode, stationKey, broken, onTurnout, onUncouple, couplerKey, orderHooks };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -276,7 +276,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       }
       const name = (id) => {
         const u = (live.current.near || []).find((x) => x.id === id);
-        if (u && u.type === "loco") return `engine ${LOCO.number || 145}`;
+        if (u && u.type === "loco") return `engine ${u.number || LOCO.number || 145}`;
         return u && u.number ? String(u.number) : id;
       };
       return `Coupler ${name(h.pair[0])} · ${name(h.pair[1])} · click to cut here`;
@@ -413,6 +413,10 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       const { units: list, near, throttle: thr, mph: v, turnouts: tos, mode: want, broken: brokenSet, couplerKey: picked } = live.current;
       syncModels(list);
       showSwitches(line.stands, tos);
+      // the white square on each hook still holding an order for the train
+      line.hooks.forEach((h) => {
+        h.obj.visible = live.current.orderHooks.includes(h.key);
+      });
 
       let engine = null;
       let enginePiece = null;
@@ -422,7 +426,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         if (!entry) return;
         const parts = placeUnit(u, entry, t);
         placed.push({ u, parts });
-        if (u.type === "loco") {
+        if (u.id === "loco") {
           engine = entry;
           enginePiece = parts.find((p) => p.piece.engine);
         }
@@ -513,7 +517,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
 
         if (want === "lineside") {
           const travel = Math.sign(v) || 1;
-          const dirOf = eng.f.clone().multiplyScalar(travel * (list.find((u) => u.type === "loco")?.pol || 1));
+          const dirOf = eng.f.clone().multiplyScalar(travel * (list.find((u) => u.id === "loco")?.pol || 1));
           const passed = rig.lineside && rig.lineside.clone().sub(eng.o).dot(dirOf) < -260;
           if (rig.mode !== want || !rig.lineside || passed || rig.lineside.distanceTo(eng.o) > 900) {
             rig.lineside = eng.o.clone().addScaledVector(dirOf, 320).addScaledVector(eng.n, -32).setY(GROUND_Y + 7);

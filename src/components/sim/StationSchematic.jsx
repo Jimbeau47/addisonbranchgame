@@ -8,7 +8,6 @@ import StationSchematicTrack from "@/components/sim/StationSchematicTrack";
 import StationExtras from "@/components/sim/StationExtras";
 import SchematicBuilding from "@/components/sim/SchematicBuilding";
 import StationSchematicTrain from "@/components/sim/StationSchematicTrain";
-import PlanExtras from "@/components/sim/PlanExtras";
 import StationSchematicPanel from "@/components/sim/StationSchematicPanel";
 import SwitchStandLayer from "@/components/sim/SwitchStandLayer";
 import { STATION_BACKDROPS } from "@/data/stationBackdrops";
@@ -33,7 +32,7 @@ function sidingAngle(straight, toward) {
   return straight + (off < 0 ? -45 : 45);
 }
 
-export default function StationSchematic({ stationKey, mp, trainTrack = null, units = [], turnouts = {}, highlight = null, extras = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, zoom = PLAN_ZOOM, fit = false, userPanned = false, onUserPanChange, panel = true, onOpenDocument, orderCount = 0 }) {
+export default function StationSchematic({ stationKey, mp, trainTrack = null, units = [], turnouts = {}, highlight = null, broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, zoom = PLAN_ZOOM, fit = false, userPanned = false, onUserPanChange, panel = true, onOpenDocument, orderCount = 0 }) {
   const known = !!(stationKey && STATIONS[stationKey]);
   const station = known ? STATIONS[stationKey] : null;
 
@@ -402,7 +401,6 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
               </text>
             )}
 
-            <PlanExtras stationMp={station.mp} extras={extras} />
 
             <StationSchematicTrain
               railFor={railFor}

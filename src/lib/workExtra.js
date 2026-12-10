@@ -1,0 +1,476 @@
+// The work extra and the train order that protects it. Once a trip, the
+// dispatcher runs a work extra over the branch (see data/workTrain.js) and puts
+// out a Form 19 holding the regular train at a station until the extra has gone
+// by, or until a stated time. The order is hung on the train order hook at every
+// station ahead of the regular up to the one it names, and the regular picks it
+// up on the fly at the first of them it reaches.
+//
+// The extra runs itself: yard speed inside yard limits, road speed on the line,
+// starting from Larrabee's Point (where it stands on the passing track) or off
+// the Rutland at Leicester Junction, or already out on the line, and finishing at
+// the other end of the branch. At the meeting station it is bound by the order
+// too: it waits there, clear of the regular's way, until the regular is in the
+// clear on the track the order names. It never runs into anything on the rails
+// ahead of it; it stands off short instead.
+//
+// The regular is bound by the order. Leaving the meeting station before it is
+// released (the extra gone by, or the hour named come round), or without ever
+// having stood on the track the order names, costs ORDER_PENALTY points, and the
+// train is put back where it should be standing: wholly on that track at the
+// meeting station, its head short of the switch it would leave by.
+import { STATIONS } from "@/data/branch";
+import { SIDE_TRACKS } from "@/data/branchSideTracks";
+import { YARD_LIMITS } from "@/data/branchLandmarks";
+import { TRACK_MIN_MP } from "@/data/routeCoords";
+import { scheduledMinutes } from "@/data/scoring";
+import { formatClock } from "@/data/timetable";
+import { unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
+import { spottedUnits } from "@/lib/spotPlacement";
+import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_LINE_MPH } from "@/data/workTrain";
+
+const FT = 5280;
+
+export const ORDER_PENALTY = -25;
+
+// The stations with a passing track long enough to meet or pass at.
+export const MEET_STATIONS = ["whiting", "shoreham", "orwell"];
+
+const SIDINGS = Object.fromEntries(SIDE_TRACKS.filter((t) => t.kind === "siding").map((t) => [t.spotStation, t]));
+
+// Where an extra off the Rutland comes onto the branch, and leaves it.
+const OFF_BRANCH_MP = TRACK_MIN_MP;
+// Larrabee's Point passing track, where a work extra stands before it starts out
+// and ties up when its work is done.
+const LP = SIDINGS.larrabee;
+
+// The clearance kept between a standing train and a switch, or anything ahead.
+const CLEAR_FT = 60;
+const STAND_OFF_FT = 150;
+// How hard the extra brakes and pulls, in ft/s/s.
+const DECEL = 1.2;
+const ACCEL = 0.6;
+
+const sidingFt = (key) => (SIDINGS[key].switchMps[1] - SIDINGS[key].switchMps[0]) * FT;
+
+// Each station's yard limits, from its two signs.
+const LIMITS = (() => {
+  const by = {};
+  YARD_LIMITS.forEach((l) => {
+    (by[l.station] = by[l.station] || []).push(l.mp);
+  });
+  return Object.values(by).map((mps) => [Math.min(...mps), Math.max(...mps)]);
+})();
+
+export function inYardLimits(mp) {
+  return LIMITS.some(([lo, hi]) => mp >= lo && mp <= hi);
+}
+
+export const speedAt = (mp) => (inYardLimits(mp) ? WORK_YARD_MPH : WORK_LINE_MPH);
+
+// Minutes for the extra to run from one milepost to another at its speeds.
+export function travelMinutes(from, to) {
+  const d = Math.sign(to - from);
+  let t = 0;
+  for (let mp = from; (to - mp) * d > 1e-9; mp += d * 0.01) {
+    const step = Math.min(0.01, Math.abs(to - mp));
+    t += (step / speedAt(mp)) * 60;
+  }
+  return t;
+}
+
+// The milepost the extra must be at now to reach `to` in `minutes`, coming the
+// way `dir` runs, never further back than `limit`.
+function backFrom(to, dir, minutes, limit) {
+  let mp = to;
+  let t = 0;
+  while (t < minutes && (mp - limit) * dir > 0) {
+    mp -= dir * 0.01;
+    t += (0.01 / speedAt(mp)) * 60;
+  }
+  return mp;
+}
+
+function shuffle(list, rng) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+const ceilFive = (m) => Math.ceil(m / 5) * 5;
+
+// Engine 74, one to eight company gondolas and flats, the crane and the caboose.
+export function makeUpWorkTrain(rng = Math.random) {
+  const middle = shuffle(WORK_CARS, rng).slice(0, 1 + Math.floor(rng() * 8));
+  return [
+    { id: "work-74", type: "loco", number: WORK_ENGINE.number, road: "Rutland", work: true },
+    ...middle.map((c) => ({ id: `work-${c.number}`, type: c.type, number: c.number, road: c.road, color: c.color, work: true })),
+    { id: "work-crane", type: "crane", number: WORK_CRANE.number, road: WORK_CRANE.road, color: WORK_CRANE.color, work: true },
+    { id: "work-caboose", type: "caboose", number: WORK_CABOOSE.number, road: WORK_CABOOSE.road, color: WORK_CABOOSE.color, work: true }
+  ];
+}
+
+// How much of each passing track is clear for the meet. A car standing on a
+// passing track closes it to a run through, and so, if it can be helped, does a
+// car the regular is billed to set out there this trip: `strict` counts those
+// too. A closed track is not used for the meet at all.
+export function clearRoom(cars = [], strict = true) {
+  const shut = new Set();
+  MEET_STATIONS.forEach((key) => {
+    const there = cars
+      .filter((c) => (c.status === "waiting" && c.location === key) || (strict && c.status === "onboard" && c.dest === key))
+      .map((c) => (c.status === "onboard" ? { ...c, status: "delivered" } : c));
+    if (spottedUnits(key, there).some((u) => u.track === SIDINGS[key].id)) shut.add(key);
+  });
+  return (key) => (shut.has(key) ? 0 : sidingFt(key));
+}
+
+// The plan for the trip, keeping clear of passing tracks the regular will set
+// cars out on where it can. Where there is no other way, it uses one the
+// regular is only billed to set out on; and failing that, one holding a car the
+// regular is to pick up, which it will have cleared on arriving there first.
+export function planForCars(args, cars) {
+  return (
+    planWorkExtra({ ...args, clearFt: clearRoom(cars, true) }) ||
+    planWorkExtra({ ...args, clearFt: clearRoom(cars, false) }) ||
+    planWorkExtra({ ...args, clearFt: sidingFt })
+  );
+}
+
+export const trainFt = (units) => units.reduce((sum, u) => sum + unitLen(u.type) + DRAW_GAP_FT, 0);
+
+// The regular's number and the timetable direction of each leg.
+const REGULAR = { west: { no: "457", word: "North" }, east: { no: "458", word: "South" } };
+// The timetable direction of a train running up (+1, toward Larrabee's Point) or down.
+const wordFor = (dir) => (dir > 0 ? "North" : "South");
+
+// The dispatcher's plan for this trip: the work extra, where it meets or passes
+// the regular, and the order that protects it. `leg` is the regular's trip
+// ("west" from Leicester Junction, "east" back), `now` the branch clock,
+// `regularMp` where the regular's engine stands, `regularFt` how long its train
+// is, and `clearFt(key)` how much of a station's passing track stands empty.
+export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random }) {
+  const legDir = leg === "east" ? -1 : 1;
+  const units = makeUpWorkTrain(rng);
+  const extraFt = trainFt(units);
+  const lpRoom = clearFt("larrabee") >= extraFt + CLEAR_FT;
+  const options = [];
+
+  MEET_STATIONS.forEach((key) => {
+    const st = STATIONS[key];
+    if ((st.mp - regularMp) * legDir < 0.25) return;
+    const room = clearFt(key);
+    const tracks = [];
+    if (regularFt + CLEAR_FT <= room) tracks.push("siding");
+    if (extraFt + CLEAR_FT <= room) tracks.push("main");
+    if (!tracks.length) return;
+    // When the regular is due at the meeting station: its time there, or as soon
+    // as it could get there from where it stands.
+    const due = Math.max(scheduledMinutes(key, leg) ?? now, now + travelMinutes(regularMp, st.mp));
+
+    // A meet: the extra comes the other way, from the far end of the branch.
+    {
+      const dir = -legDir;
+      const target = due + 4 + Math.floor(rng() * 9);
+      const fromLP = dir < 0;
+      const originMp = fromLP ? LP.switchMps[0] + 0.015 : OFF_BRANCH_MP;
+      // An eastward extra starts from the passing track at Larrabee's Point, so
+      // it needs room there; a westward one ties up there when it is done.
+      if (lpRoom) {
+        const full = travelMinutes(originMp, st.mp);
+        const depart = target - full;
+        const start = depart >= now ? { mp: originMp, minutes: depart, standing: fromLP } : { mp: backFrom(st.mp, dir, target - now, originMp), minutes: now, standing: false };
+        tracks.forEach((track) => options.push({ kind: "meet", key, dir, target, start, track }));
+      }
+    }
+
+    // A pass: the extra follows the regular from the near end and goes by it.
+    {
+      const dir = legDir;
+      const target = due + 6 + Math.floor(rng() * 10);
+      const fromLP = dir < 0;
+      const originMp = fromLP ? LP.switchMps[0] + 0.015 : OFF_BRANCH_MP;
+      const depart = target - travelMinutes(originMp, st.mp);
+      // It must set out behind the regular, a few minutes after it, and have
+      // room to tie up at Larrabee's Point (or to start from there).
+      if (depart >= now + 3 && lpRoom) {
+        tracks.forEach((track) => options.push({ kind: "pass", key, dir, target, start: { mp: originMp, minutes: depart, standing: fromLP }, track }));
+      }
+    }
+  });
+
+  if (!options.length) return null;
+  const pick = options[Math.floor(rng() * options.length)];
+  const st = STATIONS[pick.key];
+  const byTime = rng() < 0.5;
+  const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
+  const reg = REGULAR[leg] || REGULAR.west;
+  const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
+  const lines = [
+    `No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
+    byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`
+  ];
+  return {
+    leg,
+    kind: pick.kind,
+    stationKey: pick.key,
+    stationName: st.name,
+    regularTrack: pick.track,
+    extraTrack: pick.track === "siding" ? "main" : "siding",
+    dir: pick.dir,
+    target: pick.target,
+    start: pick.start,
+    until,
+    units,
+    extraFt,
+    extraName,
+    order: {
+      form: "work",
+      stationKey: pick.key,
+      stationName: st.name,
+      lines,
+      extraName,
+      timeLabel: byTime ? formatClock(until.minutes) : undefined,
+      regular: reg.no,
+      direction: reg.word,
+      // Hung at every station from the next one ahead up to the meeting station.
+      hungAt: hookStations(regularMp, legDir, pick.key)
+    }
+  };
+}
+
+// The stations between the regular and the meeting station (both counted) whose
+// train order hooks carry the order until it is picked up.
+export function hookStations(regularMp, legDir, upTo) {
+  const end = STATIONS[upTo].mp;
+  return Object.entries(STATIONS)
+    .filter(([, s]) => (s.mp - regularMp) * legDir > 0.03 && (end - s.mp) * legDir >= -1e-6)
+    .sort((a, b) => (a[1].mp - b[1].mp) * legDir)
+    .map(([key]) => key);
+}
+
+// The regular picks the order off the hook as its engine goes by a station that
+// carries it: within 150 ft of the station, or past it since the last frame.
+export function pickedUpAt(hungAt, prevMp, mp) {
+  if (!hungAt || prevMp == null) return null;
+  return (
+    hungAt.find((key) => {
+      const s = STATIONS[key].mp;
+      return Math.abs(mp - s) < 150 / FT || (prevMp - s) * (mp - s) < 0;
+    }) || null
+  );
+}
+
+// A running work extra: `plan` from planWorkExtra. step(seconds, clock,
+// regular) moves it on, where `regular` is { units, mph, others }: the regular's
+// own train (its engine "loco") and its speed, and any other equipment standing
+// on the rails, which the extra will not run into either. units()
+// lays its equipment on the rails as the regular's train is laid ({ id, type,
+// number, mp, track, pol, len }); only what is on the branch's rails is listed.
+export function createWorkExtra(plan) {
+  const dir = plan.dir;
+  const st = STATIONS[plan.stationKey];
+  const siding = SIDINGS[plan.stationKey];
+  const [lo, hi] = siding.switchMps;
+  const near = dir > 0 ? lo : hi;
+  const far = dir > 0 ? hi : lo;
+  const viaSiding = plan.extraTrack === "siding";
+  // Where the extra waits until the regular is in the clear: on the main short of
+  // the passing track, or inside the passing track short of its far switch.
+  const holdAt = viaSiding ? far - (dir * (CLEAR_FT + 20)) / FT : near - (dir * (CLEAR_FT + 140)) / FT;
+  // Where it ends: tied up on the passing track at Larrabee's Point, or off the
+  // branch onto the Rutland at Leicester Junction.
+  const endsAtLP = dir > 0;
+  const stopAt = endsAtLP ? LP.switchMps[1] - 30 / FT : OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+
+  const lens = plan.units.map((u) => unitLen(u.type));
+  const state = {
+    head: plan.start.mp,
+    mph: 0,
+    met: false,
+    phase: "waiting",
+    // Word for the crew: the extra coming up to the station, standing, clear.
+    notes: []
+  };
+
+  // The rails the extra uses at a milepost: the passing track it meets on (when
+  // the order puts it there), the passing track at Larrabee's Point, or the main.
+  function trackAt(mp) {
+    if (viaSiding && mp >= lo && mp <= hi) return siding.id;
+    if (mp >= LP.switchMps[0] && mp <= LP.switchMps[1] && (endsAtLP || plan.start.standing)) return LP.id;
+    return null;
+  }
+
+  // The regular is in the clear when it stands wholly on the track the order
+  // names at the meeting station.
+  function regularInClear(regular) {
+    const train = regular.units.filter((u) => u.attached !== false);
+    if (!train.length || Math.abs(regular.mph) >= 1) return false;
+    if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
+    return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+  }
+
+  // The meet is over once the regular has gone by the extra, or gone on past the
+  // meeting station without holding there.
+  function regularGoneBy(regular) {
+    const engine = regular.units.find((u) => u.id === "loco") || regular.units[0];
+    if (!engine) return true;
+    if (plan.kind === "meet") return (engine.mp - state.head) * dir < 0;
+    return (engine.mp - far) * dir > 0.05;
+  }
+
+  // How far the extra may run before it must stand: short of anything on the
+  // rails it is about to use, its hold at the meeting station, or its end.
+  function roomFt(regular) {
+    let room = (stopAt - state.head) * dir * FT;
+    if (!state.met) room = Math.min(room, (holdAt - state.head) * dir * FT);
+    [...regular.units, ...(regular.others || [])].forEach((u) => {
+      const ahead = (u.mp - state.head) * dir * FT;
+      if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
+      room = Math.min(room, ahead - lens[0] / 2 - u.len / 2 - STAND_OFF_FT);
+    });
+    return room;
+  }
+
+  function step(seconds, clockMinutes, regular) {
+    state.notes = [];
+    if (state.phase === "gone" || state.phase === "done") return state;
+    if (state.phase === "waiting") {
+      if (clockMinutes < plan.start.minutes) return state;
+      state.phase = "running";
+    }
+    if (!state.met && (regularInClear(regular) || regularGoneBy(regular))) state.met = true;
+
+    const room = roomFt(regular);
+    const limit = speedAt(state.head);
+    const fps = state.mph * 1.4667;
+    const canStop = Math.sqrt(Math.max(0, 2 * DECEL * Math.max(0, room)));
+    let next = Math.min(fps + ACCEL * seconds, limit * 1.4667, canStop);
+    if (fps > next) next = Math.max(next, fps - DECEL * 2 * seconds);
+    const move = Math.max(0, Math.min(next * seconds, Math.max(0, room)));
+    state.mph = next / 1.4667;
+    const was = state.head;
+    state.head += (dir * move) / FT;
+
+    const word = `${plan.extraName}`;
+    const edge = st.mp - dir * 0.15;
+    if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
+    const standing = move < 0.01 && room < 5;
+    if (standing && !state.standing && state.phase === "running") {
+      if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
+      else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
+    }
+    state.standing = standing;
+    const tail = state.head - (dir * plan.extraFt) / FT;
+    if (!state.cleared && (tail - (far + (dir * 0.02))) * dir > 0) {
+      state.cleared = true;
+      state.notes.push(`${word} has passed ${st.name}.`);
+    }
+    if (Math.abs(stopAt - state.head) * FT < 2) {
+      state.phase = endsAtLP ? "done" : "gone";
+      state.mph = 0;
+    }
+    return state;
+  }
+
+  function units() {
+    if (state.phase === "gone") return [];
+    if (state.phase === "waiting" && !plan.start.standing) return [];
+    const out = [];
+    let back = 0;
+    plan.units.forEach((u, i) => {
+      const centre = back + lens[i] / 2;
+      back += lens[i] + DRAW_GAP_FT;
+      const mp = state.head - (dir * centre) / FT;
+      if (mp < TRACK_MIN_MP + 0.005) return;
+      out.push({ ...u, mp, track: trackAt(mp), pol: dir, len: lens[i] });
+    });
+    return out;
+  }
+
+  return { plan, state, step, units };
+}
+
+// Keeps the regular to the order once it is in the book. step() answers with a
+// breach when the regular's engine goes past the meeting station's far switch
+// before it may: then the run takes the penalty and sets the train back at
+// placeFor(). `extra` is the running work extra, for when it has gone by.
+export function createOrderWatch(plan) {
+  const legDir = plan.leg === "east" ? -1 : 1;
+  const siding = SIDINGS[plan.stationKey];
+  const [lo, hi] = siding.switchMps;
+  // The switch the regular leaves the meeting station by.
+  const exitMp = legDir > 0 ? hi : lo;
+  const watch = { held: false, released: false, breaches: 0 };
+
+  function inClear(regular) {
+    const train = regular.units.filter((u) => u.attached !== false);
+    if (!train.length || Math.abs(regular.mph) >= 1) return false;
+    if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
+    return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+  }
+
+  // `regular`: { units, mph }; `prevMp`/`mp` the engine's milepost last frame and
+  // now; `clock` the branch clock. Answers true on a breach.
+  function step({ regular, prevMp, mp, clock, extra }) {
+    if (watch.done) return false;
+    if (inClear(regular)) watch.held = true;
+    if (!watch.released) {
+      if (plan.until.minutes != null) watch.released = watch.held && clock >= plan.until.minutes;
+      else watch.released = watch.held && !!extra?.state.cleared;
+    }
+    if (prevMp == null || !((prevMp - exitMp) * legDir < 0 && (mp - exitMp) * legDir >= 0)) return false;
+    if (watch.released) {
+      watch.done = true;
+      return false;
+    }
+    watch.breaches += 1;
+    return true;
+  }
+
+  // Where the regular should be standing: its engine short of the exit switch,
+  // on the track the order names.
+  function placeFor() {
+    return {
+      mp: exitMp - (legDir * (CLEAR_FT + 30)) / FT,
+      track: plan.regularTrack === "siding" ? siding.id : null,
+      dir: legDir,
+      // the switch it came in by, where its own track starts
+      from: legDir > 0 ? lo : hi
+    };
+  }
+
+  return { watch, step, placeFor, exitMp };
+}
+
+// How far the regular may run each way before it comes up to the work extra:
+// { 1: { feet }, -1: { feet } } in the sim's terms, stopping 25 ft short. The
+// regular never couples to the extra or runs through it.
+export function limitsForExtra(train, extraUnits) {
+  const out = {};
+  const attached = train.filter((u) => u.attached !== false);
+  if (!attached.length || !extraUnits.length) return out;
+  [1, -1].forEach((dir) => {
+    const end = attached.reduce((a, b) => ((b.mp + (dir * b.len) / 2 / FT) * dir > (a.mp + (dir * a.len) / 2 / FT) * dir ? b : a));
+    const edge = end.mp + (dir * end.len) / 2 / FT;
+    extraUnits.forEach((e) => {
+      if ((e.track || null) !== (end.track || null)) return;
+      const near = e.mp - (dir * e.len) / 2 / FT;
+      const gap = (near - edge) * dir * FT - 25;
+      if ((e.mp - edge) * dir <= 0) return;
+      if (!out[dir] || gap < out[dir].feet) out[dir] = { feet: Math.max(0, gap), rail: false };
+    });
+  });
+  return out;
+}
+
+// The tighter of two sets of limits, side by side.
+export function mergeLimits(a, b) {
+  const out = { ...a };
+  Object.entries(b).forEach(([d, l]) => {
+    if (!out[d] || l.feet < out[d].feet) out[d] = l;
+  });
+  return out;
+}

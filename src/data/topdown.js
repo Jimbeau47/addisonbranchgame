@@ -11,6 +11,7 @@ export const TOPDOWN = {
   hopper: { ft: 34 },
   gondola: { ft: 36 },
   flat: { ft: 40 },
+  crane: { ft: 44 },
   caboose: { url: IMG + "a2cbbe4de_generated_image.png", ft: 26 }
 };
 

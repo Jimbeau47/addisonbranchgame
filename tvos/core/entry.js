@@ -14,7 +14,8 @@ import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
-import { drawOrder as draw } from "@/data/trainOrders";
+import { deliveredOrder, summerDate } from "@/data/trainOrders";
+import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt, limitsForExtra } from "@/lib/workExtra";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 
@@ -55,9 +56,25 @@ let leg = "west";
 let trip = null;
 let lastMp = null;
 
-// The dispatcher's orders: the one on the sheet, and the crew's order book.
-let sheet = null;
+// The leg's work extra and the train order that protects it, by the web game's
+// own rules (lib/workExtra.js): the order hangs on the hooks ahead until the
+// train goes by one, then goes into the order book as delivered. `work` is
+// { plan, extra, watch, picked, madeAt }, or null when no meet could be made.
+let work = null;
 let book = [];
+let orderDate = summerDate();
+let notes = [];
+// The train has just been set back at the meeting station, for the app to
+// close the throttle.
+let setBack = false;
+// A seeded draw for test runs (AB_EXTRA=seed), so a test meets the same extra.
+let testRng = null;
+
+// The rate of time, 1× or 3×: everything runs at it — the engine, the clock and
+// the work extra. Coming into a station sets it to 1×, leaving one to 3×, and the
+// crew may change it whenever they like.
+let rate = 1;
+let rateYard = null;
 
 // The branch clock, as the web game keeps it: 8:00 AM until the train first
 // moves, then one simulated second a second in the yards and three times as
@@ -79,11 +96,31 @@ export function init(startMp) {
   leg = "west";
   trip = null;
   lastMp = null;
-  sheet = null;
-  book = [];
   clock = OPENING_MINUTES;
   departed = false;
   jumped.clear();
+  rate = 1;
+  rateYard = null;
+  planWork();
+}
+
+// The dispatcher plans the leg's work extra and hangs its order.
+function planWork() {
+  book = [];
+  orderDate = summerDate(testRng || Math.random);
+  setBack = false;
+  const plan = planForCars({ leg, now: clock, regularMp: sim.mp, regularFt: yard.consistFt() + 60, rng: testRng || Math.random }, yard.cars);
+  work = plan ? { plan, extra: createWorkExtra(plan), watch: createOrderWatch(plan), picked: false, madeAt: formatClock(clock) } : null;
+}
+
+// The work extra's equipment on the rails, drawn with the models the exporter
+// names for it.
+function workUnits() {
+  if (!work) return [];
+  return work.extra.units().map((u) => ({
+    ...u,
+    model: u.type === "loco" ? "work-74" : u.type === "crane" ? "work-crane" : u.type === "caboose" ? `caboose-${u.number}` : `work-${u.number}`
+  }));
 }
 
 // A fresh train for the leg: its waybilled cars drawn as the web game draws them,
@@ -140,10 +177,21 @@ export function step(dt, throttle, brake, reverser) {
     throttle = 0;
     brake = 100;
   }
+  // Everything runs at the rate the crew has set.
+  const span = dt * rate;
   yard.prepare(sim, turnouts);
-  stepSim(sim, { throttle, brake, reverser, cars: yard.coupledCount(), turnouts, limits: { current: yard.limits } }, dt);
+  // The train is held short of the work extra as it is of anything on the rails.
+  const lim = yard.limits;
+  Object.entries(limitsForExtra(yard.placed, work ? work.extra.units() : [])).forEach(([d, l]) => {
+    if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
+  });
+  stepSim(sim, { throttle, brake, reverser, cars: yard.coupledCount(), turnouts, limits: { current: yard.limits } }, span);
   if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
-  const stationKey = yard.settle(dt, sim, turnouts);
+  const stationKey = yard.settle(span, sim, turnouts);
+  if (stationKey !== rateYard) {
+    if (!!stationKey !== !!rateYard) rate = stationKey ? 1 : 3;
+    rateYard = stationKey;
+  }
   drawn = yard.everything();
   if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
   const st = stationAt(sim.mp, Math.abs(sim.v));
@@ -154,7 +202,16 @@ export function step(dt, throttle, brake, reverser) {
   if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
   const moving = Math.abs(sim.v) > 0.3;
   if (moving) departed = true;
-  if (departed && !trip) clock += (dt * (stationKey ? 1 : 3)) / 60;
+  if (departed && !trip) {
+    clock += span / 60;
+    if (work) {
+      const train = yard.placed.filter((u) => u.attached);
+      work.extra.step(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) });
+      notes.push(...work.extra.state.notes);
+    }
+  }
+  watchOrder(lastMp, sim.mp);
+  drawn = [...drawn, ...workUnits()];
   const direction = leg;
   if (departed && st && !jumped.has(st)) {
     const sched = scheduledMinutes(st, direction);
@@ -184,14 +241,72 @@ export function step(dt, throttle, brake, reverser) {
     bang,
     score: keeper.score,
     clock,
-    timeScale: stationKey ? 1 : 3,
+    timeScale: rate,
     clockText: formatClock(clock),
     leg,
     tripDone: !!trip,
     events: events.map((e) => ({ points: e.points, label: e.label })),
     happened: happened.splice(0).map((e) => e.kind),
+    notes: notes.splice(0),
+    hooks: work && !work.picked ? work.plan.order.hungAt : [],
+    setBack: takeSetBack(),
     ...pose()
   };
+}
+
+function takeSetBack() {
+  const was = setBack;
+  setBack = false;
+  return was;
+}
+
+// The train going by the hooks, and out of the meeting station: an order is
+// picked up off the first hook that holds one, and leaving the meeting station
+// against it costs 25 points and sets the train back where it should stand.
+function watchOrder(prev, mp) {
+  if (!work || prev == null || trip) return;
+  if (!work.picked) {
+    const at = pickedUpAt(work.plan.order.hungAt, prev, mp);
+    if (at) {
+      work.picked = true;
+      book.push(deliveredOrder({ plan: work.plan, no: book.length + 1, date: orderDate, madeAt: work.madeAt, pickedAt: formatClock(clock), pickedAtName: STATIONS[at].name }));
+      notes.push(`Train order picked up at ${STATIONS[at].name}: ${work.plan.order.lines.join(" ")}`);
+    }
+  }
+  const train = yard.placed.filter((u) => u.attached);
+  if (work.watch.step({ regular: { units: train, mph: sim.v }, prevMp: prev, mp, clock, extra: work.extra })) {
+    const place = work.watch.placeFor();
+    keeper.add(-25, `Left ${work.plan.stationName} against train order`);
+    const pol = place.dir;
+    sim.mp = place.mp;
+    sim.v = 0;
+    sim.track = place.track;
+    sim.pol = pol;
+    sim.path = place.track
+      ? [{ track: null, from: place.from - pol * 0.35, to: place.from }, { track: place.track, from: place.from, to: place.mp }]
+      : [{ track: null, from: place.mp - pol * 0.35, to: place.mp }];
+    yard.prepare(sim, turnouts);
+    yard.settle(0, sim, turnouts);
+    lastMp = sim.mp;
+    setBack = true;
+    notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+  }
+}
+
+// The crew sets the rate of time: 1 or 3.
+export function setRate(r) {
+  rate = r >= 3 ? 3 : 1;
+  return rate;
+}
+
+// A test run (AB_EXTRA=seed) draws the work extra from a fixed seed, so the
+// same meet comes up every time, and starts it running at once.
+export function testWork(seed) {
+  let x = Math.max(1, Number(seed) || 1);
+  testRng = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  planWork();
+  departed = true;
+  return work ? `${work.plan.kind} at ${work.plan.stationKey} · ${work.plan.order.lines.join(" ")}` : "no work extra";
 }
 
 // A trip is complete: its page goes in the logbook and the run is held. The end
@@ -216,9 +331,8 @@ export function nextLeg() {
   makeUp(0);
   keeper.reset();
   history = [];
-  book = [];
-  sheet = null;
   jumped.clear();
+  planWork();
   return leg;
 }
 
@@ -264,23 +378,12 @@ export function rulebook() {
   };
 }
 
-// Form 19: the order on the sheet, drawn afresh against the clock as the
-// web game draws it, and the book of orders the crew has taken.
+// The latest order picked up, as its sheet reads, and the book of every order
+// delivered this leg. Orders are only put out for the work extra.
 export function orderSheet() {
-  if (!sheet) {
-    const st = stationAt(sim.mp, Math.abs(sim.v));
-    sheet = draw({ minutes: clock, orderNo: book.length + 1, atStationKey: st, mp: sim.mp, facing: leg === "west" ? 1 : -1 });
-    sheet.addressAt = st ? STATIONS[st].name : "Leicester Junction";
-    sheet.direction = leg === "west" ? "North" : "South";
-  }
-  return sheet;
-}
-
-export function takeOrder() {
-  if (!sheet) return book.length;
-  book.push({ ...sheet, checkedAt: formatClock(clock) });
-  sheet = null;
-  return book.length;
+  const o = book[book.length - 1];
+  if (!o) return {};
+  return { ...o, addressAt: o.deliveredAt, trainLabel: `No. ${o.regular}` };
 }
 
 export function orderBook() {
@@ -353,7 +456,7 @@ export function stations() {
 export function drawList() {
   return drawn.map((u) => ({
     id: u.id,
-    model: u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
+    model: u.model ? u.model : u.id === "loco" ? "loco" : u.type === "combine" ? "combine" : u.type === "caboose" ? `caboose-${u.number}` : `car-${u.number}`
   }));
 }
 
@@ -394,7 +497,7 @@ export function cutPicked() {
   const ok = yard.uncouple(d.pair[0], d.pair[1], sim, turnouts);
   if (ok) {
     picked = null;
-    drawn = yard.everything();
+    drawn = [...yard.everything(), ...workUnits()];
   }
   return ok;
 }

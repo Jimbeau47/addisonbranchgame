@@ -14,6 +14,7 @@ export const CAR_TYPES = {
   hopper: { label: "Hopper", photo: IMG + "da205da7f_generated_image.png" },
   gondola: { label: "Gondola", photo: IMG + "da205da7f_generated_image.png" },
   flat: { label: "Flatcar", photo: IMG + "da205da7f_generated_image.png" },
+  crane: { label: "Wrecking crane", photo: IMG + "da205da7f_generated_image.png" },
   combine: { label: "Combine", number: "260", photo: PUBLIC + "2ef343744_combine-260.jpeg" },
   caboose: { label: "Caboose", photo: PUBLIC + "0697b9152_caboose-28.png" }
 };
