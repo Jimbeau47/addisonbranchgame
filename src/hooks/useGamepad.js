@@ -8,7 +8,7 @@ import { clearFocus, closePaper, moveFocus, pressFocused, scrollPaper, topPaper,
 //   D-pad up / down      forward / reverse
 //   D-pad left / right   line the next switch left / right
 //   LT / RT              pick the next coupler set left / right
-//   X                    pull the pin at the coupler set picked
+//   (the pin is pulled with M on the keyboard, never from the pad)
 //   LB / RB              bell / whistle
 //   A cab, and again head (in 3D: the next camera)
 //   Y back, then map, then 3D · B station, then fit, then detail
@@ -46,7 +46,6 @@ export default function useGamepad({
   onTrainOrders,
   onWaybills,
   onCycleSpeed,
-  onCut,
   onNextCamera,
   onCycleDocument,
   onPause,
@@ -74,7 +73,6 @@ export default function useGamepad({
     onTrainOrders,
     onWaybills,
     onCycleSpeed,
-    onCut,
     onNextCamera,
     onCycleDocument,
     onPause,
@@ -219,7 +217,6 @@ export default function useGamepad({
             else api.setView(api.view === "cab" ? "ahead" : "cab");
           });
           fire(1, () => api.cycleStation());
-          fire(2, () => api.onCut?.());
           fire(3, () => api.setView(api.view === "rear" ? "map" : api.view === "map" ? "3d" : "rear"));
           fire(4, () => api.onBell());
           fire(5, () => api.onWhistle());

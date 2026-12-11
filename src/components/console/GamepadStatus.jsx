@@ -21,7 +21,6 @@ const PAD = [
   ["LT", "Coupler left"],
   ["RT", "Coupler right"],
   ["LB / RB", "Bell / Whistle"],
-  ["X", "Cut at coupler"],
   ["A", "Cab / Head · 3D camera"],
   ["Y", "Back / Map / 3D"],
   ["B", "Stn / Fit / Detail"],

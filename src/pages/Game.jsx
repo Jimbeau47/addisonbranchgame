@@ -842,7 +842,6 @@ export default function Game() {
     onTrainOrders: () => togglePaper("orders"),
     onWaybills: () => togglePaper("waybills"),
     onCycleSpeed: cycleSpeed,
-    onCut: cutAtCoupler,
     onNextCamera: nextCamera,
     onCycleDocument: cycleDocument,
     onPause: () => setPaused((p) => !p),
