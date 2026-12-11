@@ -79,7 +79,7 @@ const YARD_SPANS = STATION_KEYS.map((key) => {
   const mps = SIDE_TRACKS.flatMap((t) => (t.kind === "spur" ? [t.switchMp] : t.switchMps)).filter(
     (m) => nearestStationKey(m) === key
   );
-  return mps.length ? { lo: Math.min(...mps), hi: Math.max(...mps) } : null;
+  return mps.length ? { key, lo: Math.min(...mps), hi: Math.max(...mps) } : null;
 }).filter(Boolean);
 
 // Half the width of a country road where it crosses the line, and how far clear
@@ -142,9 +142,11 @@ export function whistlePostFor(crossingMp, dir) {
   return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
 }
 
-// Every yard limit sign: two to a station, one each side of its first switch.
-// None stands in a road.
-export const YARD_LIMITS = FIRST_SWITCHES.flatMap((s) => [
-  { station: s.key, name: s.name, mp: clearOfRoads(s.mp - YARD_LIMIT_OFFSET_MP, 0, 3) },
-  { station: s.key, name: s.name, mp: clearOfRoads(s.mp + YARD_LIMIT_OFFSET_MP, 0, 3) }
-]);
+// Every yard limit sign: two to a station, one out beyond each end of its
+// switches, so the whole yard lies between them and no sign stands in it.
+// None stands in a road, and none past the bumper at the lake: the end of the
+// rails closes that yard.
+export const YARD_LIMITS = YARD_SPANS.flatMap((s) => [
+  { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3) },
+  { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3) }
+]).filter((y) => y.mp < LAKE_END_MP);

@@ -1276,20 +1276,23 @@ export function buildLine() {
     g.userData.wall = red;
     // A railroad bridge, built to clear an engine: 17 ft between the walls and
     // the portal's head beam over 20 ft above the floor, well above #145's
-    // stack. The walls stand 1.5 to 21.5 ft, the roof on them.
+    // stack. The walls stand from the floor to 21.5 ft, the roof on them. The
+    // floor lies at the foot of the ties (0.8 ft up in the bridge's own frame),
+    // so the ties and rails run across it on top.
     const TOP = 21.5;
+    const FLOOR = 0;
     [1, -1].forEach((s) => {
-      box(g, L, TOP - 1.5, 0.6, red, 0, (TOP + 1.5) / 2, s * 8.5, { tex: boards });
+      box(g, L, TOP - FLOOR, 0.6, red, 0, (TOP + FLOOR) / 2, s * 8.5, { tex: boards });
       for (let x = -L / 2 + 12; x < L / 2 - 6; x += 18) box(g, 6, 1.6, 0.2, 0x1f1a17, x, TOP - 5, s * 8.85, { ol: false });
     });
     gable(g, L, 17, TOP, 6, 0x4c4a48, 1.6);
     [-1, 1].forEach((e) => {
       box(g, 0.6, 3.2, 18, red, (e * L) / 2, TOP - 1.6, 0, { tex: boards });
-      [1, -1].forEach((s) => box(g, 0.6, TOP - 3.2 - 1.5, 2.6, red, (e * L) / 2, (TOP - 3.2 + 1.5) / 2, s * 7.4, { tex: boards }));
+      [1, -1].forEach((s) => box(g, 0.6, TOP - 3.2 - FLOOR, 2.6, red, (e * L) / 2, (TOP - 3.2 + FLOOR) / 2, s * 7.4, { tex: boards }));
       // stone abutments, down to the river's channel
       box(g, 6, 26, 22, 0x8d8a80, (e * L) / 2, -10.5, 0);
     });
-    box(g, L, 1.2, 18, 0x4a3b2c, 0, 0.7, 0);
+    box(g, L, 1.2, 18, 0x4a3b2c, 0, FLOOR - 0.6, 0);
     const mid = world((LEMON_FAIR.bridgeFrom + LEMON_FAIR.bridgeTo) / 2, 0);
     g.position.set(mid.x, GROUND_Y + 0.8, mid.z);
     g.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);

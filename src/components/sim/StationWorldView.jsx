@@ -780,31 +780,9 @@ export function paint(ctx, W, H, scene, rail, lines, mp, heading) {
     }
   });
 
-  // the brook, its pond, and the county road
-  ribbon(ctx, cam, scene.terrain.brook, 6, "#7ea2b4", GROUND_Z + 0.05);
-  ribbon(ctx, cam, scene.terrain.tributary, 4, "#84a7b8", GROUND_Z + 0.05);
-  if (scene.terrain.pond) {
-    const pond = [];
-    for (let i = 0; i <= 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      pond.push(
-        cam.project(
-          scene.terrain.pond.x + Math.cos(a) * scene.terrain.pond.rx,
-          scene.terrain.pond.y + Math.sin(a) * scene.terrain.pond.ry,
-          GROUND_Z + 0.06
-        )
-      );
-    }
-    const pondPts = pond.filter(Boolean);
-    if (pondPts.length > 2) {
-      ctx.beginPath();
-      ctx.moveTo(pondPts[0].x, pondPts[0].y);
-      pondPts.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
-      ctx.closePath();
-      ctx.fillStyle = "#789cb0";
-      ctx.fill();
-    }
-  }
+  // No made-up brook is drawn in a yard: one laid across the field ran over the
+  // rails at grade with no bridge. Real water — the Lemon Fair, the lake — is
+  // drawn below.
   // Open water the line meets outside a yard: the Lemon Fair coming down under
   // the covered bridge, and the lake the rails end at.
   (scene.water || []).forEach((w) => ribbon(ctx, cam, w.pts, w.half, w.fill || "#6f97ac", GROUND_Z + 0.05));
@@ -961,8 +939,11 @@ export default function StationWorldView({ stationKey, mp, track = null, heading
       else merged.push([g[0], g[1]]);
     });
 
-    const from = scene.bounds.minX - 60;
-    const to = scene.bounds.maxX + 60;
+    // The main runs on well past the drawn yard each way: the view is taken up
+    // while the engine is still out on the line, a long train's length short of
+    // the yard, and the rails must run from under it.
+    const from = scene.bounds.minX - 3000;
+    const to = scene.bounds.maxX + 3000;
     const main = [];
     let cursor = from;
     merged.forEach(([a, b]) => {

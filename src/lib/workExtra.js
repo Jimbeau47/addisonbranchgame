@@ -20,7 +20,7 @@
 // meeting station, its head short of the switch it would leave by.
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { YARD_LIMITS } from "@/data/branchLandmarks";
+import { YARD_LIMITS, LAKE_END_MP } from "@/data/branchLandmarks";
 import { TRACK_MIN_MP } from "@/data/routeCoords";
 import { scheduledMinutes } from "@/data/scoring";
 import { formatClock } from "@/data/timetable";
@@ -58,7 +58,8 @@ const LIMITS = (() => {
   YARD_LIMITS.forEach((l) => {
     (by[l.station] = by[l.station] || []).push(l.mp);
   });
-  return Object.values(by).map((mps) => [Math.min(...mps), Math.max(...mps)]);
+  // A yard with one sign (Larrabee's Point) runs from it to the end of the rails.
+  return Object.values(by).map((mps) => [Math.min(...mps), mps.length > 1 ? Math.max(...mps) : LAKE_END_MP]);
 })();
 
 export function inYardLimits(mp) {

@@ -1270,7 +1270,7 @@ var AB = (function(exports) {
 	function nearestStationKey$2(mp) {
 		return STATION_KEYS$1.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS$1[0]);
 	}
-	var FIRST_SWITCHES = STATION_KEYS$1.map((key) => {
+	STATION_KEYS$1.map((key) => {
 		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
 		return mps.length ? {
 			key,
@@ -1281,6 +1281,7 @@ var AB = (function(exports) {
 	var YARD_SPANS = STATION_KEYS$1.map((key) => {
 		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
 		return mps.length ? {
+			key,
 			lo: Math.min(...mps),
 			hi: Math.max(...mps)
 		} : null;
@@ -1323,15 +1324,15 @@ var AB = (function(exports) {
 	function whistlePostFor(crossingMp, dir) {
 		return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
 	}
-	var YARD_LIMITS = FIRST_SWITCHES.flatMap((s) => [{
+	var YARD_LIMITS = YARD_SPANS.flatMap((s) => [{
 		station: s.key,
-		name: s.name,
-		mp: clearOfRoads(s.mp - YARD_LIMIT_OFFSET_MP, 0, 3)
+		name: STATIONS[s.key].name,
+		mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3)
 	}, {
 		station: s.key,
-		name: s.name,
-		mp: clearOfRoads(s.mp + YARD_LIMIT_OFFSET_MP, 0, 3)
-	}]);
+		name: STATIONS[s.key].name,
+		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
+	}]).filter((y) => y.mp < LAKE_END_MP);
 	// src/data/junctionYard.js
 	var FT_PER_MI$3 = 5280;
 	var BRANCH_EAST_MP = -300 / FT_PER_MI$3;
@@ -4319,7 +4320,7 @@ var AB = (function(exports) {
 		YARD_LIMITS.forEach((l) => {
 			(by[l.station] = by[l.station] || []).push(l.mp);
 		});
-		return Object.values(by).map((mps) => [Math.min(...mps), Math.max(...mps)]);
+		return Object.values(by).map((mps) => [Math.min(...mps), mps.length > 1 ? Math.max(...mps) : LAKE_END_MP]);
 	})();
 	function inYardLimits(mp) {
 		return LIMITS.some(([lo, hi]) => mp >= lo && mp <= hi);
