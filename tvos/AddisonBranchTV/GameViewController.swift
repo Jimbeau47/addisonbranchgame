@@ -31,6 +31,30 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let overhead = SCNNode()
     /// The brakeman, on the ground beside the coupler the crew is working.
     private let brakeman = SCNNode()
+    /// The switch camera: past the next switch ahead, looking back at its stand
+    /// and the points with the train coming on behind.
+    private let switchCam = SCNNode()
+    /// The website's 3D view cameras: the whole train from off to one side, the
+    /// far end of the train looking back down the rails, and a spot beside the
+    /// line ahead that the train runs past.
+    private let wholeCam = SCNNode()
+    private let cabooseCam = SCNNode()
+    private let linesideCam = SCNNode()
+    private var linesideAt: SIMD2<Float>?
+    private var travel = SIMD2<Float>(1, 0)
+    /// Each camera riding on the engine: its own eye and the point it looks at,
+    /// in the engine's frame, so a swing can be laid over them.
+    private var rigBase: [ObjectIdentifier: (eye: SIMD3<Float>, at: SIMD3<Float>)] = [:]
+    /// The crew's swing of the view: round the train, and in or out.
+    private var yaw: Float = 0
+    private var zoom: Float = 1
+    /// The card naming the next switch ahead, and what it last said.
+    private let switchCard = PaddedLabel()
+    private var switchShown = ""
+    private var ahead: Core.SwitchAhead?
+    /// Paused: the train, the clock and the work extra all stand still.
+    private var paused = false
+    private let pauseCard = PaddedLabel()
     /// The markers by the rails where cars and the combine are to be spotted.
     private var spotNodes: [String: SpotMarker] = [:]
     private var cameras: [(name: String, node: SCNNode)] = []
@@ -69,18 +93,23 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onThrow = { [weak self] in self?.pendingThrow = true }
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
-        input.isHeld = { [weak self] in self?.paperwork.isOpen == true }
+        input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true }
         input.onDocuments = { [weak self] in self?.toggleDocuments() }
         input.onRate = { [weak self] in
             guard let self, !self.paperwork.isOpen else { return }
             self.toggleRate()
         }
         input.onWhistle = { [weak self] in
-            guard let self, !self.paperwork.isOpen else { return }
+            guard let self, !self.paperwork.isOpen, !self.paused else { return }
             self.core.blowWhistle()
             self.sound.whistle(rate: self.whistleRate)
         }
-        input.onBell = { [weak self] in if self?.paperwork.isOpen == false { self?.sound.ring("bell") } }
+        input.onBell = { [weak self] in if self?.paperwork.isOpen == false && self?.paused == false { self?.sound.ring("bell") } }
+        // Leaving the app, for the home screen or a notice, pauses the run.
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.paperwork.isOpen else { return }
+            self.setPaused(true)
+        }
         input.isCrewOpen = { [weak self] in self?.crewOpen == true }
         input.onCrew = { [weak self] in self?.toggleCrew() }
         input.onPick = { [weak self] d in self?.pick(d) }
@@ -95,6 +124,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             paperwork.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             paperwork.topAnchor.constraint(equalTo: view.topAnchor),
             paperwork.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        view.addSubview(pauseCard)
+        NSLayoutConstraint.activate([
+            pauseCard.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            pauseCard.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            pauseCard.widthAnchor.constraint(lessThanOrEqualToConstant: 1100),
         ])
         paperwork.onLogbookClosed = { [weak self] in
             guard let self else { return }
@@ -131,6 +166,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }
+        // ...or on a view: AB_VIEW="Whole train", turned by AB_SWING radians
+        if let v = env["AB_VIEW"], let i = cameras.firstIndex(where: { $0.name == v }) {
+            cameraIndex = i
+            scnView.pointOfView = cameras[i].node
+        }
+        if let w = env["AB_SWING"], let a = Float(w) { yaw = a }
         // ...or with the crew strip out: AB_CREW=1
         if ProcessInfo.processInfo.environment["AB_CREW"] != nil {
             DispatchQueue.main.async { self.toggleCrew() }
@@ -165,11 +206,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     }
 
     @objc private func swipedDown() {
-        if !paperwork.isOpen { paperwork.open() }
+        if !paperwork.isOpen && !paused { paperwork.open() }
     }
 
     @objc private func swipedUp() {
-        if !paperwork.isOpen { toggleCrew() }
+        if !paperwork.isOpen && !paused { toggleCrew() }
+    }
+
+    /// Menu pauses the run and puts up the Paused card; a click carries on.
+    /// Menu again from the card goes to the Apple TV home screen, as tvOS expects,
+    /// and the run is still paused on coming back.
+    private func setPaused(_ on: Bool) {
+        paused = on
+        pauseCard.isHidden = !on
+        if on { holds.values.forEach { $0.cancel() }; holds.removeAll() }
     }
 
     // The crew strip: out and away, walk the couplers, pull the pin.
@@ -220,6 +270,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if paperwork.isOpen || presses.contains(where: { $0.type == .menu && paperworkJustClosed }) { return }
+        if paused {
+            // Only Menu goes on, to the home screen; the click that carried on is spent.
+            if presses.contains(where: { kind($0) == .menu }) { super.pressesEnded(presses, with: event) }
+            return
+        }
         var handled = false
         for press in presses {
             switch kind(press) {
@@ -238,7 +293,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         super.pressesCancelled(presses, with: event)
     }
 
-    // Siri Remote clicks and arrow keys. Menu is left alone, so it still leaves the app.
+    // Siri Remote clicks and arrow keys. Menu pauses; Menu again from the Paused card leaves the app.
     /// A key on a keyboard is read as the remote button it stands for: the arrows,
     /// Return for the centre click, Escape for Menu, P for Play/Pause.
     private func kind(_ press: UIPress) -> UIPress.PressType {
@@ -251,6 +306,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         case .keyboardReturnOrEnter: return .select
         case .keyboardEscape: return .menu
         case .keyboardP: return .playPause
+        // The space bar is the brake (Input reads it held); the simulator also
+        // sends it as Play/Pause, which would flip the reverser as well.
+        case .keyboardSpacebar: return .pageDown
         default: return press.type
         }
     }
@@ -265,6 +323,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             return
         }
         paperworkJustClosed = false
+        if paused {
+            if presses.contains(where: { kind($0) == .menu }) {
+                super.pressesBegan(presses, with: event)
+            } else if presses.contains(where: { kind($0) == .select || kind($0) == .playPause }) {
+                setPaused(false)
+                flash("Carrying on")
+            }
+            return
+        }
         var handled = false
         // With the crew strip out, left and right walk the couplers, a click pulls
         // the pin and Menu puts the strip away; the throttle and reverser still work.
@@ -294,6 +361,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
                 handled = true
             case .playPause:
                 if !input.gamepadEcho { startHold(.playPause) { [weak self] in self?.input.bell() } }
+                handled = true
+            case .menu:
+                setPaused(true)
+                paperworkJustClosed = true
                 handled = true
             default: break
             }
@@ -345,6 +416,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         scene.rootNode.addChildNode(overhead)
         scene.rootNode.addChildNode(brakeman)
+        scene.rootNode.addChildNode(switchCam)
+        [wholeCam, cabooseCam, linesideCam].forEach { scene.rootNode.addChildNode($0) }
     }
 
     /// Every unit the core lists has its model in the scene, in the core's order:
@@ -440,11 +513,18 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             cam.position = eye
             cam.constraints = [look(at: target)]
             loco.addChildNode(cam)
+            rigBase[ObjectIdentifier(cam)] = (SIMD3(eye.x, eye.y, eye.z), SIMD3(at.x, at.y, at.z))
             return cam
         }
         let chase = rig(eye: SCNVector3(34, 15, 38), at: SCNVector3(-4, 6.5, 0), fov: 50)
         let engineer = rig(eye: SCNVector3(-16.5, 14.6, 6.8), at: SCNVector3(66, 7.5, 3.4), fov: 62)
         let fireman = rig(eye: SCNVector3(-16.5, 14.6, -6.8), at: SCNVector3(66, 7.5, -3.4), fov: 62)
+        // The same seats, turned to look back along the train.
+        let engineerBack = rig(eye: SCNVector3(-15, 15, 7.6), at: SCNVector3(-110, 6, 0.5), fov: 62)
+        let firemanBack = rig(eye: SCNVector3(-15, 15, -7.6), at: SCNVector3(-110, 6, -0.5), fov: 62)
+        wholeCam.camera = camera(fov: 40)
+        cabooseCam.camera = camera(fov: 55)
+        linesideCam.camera = camera(fov: 45)
 
         // Overhead: high above, following the engine.
         overhead.camera = camera(fov: 45)
@@ -453,15 +533,63 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // Brakeman: standing on the ground beside the coupler being worked.
         brakeman.camera = camera(fov: 58)
 
-        cameras = [("Engine", chase), ("Engineer", engineer), ("Fireman", fireman), ("Overhead", overhead), ("Brakeman", brakeman)]
+        // Switch: standing past the next switch ahead, looking back at it.
+        switchCam.camera = camera(fov: 55)
+
+        cameras = [("Engine", chase), ("Whole train", wholeCam), ("Engineer", engineer), ("Engineer, looking back", engineerBack),
+                   ("Fireman", fireman), ("Fireman, looking back", firemanBack), ("Caboose", cabooseCam), ("Lineside", linesideCam),
+                   ("Overhead", overhead), ("Brakeman", brakeman), ("Switch", switchCam)]
     }
+
+    /// An eye swung round the point it looks at by the crew's swing, and drawn in
+    /// or out; never down below the ground.
+    private func swung(_ eye: SIMD3<Float>, round at: SIMD3<Float>) -> SIMD3<Float> {
+        let r = eye - at
+        let c = cos(yaw), s = sin(yaw)
+        var out = at + SIMD3(r.x * c - r.z * s, r.y, r.x * s + r.z * c) * zoom
+        out.y = max(out.y, 2.5)
+        return out
+    }
+
+    /// The height of the ground (or anything standing on it) under a point, found
+    /// by dropping a line through the scene; remembered for the last place asked,
+    /// so a camera standing still does not ask again.
+    private var groundSeen: (at: SIMD2<Float>, y: Float)?
+    private func ground(under p: SIMD2<Float>) -> Float {
+        if let g = groundSeen, simd_distance(g.at, p) < 8 { return g.y }
+        let hits = scene.rootNode.hitTestWithSegment(from: SCNVector3(p.x, 3000, p.y), to: SCNVector3(p.x, -300, p.y),
+                                                     options: [SCNHitTestOption.searchMode.rawValue: SCNHitTestSearchMode.closest.rawValue,
+                                                               SCNHitTestOption.ignoreHiddenNodes.rawValue: true])
+        let y = hits.first.map { Float($0.worldCoordinates.y) } ?? 0
+        groundSeen = (p, y)
+        return y
+    }
+
+    /// An eye kept a little above whatever is under it.
+    private func clear(_ eye: SIMD3<Float>, by lift: Float = 12) -> SIMD3<Float> {
+        var e = eye
+        e.y = max(e.y, ground(under: SIMD2(e.x, e.z)) + lift)
+        return e
+    }
+
+    /// The engine's last place, for the way it is going.
+    private var lastLoco: SIMD2<Float>?
 
     private func switchCamera(by d: Int) {
         cameraIndex = (cameraIndex + d + cameras.count) % cameras.count
         scnView.pointOfView = cameras[cameraIndex].node
-        flash(cameras[cameraIndex].node === brakeman
+        let node = cameras[cameraIndex].node
+        // A new view starts as it is set; the swing belongs to the view it was made in.
+        yaw = 0
+        zoom = 1
+        linesideAt = nil
+        flash(node === brakeman
               ? "Brakeman view: pick a coupler with the crew strip to walk to it"
-              : "\(cameras[cameraIndex].name) view")
+              : node === switchCam
+              ? (ahead == nil ? "Switch view: no switch ahead" : "Switch view: the next switch ahead")
+              : node === linesideCam
+              ? "Lineside view"
+              : "\(cameras[cameraIndex].name) view · right stick swings it")
     }
 
     /// The rate of time the core runs at, and the hooks last hung.
@@ -490,7 +618,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin · right stick swings the view round and in or out\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -517,11 +645,36 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         work.isHidden = true
         work.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(work)
+        switchCard.numberOfLines = 0
+        switchCard.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
+        switchCard.layer.cornerRadius = 14
+        switchCard.layer.borderWidth = 3
+        switchCard.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+        switchCard.clipsToBounds = true
+        switchCard.isHidden = true
+        switchCard.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(switchCard)
+        let pt = NSMutableAttributedString(string: "PAUSED\n", attributes: [.font: UIFont.systemFont(ofSize: 64, weight: .heavy), .foregroundColor: UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1)])
+        pt.append(NSAttributedString(string: "The train, the clock and the other train are all held.\nClick the centre (or Play/Pause, A, Return) to carry on.\nMenu again goes to the Apple TV home screen; the run waits here.",
+                                     attributes: [.font: UIFont.systemFont(ofSize: 28, weight: .medium), .foregroundColor: UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)]))
+        pauseCard.attributedText = pt
+        pauseCard.numberOfLines = 0
+        pauseCard.textAlignment = .center
+        pauseCard.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.95)
+        pauseCard.layer.cornerRadius = 22
+        pauseCard.layer.borderWidth = 5
+        pauseCard.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
+        pauseCard.clipsToBounds = true
+        pauseCard.isHidden = true
+        pauseCard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(strip)
         NSLayoutConstraint.activate([
             work.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             work.topAnchor.constraint(equalTo: view.topAnchor, constant: 174),
             work.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
+            switchCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            switchCard.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -200),
+            switchCard.widthAnchor.constraint(lessThanOrEqualToConstant: 620),
             strip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             strip.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -180),
             strip.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
@@ -595,12 +748,13 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         let dt = last == 0 ? 0 : min(0.1, time - last)
         last = time
-        let (throttle, brake) = input.poll(dt: Float(dt))
+        let (throttle, brake) = input.poll(dt: paused ? 0 : Float(dt))
 
         if pendingThrow {
             pendingThrow = false
             if let t = core.throwAhead(reverser: input.reverser) {
                 line?.show(core.turnouts())
+                workTick = -1
                 flash("Switch \(t.id) lined for \(t.lined == "siding" ? "the siding" : "the main")")
             } else {
                 flash("No switch ahead")
@@ -608,7 +762,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
 
         // The run stands still while the paperwork is up.
-        let held = paperwork.isOpen && paperwork.page != .logbook
+        let held = (paperwork.isOpen && paperwork.page != .logbook) || paused
         let p = core.step(dt: held ? 0 : dt, throttle: Double(throttle) * 100, brake: Double(brake) * 100, reverser: input.reverser)
         if p.tripDone && !logbookShown {
             logbookShown = true
@@ -652,7 +806,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             let sig = ([n.station] + n.lines).joined(separator: "|")
             if sig != workShown { workShown = sig; workNote = n }
         }
-        let working = p.moving && !p.yard.isEmpty
+        // The next switch ahead, looked at several times a second.
+        var switchText: NSAttributedString??
+        if workTick % 5 == 0 {
+            ahead = core.switchAhead(reverser: input.reverser)
+            let near = ahead.flatMap { $0.feet <= SwitchCard.showWithin ? $0 : nil }
+            let sig = near.map { "\($0.id)|\($0.lined)|\(SwitchCard.feetText($0.feet))" } ?? ""
+            if sig != switchShown { switchShown = sig; switchText = .some(near.map(SwitchCard.text)) }
+        }
+        let working = p.moving && !p.yard.isEmpty && !paused
         let score = p.score
         let clock = p.clockText + (p.timeScale >= 3 ? "  ·  3×" : "  ·  1×")
 
@@ -672,14 +834,79 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             // shadows centred a little ahead of the camera, round the train
             if let sun { Paint.follow(sun, to: simd_mix(SIMD3(eye.x, 0, eye.z), loco.presentation.simdWorldPosition, SIMD3(repeating: 0.7))) }
         }
-        overhead.position = SCNVector3(Float(p.x) - 180, 520, Float(p.z) + 260)
+        // The swing: the right stick turns the view round what it looks at and
+        // draws it in or out.
+        let l = input.look()
+        yaw += l.x * Float(dt) * 1.4
+        zoom = min(4, max(0.25, zoom * exp(-l.y * Float(dt) * 1.2)))
+        let pov = scnView.pointOfView
+        let here = SIMD2(Float(p.x), Float(p.z))
+        let engine = SIMD3(here.x, 0, here.y)
+        // The way the train is going, for the lineside camera.
+        if abs(p.mph) > 0.3, let last = lastLoco, simd_length(here - last) > 0.01 {
+            travel = simd_normalize(here - last)
+        } else if abs(p.mph) <= 0.3 {
+            let m = loco.presentation.simdWorldTransform
+            let f = SIMD2(m.columns.0.x, m.columns.0.z)
+            if simd_length(f) > 0.1 { travel = simd_normalize(f) * Float(input.reverser >= 0 ? 1 : -1) }
+        }
+        lastLoco = here
+        if let pov, let base = rigBase[ObjectIdentifier(pov)] {
+            pov.simdPosition = swung(base.eye, round: base.at)
+        }
+        let overheadEye = SIMD3(here.x - 180, 520, here.y + 260)
+        overhead.simdPosition = pov === overhead ? clear(swung(overheadEye, round: engine), by: 40) : overheadEye
+        if pov === wholeCam, let t = core.trainSpan() {
+            // Off to the engineer's side, far enough back to take in the whole train.
+            let m = loco.presentation.simdWorldTransform
+            var side = SIMD2(m.columns.2.x, m.columns.2.z)
+            side = simd_length(side) > 0.1 ? simd_normalize(side) : SIMD2(0, 1)
+            let back = max(120, t.span * 1.03)
+            let at = SIMD3(t.mid.x, 6, t.mid.y)
+            let eye = SIMD3(t.mid.x + side.x * back, max(55, back * 0.3), t.mid.y + side.y * back)
+            wholeCam.simdPosition = clear(swung(eye, round: at), by: 25)
+            wholeCam.simdLook(at: at, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        }
+        if pov === cabooseCam, let t = core.trainSpan() {
+            // On the far end of the train, looking back down the rails away from it.
+            let at = SIMD3(t.end.x + t.away.x * 220, 6, t.end.y + t.away.y * 220)
+            let eye = SIMD3(t.end.x + t.away.x * 8, 11, t.end.y + t.away.y * 8)
+            cabooseCam.simdPosition = clear(swung(eye, round: at), by: 4)
+            cabooseCam.simdLook(at: at, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        }
+        if pov === linesideCam {
+            // A spot beside the line ahead; once the train is well past, a new one.
+            let side = SIMD2(travel.y, -travel.x)
+            if let at = linesideAt, simd_dot(at - here, travel) > -260, simd_length(at - here) < 900 {
+            } else {
+                linesideAt = here + travel * 320 + side * 32
+            }
+            if let at = linesideAt {
+                linesideCam.simdPosition = clear(SIMD3(at.x, 7, at.y), by: 6)
+                linesideCam.simdLook(at: SIMD3(here.x, 8, here.y), up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+            }
+        }
         if scnView.pointOfView === brakeman, let b = core.brakemanAt() {
             // A few paces off the rails and a little ahead, at head height,
             // looking down at the knuckles.
             let side = SIMD2(-b.along.y, b.along.x)
             let eye = b.at + side * 19 + b.along * 5
-            brakeman.simdPosition = SIMD3(eye.x, 6.2, eye.y)
-            brakeman.simdLook(at: SIMD3(b.at.x, 3.0, b.at.y), up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+            let at = SIMD3(b.at.x, 3.0, b.at.y)
+            brakeman.simdPosition = swung(SIMD3(eye.x, 6.2, eye.y), round: at)
+            brakeman.simdLook(at: at, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        }
+
+        if scnView.pointOfView === switchCam, let a = ahead {
+            // Past the points and a little out beyond the stand, at eye height,
+            // looking back along the rails the train is coming on.
+            var away = a.stand - a.rails
+            if simd_length(away) < 0.1 { away = SIMD2(-a.back.y, a.back.x) }
+            away = simd_normalize(away)
+            let eye = a.stand + away * 12 - a.back * 38
+            let at = a.rails + a.back * 25
+            let look = SIMD3(at.x, 4.0, at.y)
+            switchCam.simdPosition = swung(SIMD3(eye.x, 7.5, eye.y), round: look)
+            switchCam.simdLook(at: look, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
         }
 
         let status = String(format: "%.0f mph  %@\nT %.0f%%  B %.0f%%",
@@ -695,6 +922,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.sound.working(working)
             if let crew { self.strip.show(crew) }
             if let workNote { self.showWork(workNote) }
+            if let switchText {
+                self.switchCard.attributedText = switchText
+                self.switchCard.isHidden = switchText == nil
+            }
         }
     }
 }
@@ -764,5 +995,34 @@ final class SpotMarker: SCNNode {
         guard on != isLit else { return }
         isLit = on
         paint.diffuse.contents = on ? UIColor(red: 0.3, green: 0.85, blue: 0.35, alpha: 1) : UIColor(white: 0.96, alpha: 1)
+    }
+}
+
+/// The words on the switch card: which switch is next, how far, how it is lined,
+/// and the hand the siding leaves on.
+enum SwitchCard {
+    /// The card comes up a quarter mile out.
+    static let showWithin = 1320.0
+
+    static func feetText(_ ft: Double) -> String {
+        ft < 100 ? "\(Int((ft / 10).rounded()) * 10) ft" : "\(Int((ft / 25).rounded()) * 25) ft"
+    }
+
+    static func text(_ a: Core.SwitchAhead) -> NSAttributedString {
+        let ink = UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)
+        let green = UIColor(red: 0.18, green: 0.55, blue: 0.24, alpha: 1)
+        let red = UIColor(red: 0.75, green: 0.16, blue: 0.13, alpha: 1)
+        let t = NSMutableAttributedString()
+        func add(_ s: String, _ font: UIFont, _ color: UIColor = ink) {
+            t.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
+        }
+        add("SWITCH AHEAD  ·  \(feetText(a.feet))\n", .systemFont(ofSize: 24, weight: .heavy), UIColor(white: 0.3, alpha: 1))
+        add("\(a.name)\n", .systemFont(ofSize: 30, weight: .bold))
+        let main = a.lined != "siding"
+        add("● ", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
+        add(main ? "Lined for the MAIN\n" : "Lined for the SIDING\n", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
+        add(a.side == "left" ? "◀︎ Siding leaves on the left" : "Siding leaves on the right ▶︎", .systemFont(ofSize: 24, weight: .medium))
+        add("\nHold centre (A, or F) to throw it", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), UIColor(white: 0.3, alpha: 1))
+        return t
     }
 }

@@ -54,6 +54,7 @@ export function nextTurnout({ track, mp, dir }) {
 
   return {
     id: best.link.id,
+    mp: best.near.mp,
     courses: leavesLeft
       ? { left: "siding", right: "main" }
       : { left: "main", right: "siding" }

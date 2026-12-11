@@ -2059,6 +2059,7 @@ var AB = (function(exports) {
 		const leavesLeft = leave[0] * left[0] + leave[1] * left[1] > 0;
 		return {
 			id: best.link.id,
+			mp: best.near.mp,
 			courses: leavesLeft ? {
 				left: "siding",
 				right: "main"
@@ -2067,47 +2068,6 @@ var AB = (function(exports) {
 				right: "siding"
 			}
 		};
-	}
-	// src/data/turnouts.js
-	var STATION_KEYS = Object.keys(STATIONS);
-	function nearestStationKey$1(mp) {
-		return STATION_KEYS.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS[0]);
-	}
-	var SIDE_TURNOUTS = SIDE_TRACKS.flatMap((track) => {
-		return (track.kind === "spur" ? [{
-			id: `${track.id}-switch`,
-			end: "switch",
-			mp: track.switchMp
-		}] : track.switchMps.map((mp, i) => ({
-			id: `${track.id}-${i === 0 ? "east" : "west"}`,
-			end: i === 0 ? "east" : "west",
-			mp
-		}))).map((point) => {
-			const station = nearestStationKey$1(point.mp);
-			return {
-				id: point.id,
-				mp: point.mp,
-				station,
-				trackId: track.id,
-				kind: track.kind,
-				name: `${STATIONS[station].name} ${track.kind} · ${point.end} switch`
-			};
-		});
-	});
-	var JUNCTION_TURNOUTS = JUNCTION_SWITCHES.map((sw) => ({
-		id: sw.id,
-		mp: sw.mp,
-		station: "leicester",
-		trackId: "lj-t",
-		kind: "switch",
-		diverging: sw.diverging,
-		junction: true,
-		name: `Leicester Junction · ${sw.name}`
-	}));
-	var TURNOUTS = [...SIDE_TURNOUTS, ...JUNCTION_TURNOUTS];
-	var WYE_LINED = /* @__PURE__ */ new Set(["lj-t-south"]);
-	function initTurnouts() {
-		return Object.fromEntries(TURNOUTS.map((t) => [t.id, WYE_LINED.has(t.id) ? "siding" : "main"]));
 	}
 	// src/data/stationExtras.js
 	var STATION_EXTRAS = {
@@ -2810,6 +2770,88 @@ var AB = (function(exports) {
 			});
 		});
 		return out;
+	}
+	function planToWorld(stationMp, x, y) {
+		return world(stationMp - x / FT$1, y - 270);
+	}
+	// src/lib/switchStands.js
+	function stationSwitchName(key, trackId, switchId) {
+		const st = STATIONS[key];
+		const what = trackId.startsWith(`${key}-`) ? trackId.slice(key.length + 1) : trackId;
+		const end = switchId.endsWith("-east") ? "east end" : switchId.endsWith("-west") ? "west end" : null;
+		return `${st.name} ${what.replace(/-/g, " ")}${end ? `, ${end}` : ""}`;
+	}
+	var cache = null;
+	function switchStands() {
+		if (cache) return cache;
+		const out = [];
+		Object.keys(STATIONS).forEach((key) => {
+			const st = STATIONS[key];
+			stationTracks(key).forEach((t) => t.switches.forEach((s) => {
+				const away = t.side === "north" ? 1 : -1;
+				const lat = squeeze((s.y ?? 270) - 270) + away * 7.5;
+				out.push({
+					id: s.id,
+					name: stationSwitchName(key, t.id, s.id),
+					...world(st.mp - s.x / FT$1, lat, false)
+				});
+			}));
+		});
+		const lj = STATIONS.leicester.mp;
+		JUNCTION_SWITCHES.forEach((s) => {
+			if (!s.at) return;
+			out.push({
+				id: s.id,
+				name: `Leicester Junction ${s.name.charAt(0).toLowerCase()}${s.name.slice(1)}`,
+				...planToWorld(lj, s.at[0], 270 + s.at[1])
+			});
+		});
+		cache = out;
+		return out;
+	}
+	function standById(id) {
+		return switchStands().find((s) => s.id === id) || null;
+	}
+	// src/data/turnouts.js
+	var STATION_KEYS = Object.keys(STATIONS);
+	function nearestStationKey$1(mp) {
+		return STATION_KEYS.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS[0]);
+	}
+	var SIDE_TURNOUTS = SIDE_TRACKS.flatMap((track) => {
+		return (track.kind === "spur" ? [{
+			id: `${track.id}-switch`,
+			end: "switch",
+			mp: track.switchMp
+		}] : track.switchMps.map((mp, i) => ({
+			id: `${track.id}-${i === 0 ? "east" : "west"}`,
+			end: i === 0 ? "east" : "west",
+			mp
+		}))).map((point) => {
+			const station = nearestStationKey$1(point.mp);
+			return {
+				id: point.id,
+				mp: point.mp,
+				station,
+				trackId: track.id,
+				kind: track.kind,
+				name: `${STATIONS[station].name} ${track.kind} · ${point.end} switch`
+			};
+		});
+	});
+	var JUNCTION_TURNOUTS = JUNCTION_SWITCHES.map((sw) => ({
+		id: sw.id,
+		mp: sw.mp,
+		station: "leicester",
+		trackId: "lj-t",
+		kind: "switch",
+		diverging: sw.diverging,
+		junction: true,
+		name: `Leicester Junction · ${sw.name}`
+	}));
+	var TURNOUTS = [...SIDE_TURNOUTS, ...JUNCTION_TURNOUTS];
+	var WYE_LINED = /* @__PURE__ */ new Set(["lj-t-south"]);
+	function initTurnouts() {
+		return Object.fromEntries(TURNOUTS.map((t) => [t.id, WYE_LINED.has(t.id) ? "siding" : "main"]));
 	}
 	// src/lib/stationProximity.js
 	var STATION_AREA_PAD_MP = .05;
@@ -5074,6 +5116,31 @@ var AB = (function(exports) {
 			lined: turnouts[t.id]
 		};
 	}
+	function switchAhead(reverser) {
+		const dir = travelDir(reverser);
+		const t = nextTurnout({
+			track: sim.track,
+			mp: sim.mp,
+			dir
+		});
+		if (!t) return null;
+		const stand = standById(t.id);
+		if (!stand) return null;
+		const c = world(t.mp, 0);
+		return {
+			cx: c.x,
+			cz: c.z,
+			bx: -dir * c.tx,
+			bz: -dir * c.tz,
+			id: t.id,
+			name: stand.name,
+			ft: Math.abs(t.mp - sim.mp) * 5280,
+			lined: turnouts[t.id] === "siding" ? "siding" : "main",
+			side: t.courses.left === "siding" ? "left" : "right",
+			x: stand.x,
+			z: stand.z
+		};
+	}
 	function turnoutStates() {
 		return { ...turnouts };
 	}
@@ -5177,6 +5244,43 @@ var AB = (function(exports) {
 			tz: (q.z - p.z) / len
 		};
 	}
+	function trainSpan() {
+		const train = yard.placed.filter((u) => u.attached);
+		const loco = train.find((u) => u.id === "loco");
+		if (!loco) return null;
+		const lw = along(loco.track, loco.mp);
+		let tail = loco;
+		let far = -1;
+		train.forEach((u) => {
+			const w = along(u.track, u.mp);
+			const d = Math.hypot(w.x - lw.x, w.z - lw.z);
+			if (d > far) {
+				far = d;
+				tail = u;
+			}
+		});
+		const tw = along(tail.track, tail.mp);
+		let ax = tw.x - lw.x;
+		let az = tw.z - lw.z;
+		const d = Math.hypot(ax, az);
+		if (d < 1) {
+			ax = -lw.tx;
+			az = -lw.tz;
+		} else {
+			ax /= d;
+			az /= d;
+		}
+		const half = (tail.len || 40) / 2;
+		return {
+			mx: (lw.x + tw.x) / 2,
+			mz: (lw.z + tw.z) / 2,
+			span: far + half + (loco.len || 60) / 2,
+			ex: tw.x + ax * half,
+			ez: tw.z + az * half,
+			ax,
+			az
+		};
+	}
 	function brakemanAt() {
 		const bars = yard.drawbars();
 		const d = bars.find((x) => x.key === picked) || bars[0];
@@ -5264,9 +5368,11 @@ var AB = (function(exports) {
 	exports.stationNote = stationNote;
 	exports.stations = stations;
 	exports.step = step;
+	exports.switchAhead = switchAhead;
 	exports.testWork = testWork;
 	exports.throwAhead = throwAhead;
 	exports.timetable = timetable;
+	exports.trainSpan = trainSpan;
 	exports.tripReport = tripReport;
 	exports.turnoutStates = turnoutStates;
 	exports.waybills = waybills;

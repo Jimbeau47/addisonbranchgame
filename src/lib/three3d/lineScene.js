@@ -22,6 +22,7 @@ import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/fa
 import { pickup, sedan, milkTruck, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
+import { switchStands } from "@/lib/switchStands";
 
 export const GROUND_Y = -1.6;
 // The height of the ground at a place: level everywhere in the toon look, the
@@ -455,6 +456,29 @@ function bumperPost() {
   return g;
 }
 
+// A steel bumper clamped to the rails at the end of a spur: a headblock at
+// coupler height, held by a strut down to each rail in front and a leg to each
+// rail behind. Local x runs out past the end of the track; cars come on from -x.
+function spurBumper() {
+  const g = new THREE.Group();
+  const steel = 0x7a3324;
+  const strut = (x0, y0, x1, y1, z) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    box(g, len, 0.42, 0.42, steel, (x0 + x1) / 2, (y0 + y1) / 2, z, { rz: Math.atan2(y1 - y0, x1 - x0) });
+  };
+  [1, -1].forEach((s) => {
+    const z = s * RAIL_GAUGE;
+    strut(-5.6, 0.1, -0.4, 2.5, z * 0.85);
+    strut(3.4, 0.1, 0.4, 2.5, z * 0.85);
+    // the clamps where they bolt to the rail
+    [-5.6, 3.4].forEach((x) => box(g, 1.2, 0.3, 0.7, 0x4a2a20, x, 0.05, z));
+  });
+  // the headblock, square to the track and faced with a white stripe
+  box(g, 1.1, 1.5, 3.6, steel, 0, 2.9, 0);
+  box(g, 0.08, 0.35, 3.0, 0xf2efe6, -0.58, 3.1, 0);
+  return g;
+}
+
 function crossbuck() {
   const g = new THREE.Group();
   box(g, 0.45, 12, 0.45, 0xf4f1ea, 0, 6, 0);
@@ -495,6 +519,18 @@ function milepost(n) {
   const m = paint([{ t: String(n), size: 0.8, y: 0.55, font: "Helvetica, Arial, sans-serif" }], 0.7, 0.9, { col: "#141414", wear: false });
   face(g, m, 0.7, 0.9, 0.37, 3.6, 0);
   face(g, m, 0.7, 0.9, -0.37, 3.6, 0, true);
+  return g;
+}
+
+// A tenth-mile post: a short white stake with a board reading the milepost to
+// one place, "2.3", facing up and down the line so a crew can read it coming on.
+function tenthPost(label) {
+  const g = new THREE.Group();
+  box(g, 0.45, 3.4, 0.45, 0xf2efe6, 0, 1.7, 0);
+  box(g, 0.2, 1.0, 1.9, 0xf2efe6, 0, 3.6, 0);
+  const m = paint([{ t: label, size: 0.78, y: 0.55, font: "Helvetica, Arial, sans-serif" }], 1.8, 0.9, { col: "#141414", wear: false });
+  face(g, m, 1.8, 0.9, 0.11, 3.6, 0);
+  face(g, m, 1.8, 0.9, -0.11, 3.6, 0, true);
   return g;
 }
 
@@ -897,6 +933,25 @@ export function buildLine() {
   // Sidings, spurs and the junction's tracks
   const yard = new THREE.Group();
   sideTrackLines().forEach((t) => laySpan(yard, densify(t.pts)));
+  // A bumper at the dead end of every spur, a foot short of the end of the rail.
+  SIDE_TRACKS.filter((t) => t.kind === "spur").forEach((t) => {
+    const line = sideTrackLines().find((l) => l.id === t.id);
+    if (!line || line.pts.length < 2) return;
+    const pts = densify(line.pts, 2);
+    const sw = world(t.switchMp, 0);
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    const atEnd = Math.hypot(last.x - sw.x, last.z - sw.z) >= Math.hypot(first.x - sw.x, first.z - sw.z);
+    const end = atEnd ? last : first;
+    const back = atEnd ? pts[pts.length - 4] : pts[3];
+    const dx = end.x - back.x;
+    const dz = end.z - back.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const b = spurBumper();
+    b.position.set(end.x - (dx / d) * 1, 0, end.z - (dz / d) * 1);
+    b.rotation.y = Math.atan2(-dz, dx);
+    yard.add(b);
+  });
   const lj = STATIONS.leicester.mp;
   [...JUNCTION_TRACKS, ...JUNCTION_BLEED].forEach((t) => {
     const pts = t.points.map(([x, dy]) => ({ mp: lj - x / FT, lat: dy }));
@@ -909,17 +964,19 @@ export function buildLine() {
   const standMat = (lined) => mat(lined ? 0x3d9a4a : 0xc9302c);
   const plantStand = (id, w) => {
     const g = new THREE.Group();
-    box(g, 0.4, 4.2, 0.4, 0x2a2a2a, 0, 2.1, 0);
-    const target = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.15, 16), standMat(true));
+    // A tall stand and a big target, so the crew can read it from the cab well
+    // before the engine reaches the points.
+    box(g, 0.45, 5.6, 0.45, 0x2a2a2a, 0, 2.8, 0);
+    const target = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.2, 24), standMat(true));
     target.rotation.z = Math.PI / 2;
-    target.position.set(0, 4.6, 0);
+    target.position.set(0, 7.0, 0);
     g.add(target);
     // A generous, unseen grip round the stand, so a click finds it from afar.
     const grip = new THREE.Mesh(
       new THREE.CylinderGeometry(2.2, 2.2, 7, 8),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
     );
-    grip.position.y = 3;
+    grip.position.y = 4;
     g.add(grip);
     g.position.set(w.x, GROUND_Y + 0.8, w.z);
     g.rotation.y = Math.atan2(-w.tz, w.tx);
@@ -927,17 +984,7 @@ export function buildLine() {
     root.add(g);
     stands.push({ id, target, group: g });
   };
-  Object.keys(STATIONS).forEach((key) => {
-    const st = STATIONS[key];
-    stationTracks(key).forEach((t) =>
-      t.switches.forEach((s) => {
-        const away = t.side === "north" ? 1 : -1;
-        const lat = squeeze((s.y ?? MAIN_Y) - MAIN_Y) + away * 7.5;
-        plantStand(s.id, world(st.mp - s.x / FT, lat, false));
-      })
-    );
-  });
-  JUNCTION_SWITCHES.forEach((s) => s.at && plantStand(s.id, planToWorld(lj, s.at[0], MAIN_Y + s.at[1])));
+  switchStands().forEach((s) => plantStand(s.id, s));
 
   // Road crossings, crossbucks, farms
   const fixed = new THREE.Group();
@@ -1104,10 +1151,23 @@ export function buildLine() {
     fixed.add(b);
   });
   YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
+  const wholePosts = new Set();
   for (let n = 1; n <= Math.floor(LINE_END); n++) {
     if (nearAnyStation(n, 0.3)) continue;
+    wholePosts.add(n);
     const at = clearOfRoads(n, 0, 1);
     fixed.add(placeOn(milepost(n), at, beside(at, 13, 0.5), false));
+  }
+  // A post every tenth of a mile between them, exactly on its tenth, so a crew
+  // can find the milepost a waybill names. One that would stand in a road, or
+  // on top of a whistle post or yard board, is left out.
+  const boards = [...WHISTLE_POSTS.map((w) => w.mp), ...YARD_LIMITS.map((y) => y.mp)];
+  for (let k = 1; k < Math.round(LINE_END * 10); k++) {
+    if (k % 10 === 0 && wholePosts.has(k / 10)) continue;
+    const mp = k / 10;
+    if (Math.abs(clearOfRoads(mp, 0, 1) - mp) > 1e-9) continue;
+    if (boards.some((b) => Math.abs(b - mp) * FT < 30)) continue;
+    fixed.add(placeOn(tenthPost(mp.toFixed(1)), mp, beside(mp, 13, 1), false));
   }
 
   // Telegraph poles every 165 ft north of the line, and the wires between them.

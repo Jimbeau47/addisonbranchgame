@@ -165,6 +165,14 @@ final class Core {
         return (SIMD2(f("x"), f("z")), SIMD2(f("tx"), f("tz")), r.forProperty("picked").toBool())
     }
 
+    /// The engine's own train: its middle and length, its far end, and the way on
+    /// beyond that end, away from the engine.
+    func trainSpan() -> (mid: SIMD2<Float>, span: Float, end: SIMD2<Float>, away: SIMD2<Float>)? {
+        guard let r = ab.invokeMethod("trainSpan", withArguments: []), r.isObject else { return nil }
+        func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
+        return (SIMD2(f("mx"), f("mz")), f("span"), SIMD2(f("ex"), f("ez")), SIMD2(f("ax"), f("az")))
+    }
+
     /// A spot still to be worked: a car's door, or a depot for the combine.
     struct Spot {
         let key: String
@@ -190,6 +198,29 @@ final class Core {
     /// How every switch is lined: id to "main" or "siding".
     func turnouts() -> [String: String] {
         (ab.invokeMethod("turnoutStates", withArguments: [])?.toDictionary() as? [String: String]) ?? [:]
+    }
+
+    /// The next switch ahead of the engine: its name, how far off, how it is
+    /// lined, the hand the siding leaves on, and where its stand is.
+    struct SwitchAhead {
+        let id: String
+        let name: String
+        let feet: Double
+        let lined: String
+        let side: String
+        let stand: SIMD2<Float>
+        /// The rails at the points, and the way back along them toward the train.
+        let rails: SIMD2<Float>
+        let back: SIMD2<Float>
+    }
+
+    func switchAhead(reverser: Int) -> SwitchAhead? {
+        guard let r = ab.invokeMethod("switchAhead", withArguments: [reverser]), r.isObject else { return nil }
+        func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
+        return SwitchAhead(id: r.forProperty("id").toString(), name: r.forProperty("name").toString(),
+                           feet: r.forProperty("ft").toDouble(), lined: r.forProperty("lined").toString(),
+                           side: r.forProperty("side").toString(), stand: SIMD2(f("x"), f("z")),
+                           rails: SIMD2(f("cx"), f("cz")), back: SIMD2(f("bx"), f("bz")))
     }
 
     /// Throws the next switch ahead; returns its id and how it is now lined.

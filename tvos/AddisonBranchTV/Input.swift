@@ -130,6 +130,28 @@ final class Input {
         k.button(forKeyCode: .keyT)?.pressedChangedHandler = pressed { [weak self] in self?.onRate?() }
     }
 
+    /// The camera swing: the gamepad's right stick (or J/L and I/K on a keyboard)
+    /// swings the view round the train and draws it in or out. x round, y in.
+    func look() -> SIMD2<Float> {
+        var x: Float = 0
+        var y: Float = 0
+        for c in GCController.controllers() {
+            if let g = c.extendedGamepad {
+                let sx = g.rightThumbstick.xAxis.value
+                let sy = g.rightThumbstick.yAxis.value
+                if abs(sx) > 0.15 { x += sx }
+                if abs(sy) > 0.15 { y += sy }
+            }
+        }
+        if let k = GCKeyboard.coalesced?.keyboardInput {
+            if k.button(forKeyCode: .keyL)?.isPressed == true { x += 1 }
+            if k.button(forKeyCode: .keyJ)?.isPressed == true { x -= 1 }
+            if k.button(forKeyCode: .keyI)?.isPressed == true { y += 1 }
+            if k.button(forKeyCode: .keyK)?.isPressed == true { y -= 1 }
+        }
+        return SIMD2(max(-1, min(1, x)), max(-1, min(1, y)))
+    }
+
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.
     func poll(dt: Float) -> (throttle: Float, brake: Float) {
         var trigger: Float = 0

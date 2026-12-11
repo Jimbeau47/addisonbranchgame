@@ -3,6 +3,7 @@
 // switches and the route are exactly the web game's, imported from src/.
 import { stepSim } from "@/lib/trainSim";
 import { nextTurnout } from "@/lib/switchLine";
+import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
 import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
@@ -430,6 +431,32 @@ export function throwAhead(reverser) {
   return { id: t.id, lined: turnouts[t.id] };
 }
 
+// The next switch ahead of the engine, for the crew to see before they throw it:
+// its name, how far off it is, how it is lined, the hand the siding leaves on,
+// and where its stand is planted.
+export function switchAhead(reverser) {
+  const dir = travelDir(reverser);
+  const t = nextTurnout({ track: sim.track, mp: sim.mp, dir });
+  if (!t) return null;
+  const stand = standById(t.id);
+  if (!stand) return null;
+  // The rails at the points, and the way back along them toward the train.
+  const c = world(t.mp, 0);
+  return {
+    cx: c.x,
+    cz: c.z,
+    bx: -dir * c.tx,
+    bz: -dir * c.tz,
+    id: t.id,
+    name: stand.name,
+    ft: Math.abs(t.mp - sim.mp) * 5280,
+    lined: turnouts[t.id] === "siding" ? "siding" : "main",
+    side: t.courses.left === "siding" ? "left" : "right",
+    x: stand.x,
+    z: stand.z
+  };
+}
+
 export function turnoutStates() {
   return { ...turnouts };
 }
@@ -532,6 +559,46 @@ function along(track, mp) {
   const q = onTrack(track, mp + 0.001);
   const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
   return { x: p.x, z: p.z, tx: (q.x - p.x) / len, tz: (q.z - p.z) / len };
+}
+
+// The engine's own train for the cameras: its middle and length, for the Whole
+// train view, and its far end and the way on beyond it, for the Caboose view.
+export function trainSpan() {
+  const train = yard.placed.filter((u) => u.attached);
+  const loco = train.find((u) => u.id === "loco");
+  if (!loco) return null;
+  const lw = along(loco.track, loco.mp);
+  let tail = loco;
+  let far = -1;
+  train.forEach((u) => {
+    const w = along(u.track, u.mp);
+    const d = Math.hypot(w.x - lw.x, w.z - lw.z);
+    if (d > far) {
+      far = d;
+      tail = u;
+    }
+  });
+  const tw = along(tail.track, tail.mp);
+  let ax = tw.x - lw.x;
+  let az = tw.z - lw.z;
+  const d = Math.hypot(ax, az);
+  if (d < 1) {
+    ax = -lw.tx;
+    az = -lw.tz;
+  } else {
+    ax /= d;
+    az /= d;
+  }
+  const half = (tail.len || 40) / 2;
+  return {
+    mx: (lw.x + tw.x) / 2,
+    mz: (lw.z + tw.z) / 2,
+    span: far + half + (loco.len || 60) / 2,
+    ex: tw.x + ax * half,
+    ez: tw.z + az * half,
+    ax,
+    az
+  };
 }
 
 // Where the brakeman stands: at the picked coupler, or with none picked at the
