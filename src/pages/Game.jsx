@@ -7,20 +7,14 @@ import EngineerConsole from "@/components/EngineerConsole";
 import ViewControls from "@/components/console/ViewControls";
 import OperationsPanel from "@/components/OperationsPanel";
 import useTrainSim from "@/hooks/useTrainSim";
-import useCoastingCuts from "@/hooks/useCoastingCuts";
 import useKeyboardControls from "@/hooks/useKeyboardControls";
 import useGamepad from "@/hooks/useGamepad";
-import { initCars, STATIONS, stationAt, nearestStation } from "@/data/branch";
-import { pickCaboose } from "@/data/freightCars";
+import { STATIONS, stationAt } from "@/data/branch";
 import { initTurnouts, TURNOUTS } from "@/data/turnouts";
+import { createYard } from "@/lib/yard";
 import { switchFouled } from "@/lib/switchFouling";
 import { nextTurnout } from "@/lib/switchLine";
-import { trackKey } from "@/lib/routing";
-import { walkRoute, distanceToUnit } from "@/lib/routeDistance";
-import { stationInDetailRange } from "@/lib/stationProximity";
-import { placeUnits, contactsByDirection, standingString, standingPiece, stringOrder, pairKey, unitLen, cutAway, CUT_GAP_FT, COUPLE_FT, DRAW_GAP_FT } from "@/lib/consistUnits";
-import { spottedUnits } from "@/lib/spotPlacement";
-import { judgeSetOuts } from "@/lib/setOuts";
+import { unitLen } from "@/lib/consistUnits";
 import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";
@@ -36,7 +30,7 @@ import DocumentsMenu from "@/components/orders/DocumentsMenu";
 import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
 import useWorkExtra from "@/hooks/useWorkExtra";
-import { limitsForExtra, mergeLimits } from "@/lib/workExtra";
+import { limitsForExtra } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { formatClock } from "@/data/timetable";
@@ -84,8 +78,19 @@ export default function Game() {
   const initialDir = startKey === "larrabee" || startKey === "ticonderoga" ? "east" : "west";
   const [legDir, setLegDir] = useState(initialDir);
   const [runReset, setRunReset] = useState(0);
-  const [cars, setCars] = useState(() => initCars(initialDir));
-  const [caboose, setCaboose] = useState(pickCaboose);
+  // The cars on the branch and everything the engine does with them — coupling,
+  // cutting, cuts left standing or rolling free, the set-outs judged — are worked
+  // by the shared yard (src/lib/yard.js), the same rules the Apple TV runs. The
+  // train loop works it every frame; the page reads it each time it draws.
+  const yardEvents = useRef(() => {});
+  const yardRef = useRef(null);
+  if (!yardRef.current) {
+    yardRef.current = createYard({ events: (e) => yardEvents.current(e) });
+    yardRef.current.reset(initialDir);
+  }
+  const yard = yardRef.current;
+  // The live sim, so a cut is made where the train really stands.
+  const simHandle = useRef(null);
   const [turnouts, setTurnouts] = useState(initTurnouts);
   const [waybillsOpen, setWaybillsOpen] = useState(false);
   const [timetableOpen, setTimetableOpen] = useState(false);
@@ -107,33 +112,14 @@ export default function Game() {
   // Each Westbound (LJ -> LP) and Eastbound (LP -> LJ) run is a separate game.
   // The page opened when a trip is complete: the run is held until it is closed.
   const [tripReport, setTripReport] = useState(null);
-  // A cut stands on the rails where it was made, by milepost, until the engine
-  // backs into it and the drawbar comes home.
-  const [standing, setStanding] = useState({});
-  // Drawbars the crew has opened inside a string standing on its own, so a cut
-  // made there holds when the engine comes back for one piece of it.
-  const [broken, setBroken] = useState(() => new Set());
-  // The train itself, in order from the front of it to the back: the engine and
-  // every car coupled to it, whichever end it was taken on at. A car only changes
-  // ends by the engine running round it, so this order is the crew's own work.
-  const [trainOrder, setTrainOrder] = useState(() => [
-    "loco",
-    ...cars.filter((c) => c.status === "onboard").map((c) => c.id),
-    "combine",
-    "caboose"
-  ]);
   // The token that puts the branch clock to the eastbound departure.
   const [clockReset, setClockReset] = useState(0);
   const [clockJump, setClockJump] = useState({ n: 0, minutes: null });
-  // Where the engine must stop for the cut standing on its rails, read by
-  // the sim every frame.
+  // Where the engine must stop short of the work extra, read by the sim every
+  // frame on top of the yard's own stops.
   const limitRef = useRef(null);
   const [coupledId, setCoupledId] = useState(null);
   const lastCouple = useRef(0);
-  // Cars just cut from the train. A cut taken under way rolls on right up
-  // against the train it came off, so it is not coupled again until the two
-  // have first drawn apart; only a move back into it closes the drawbar.
-  const freshCut = useRef(new Set());
   // The app opens on the branch's picture, then the banner and the dispatch
   // logbook; the throttle is held until the crew has signed their page. That
   // sequence runs once per launch, so reaching the run again in the same sitting
@@ -163,6 +149,7 @@ export default function Game() {
   }, [signedIn]);
 
   const whistleRef = useRef(null);
+  const extraWhistleRef = useRef(null);
   const bellRef = useRef(null);
   const couplingRef = useRef(null);
   // A coupling is heard long after the crew's last tap — the drawbar closes when
@@ -218,13 +205,14 @@ export default function Game() {
   // leaving the cab does the same, so no clip plays on over a screen it belongs to.
   useEffect(() => {
     if (soundOn) return;
-    stopAllClips([whistleRef.current, bellRef.current, couplingRef.current]);
+    stopAllClips([whistleRef.current, bellRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]);
   }, [soundOn]);
   useEffect(
-    () => () => stopAllClips([whistleRef.current, bellRef.current, couplingRef.current]),
+    () => () => stopAllClips([whistleRef.current, bellRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]),
     []
   );
 
+  const { cars, caboose, broken } = yard;
   // The combine rides at the rear of the freight, just ahead of the caboose.
   const consist = [
     ...cars.filter((c) => c.status === "onboard").map((c) => ({ id: c.id, type: c.type, number: c.number, color: c.color, ink: c.ink, waybill: c.id })),
@@ -238,26 +226,18 @@ export default function Game() {
   // car and drawbar ahead of that milepost, in the direction of travel.
   const isEastRun = legDir === "east";
   const startPol = isEastRun ? -1 : 1;
-  const consistFt =
-    unitLen("loco") / 2 +
-    trainOrder
-      .filter((id) => id !== "loco" && standing[id] == null)
-      .reduce((sum, id) => {
-        const type = id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type;
-        return sum + unitLen(type) + DRAW_GAP_FT;
-      }, 0);
+  const consistFt = yard.consistFt();
   const startMp = (isEastRun ? TURN_MP : 0) + (startPol * consistFt) / 5280;
-  const coupledCars = trainOrder.filter((id) => id !== "loco" && standing[id] == null).length;
   const telemetry = useTrainSim({
     startMp,
     startPol,
     seedPath: [{ track: null, from: startMp - startPol * 0.35, to: startMp }],
-    order: trainOrder.filter((id) => standing[id] == null).map((id) => ({ id })),
     controls: { throttle, reverser, brake, paused: paused || !signedIn, turnouts, limits: limitRef },
     timeScale,
-    carCount: coupledCars,
     resetToken: runReset,
-    setDown
+    setDown,
+    yard,
+    simHandle
   });
 
   // Running out of rail — the end of a track, or points set against the move — is
@@ -269,14 +249,6 @@ export default function Game() {
     // move, or off the end of the rails, costs the crew points.
     scoringRef.current?.add?.(-10, "Ran into a switch set against the move or the end of track");
   }, [telemetry.bang]);
-
-  // The speed the move was making as it came up to whatever it coupled onto: the
-  // sim stops the wheels at the drawbar, so the closing speed is read from the
-  // last seconds of travel before contact.
-  const approach = useRef({ v: 0, t: 0 });
-  useEffect(() => {
-    if (Math.abs(telemetry.v) > 0.3) approach.current = { v: Math.abs(telemetry.v), t: Date.now() };
-  }, [telemetry.v]);
 
   // The branch clock stands at 8:00 AM until the train is first moved out of
   // Leicester Junction; from that first turn of the wheels it runs with the
@@ -316,86 +288,39 @@ export default function Game() {
     }
   }, [view, moving, soundOn]);
 
-  // Everything on the rails in train order — the engine and its cars in the order
-  // they were made up, front of the train first — with the milepost each unit
-  // stands at: coupled units ride with the engine, a cut stays where it was left.
-  const units = useMemo(() => {
-    const all = [
-      { id: "loco", type: "loco" },
-      ...cars
-        .filter(
-          (c) =>
-            c.status === "onboard" ||
-            c.status === "standing" ||
-            (c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id)))
-        )
-        .map((c) => ({ id: c.id, type: c.type, number: c.number, color: c.color, ink: c.ink, waybill: c.id })),
-      { id: "combine", type: "combine" },
-      { id: "caboose", type: "caboose", number: caboose.number, color: caboose.color, ink: caboose.ink }
-    ];
-    const byId = new Map(all.map((u) => [u.id, u]));
-    const train = trainOrder.map((id) => byId.get(id)).filter(Boolean);
-    const on = new Set(train.map((u) => u.id));
-    // A cut is placed by the milepost it was left at, not by its place in the train.
-    return [...train, ...all.filter((u) => !on.has(u.id))];
-  }, [cars, caboose, trainOrder, standing]);
   // The way the rails really run under the engine. On the wye a train crosses onto
   // track whose mileposts run the other way, so the consist trails the engine the
-  // other way round; placing it by the same sense keeps the cars behind the engine
-  // instead of the whole train flipping end for end at the joint.
+  // other way round.
   const heading = facing * (telemetry.pol || 1);
-  // The engine stands where the sim puts it and every car behind it is laid down
-  // the route the engine has come over, at the distance its drawbar and its own
-  // slack give it — so the consist rides the rails it really took, in its own order.
-  const placed = placeUnits(units, {
-    path: telemetry.path,
-    head: { track: telemetry.track, mp: telemetry.mp, pol: telemetry.pol },
-    dir: telemetry.pol || 1,
-    slack: telemetry.slack,
-    turnouts,
-    standing
-  });
+  // The engine and every car about it, laid out by the yard where the sim has put
+  // the train: the cars ride the rails the engine really took, in its own order.
+  const placed = yard.placed;
+  const equipment = yard.equipment;
 
   // Every drawbar in the train, front of it to back: the crew walks these with
   // the pad's triggers and opens the one picked.
-  const drawbars = useMemo(() => {
-    const list = [];
-    for (let i = 0; i < placed.length - 1; i += 1) {
-      const a = placed[i];
-      const b = placed[i + 1];
-      if (!a.attached || !b.attached) continue;
-      list.push({ key: pairKey(a.id, b.id), pair: [a.id, b.id] });
-    }
-    return list;
-  }, [placed]);
+  const drawbars = useMemo(() => yard.drawbars(), [yard, placed]);
 
-  // The consist's real length on the rails, so the plan stays up until the last
-  // car has cleared the yard switches.
-  const consistMp = placed.filter((u) => u.attached).reduce((sum, u) => sum + u.len, 0) / 5280;
-  const near = stationInDetailRange(telemetry.mp, consistMp);
-  const stationKey = near ? near.key : null;
+  // The station the train is working: the plan stays up until the last car has
+  // cleared the yard switches.
+  const stationKey = yard.stationKey;
 
   const scoringRef = useRef(null);
   const startNewRun = useCallback((nextDir) => {
     const dir = nextDir === "east" ? "east" : "west";
-    const freshCars = initCars(dir);
-    const freshCaboose = pickCaboose();
+    // The fresh train is made up and the engine set down at the end of the line
+    // at once, so not one frame is worked with the new cars at the old place.
+    yard.reset(dir);
+    const pol = dir === "east" ? -1 : 1;
+    const mp = (dir === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
+    const sim = simHandle.current;
+    if (sim) Object.assign(sim, { mp, v: 0, track: null, pol, path: [{ track: null, from: mp - pol * 0.35, to: mp }] });
     setLegDir(dir);
-    setCars(freshCars);
-    setCaboose(freshCaboose);
-    setStanding({});
-    setBroken(new Set());
     setTurnouts(initTurnouts());
     setOrders([]);
     setThrottle(0);
     setBrake(0);
     setReverser(dir === "east" ? -1 : 1);
-    setTrainOrder([
-      "loco",
-      ...freshCars.filter((c) => c.status === "onboard").map((c) => c.id),
-      "combine",
-      "caboose"
-    ]);
     setClockReset((n) => n + 1);
     earlyAdjustedRef.current = new Set();
     setRunReset((n) => n + 1);
@@ -406,7 +331,7 @@ export default function Game() {
         ? "Made up on Line A at MP 0.0 · Reach MP 13.49 to record final score"
         : "Made up on Line A at MP 13.49 · Reach MP 0.0 to record final score"
     });
-  }, [toast]);
+  }, [toast, yard]);
 
   const completedRunRef = useRef(false);
   const lastMp = useRef(telemetry.mp);
@@ -435,11 +360,7 @@ export default function Game() {
   // Cars standing at their industries are equipment on the rails as well: each
   // stands at a milepost on its own track, so the train is held at them and
   // couples them up instead of running straight through them.
-  const waiting = useMemo(
-    () => spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey)),
-    [stationKey, cars]
-  );
-  const equipment = useMemo(() => [...placed, ...waiting], [placed, waiting]);
+  const waiting = useMemo(() => equipment.slice(placed.length), [equipment, placed]);
 
   // The run's work extra and the train order that protects it. The order hangs
   // on the hooks ahead until the train goes by one; the extra runs itself. Going
@@ -483,28 +404,46 @@ export default function Game() {
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
     },
-    onNote: (text) => toast({ title: text })
+    onNote: (text) => toast({ title: text }),
+    // The extra's whistle, quieter while it is still a way off.
+    onSound: (name) => {
+      const el = extraWhistleRef.current;
+      if (!el || !soundOn || paused) return;
+      el.volume = name === "whistle-near" ? 0.9 : 0.4;
+      restartClip(el, 0.92);
+    }
   });
+
+  // The extra working by: its engine is heard louder the closer it comes, and
+  // only a murmur while it stands.
+  const extraRumbleRef = useRef(null);
+  const extraLoud = (() => {
+    const near = work.nearFt;
+    if (!soundOn || paused || !signedIn || !(near < 1500)) return 0;
+    const v = ((1500 - near) / 1500) ** 2 * 0.9;
+    return Math.abs(work.mph) > 1 ? v : v * 0.35;
+  })();
+  useEffect(() => {
+    const el = extraRumbleRef.current;
+    if (!el) return;
+    if (extraLoud < 0.02) {
+      el.pause();
+      return;
+    }
+    el.volume = Math.min(1, extraLoud);
+    if (el.paused) el.play().catch(() => {});
+  }, [extraLoud]);
   // Everything the views draw: the equipment about the train, and the work extra.
   const shown = useMemo(() => [...equipment, ...work.units], [equipment, work.units]);
 
   // Every car standing at an industry anywhere on the branch, described the same
   // way as the equipment around the train, so the map can set each one down on
   // the siding or spur it is really standing on and not only at this yard.
-  const mapUnits = useMemo(() => {
-    const around = new Set(equipment.map((u) => u.id));
-    const yards = Object.keys(STATIONS).flatMap((key) =>
-      spottedUnits(
-        key,
-        cars.filter((c) => c.status === "waiting" && c.location === key && !around.has(c.id))
-      )
-    );
-    return [...shown, ...yards];
-  }, [shown, equipment, cars]);
-  // What the train would meet at either end of itself, found along the rails the
-  // points really lead over: the move is held at it and couples up there, never
-  // run through.
-  const contacts = contactsByDirection(placed, equipment, turnouts);
+  const mapUnits = useMemo(
+    () => [...shown, ...yard.everything().slice(equipment.length)],
+    // The cars waiting at the other yards only change with the cars themselves.
+    [shown, equipment, cars, yard]
+  );
   // What a station plan opened from the waybills shows: every car on the branch
   // where it stands, and the switches as they are lined.
   const wayPlan = useMemo(
@@ -520,163 +459,42 @@ export default function Game() {
     .join("|");
   const fouled = useMemo(() => new Set(fouledSig ? fouledSig.split("|") : []), [fouledSig]);
 
-  // Bringing the train up to a cut closes the drawbar: the car it has come up to
-  // and the whole string coupled to it rejoin the train where they stand, so two
-  // or more cars are shoved and pulled together instead of jumping through the
-  // consist. The plan rings the car that was touched.
-  const coupleUp = (id, dir, end) => {
-    const string = standingString(equipment, id, broken);
-    if (!string.length) return;
-    const unitIds = string.map((u) => u.id);
-    // Only a piece that was actually standing there counts as a drawbar closing.
-    const closing = string.some((u) => standing[u.id] != null || u.spotted);
-    // A drawbar closing is judged on the speed the move was making.
-    if (closing) {
-      const seen = approach.current;
-      scoring.coupled(Date.now() - seen.t < 3000 ? seen.v : 0);
-    }
-    setStanding((s) => {
-      if (!unitIds.some((uid) => s[uid] != null)) return s;
-      const next = { ...s };
-      unitIds.forEach((uid) => delete next[uid]);
-      return next;
-    });
-    // Those drawbars are closed again, so they no longer hold a cut apart.
-    setBroken((prev) => {
-      if (!prev.size) return prev;
-      return new Set([...prev].filter((key) => !unitIds.some((uid) => key.split("|").includes(uid))));
-    });
-    // The string is made onto the end of the train the engine has come up to — ahead
-    // of it when it was shoved, behind it when it was picked up head-on — in the
-    // order it stands on the rails, so the cars keep that order and can only be
-    // turned round by running round them. Laid in train order, the car the engine
-    // touched is always the one next to it, whichever end it came on at.
-    const made = stringOrder(string, dir);
-    const aheadOfEngine = end ? end === "front" : dir === (telemetry.pol || 1);
-    setTrainOrder((order) => {
-      const rest = order.filter((id) => !made.includes(id));
-      return aheadOfEngine ? [...made].reverse().concat(rest) : [...rest, ...made];
-    });
-    const waybills = string.map((u) => u.waybill).filter(Boolean);
-    if (waybills.length) {
-      const picked = new Set(waybills);
-      // Coupling to a car puts it back on the train, even one already set out:
-      // it only counts as delivered while it stands at its industry.
-      setCars((cs) => cs.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c)));
-    }
-    setCoupledId(id);
-    if (closing) fireImpact();
-    if (Date.now() - lastCouple.current > 1200) {
-      lastCouple.current = Date.now();
-      const what = waybills.length > 1
-        ? `${waybills.length} cars`
-        : waybills.length === 1
-        ? `Car ${waybills[0]}`
-        : string[0].type;
-      toast({ title: "Drawbar closed", description: `${what} coupled to the train` });
-      base44.analytics.track({ eventName: "railroad_couple", properties: { car: id, cars: string.length } });
+  // The equipment is held short of the work extra, which it never couples to or
+  // runs through; the yard holds it at everything else.
+  limitRef.current = limitsForExtra(train, work.units);
+
+  // What the yard reports as the crew works: a drawbar closing, cuts running
+  // together, a cut made, and each car set out judged as the train leaves.
+  const setOutPoints = useRef(0);
+  yardEvents.current = (e) => {
+    if (e.kind === "couple") {
+      // A drawbar closing is judged on the speed the move was making.
+      if (e.closing) {
+        scoringRef.current?.coupled?.(e.speed);
+        fireImpact();
+      }
+      setCoupledId(e.id);
+      if (Date.now() - lastCouple.current > 1200) {
+        lastCouple.current = Date.now();
+        const what = e.waybills.length > 1 ? `${e.waybills.length} cars` : e.waybills.length === 1 ? `Car ${e.waybills[0]}` : e.type;
+        toast({ title: "Drawbar closed", description: `${what} coupled to the train` });
+        base44.analytics.track({ eventName: "railroad_couple", properties: { car: e.id, cars: e.cars } });
+      }
+    } else if (e.kind === "impact") {
+      fireImpact();
+    } else if (e.kind === "setOut") {
+      scoringRef.current?.spotted?.(e.correct);
+      setOutPoints.current += e.correct ? 5 : -5;
+    } else if (e.kind === "cut") {
+      const where = e.station ? `at ${e.where}` : `on the line at ${e.where}`;
+      toast({
+        title: "Cut made",
+        description: e.underWay
+          ? `Rolling free ${where} — it coasts until it stops or meets equipment`
+          : `Left standing ${where} — bring the train up to it to couple`
+      });
     }
   };
-
-  useEffect(() => {
-    // A fresh cut is let go once it has drawn clear of the train.
-    contacts.forEach((c) => {
-      if (c.unitId && freshCut.current.has(c.unitId) && c.gap > COUPLE_FT + 2) freshCut.current.delete(c.unitId);
-    });
-    const hit = contacts.find((c) => !c.rail && c.gap <= COUPLE_FT && !freshCut.current.has(c.unitId));
-    if (!hit) return;
-    coupleUp(hit.unitId, hit.dir, hit.end);
-  }, [telemetry.mp, standing, trainOrder, broken]);
-
-  // Equipment standing on the rails is not a block across the track: the train
-  // comes up to it and the drawbar closes there. Each end of the train is held at
-  // whatever it would meet on that side, so a move either way stops at the cars
-  // instead of running through them. The sim reads this ref every frame, so the
-  // stop never lags the plan.
-  const limits = {};
-  // Each end is held at whichever comes first: equipment to couple to, or the end
-  // of the rails it can run over (points set against it, or the end of a track).
-  contacts.forEach((c) => {
-    if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
-    limits[c.dir] = { feet: c.gap, rail: !!c.rail };
-  });
-  // ...and short of the work extra, which it never couples to or runs through.
-  limitRef.current = mergeLimits(limits, limitsForExtra(train, work.units));
-
-  // Where a cut that is still rolling has to stop: up against the nearest piece of
-  // equipment on its own rails, so it comes to it and couples instead of running
-  // straight through it.
-  const coastLimits = {};
-  equipment.forEach((u) => {
-    if (u.attached || !u.v) return;
-    const way = Math.sign(u.v) * (u.pol || 1);
-    if (!way) return;
-    const reach = u.len / 2 + 2000;
-    const segs = walkRoute({ track: u.track, mp: u.mp }, way, turnouts, reach);
-    let stop = null;
-    // Points set against the cut, or the end of its rails, stop it with its end
-    // at them — not with half the car run out over the switch.
-    const walked = segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
-    if (walked < reach - 1) stop = { feet: Math.max(0, walked - u.len / 2), dir: way };
-    equipment.forEach((o) => {
-      if (o.id === u.id) return;
-      // Equipment already rolling along with this cut is not a stop: they are
-      // travelling as one string.
-      if (o.v && Math.abs(o.v - u.v) < 0.05 && (o.pol || 1) === (u.pol || 1)) return;
-      const d = distanceToUnit(segs, o);
-      if (d == null) return;
-      const gap = Math.max(0, d - u.len / 2);
-      if (stop == null || gap < stop.feet) stop = { feet: gap, dir: way };
-    });
-    if (stop) coastLimits[u.id] = stop;
-  });
-  useCoastingCuts({ setStanding, turnouts, paused: paused || !signedIn, limits: coastLimits });
-
-  // A cut that has run up against another car closes the drawbar there, and it is
-  // not one car it makes onto: the whole string the struck car is coupled to comes
-  // away with it, and the cut that struck it rolls on too. So a car set free with
-  // way on it runs into the next car, takes it on, and the pair meets the next one
-  // in turn — every car that comes in contact couples as it does so, however many
-  // there are in the string.
-  useEffect(() => {
-    const joins = {};
-    const struck = [];
-    Object.entries(standing).forEach(([id, cut]) => {
-      const carried = cut.bumped || 0;
-      if (Math.abs(carried) < 0.02) return;
-      // The bump has been read; it never counts twice.
-      struck.push(id);
-      const me = equipment.find((u) => u.id === id);
-      if (!me) return;
-      const way = Math.sign(carried) * (cut.pol || 1);
-      const nose = me.mp + (way * me.len) / 2 / 5280;
-      // The car it came up against, standing on the rails it is riding.
-      const hit = equipment.find((o) => {
-        if (o.id === id || o.attached || !standing[o.id]) return false;
-        if (trackKey(o.track) !== trackKey(cut.track)) return false;
-        return Math.abs((o.mp - (way * o.len) / 2 / 5280 - nose) * way) <= COUPLE_FT / 5280;
-      });
-      if (!hit) return;
-      // Everything already coupled to that car is part of the same piece.
-      [me, ...standingPiece(equipment, hit.id, broken)].forEach((u) => {
-        const pol = u.pol || cut.pol || 1;
-        const v = carried * (cut.pol || 1) * pol;
-        if (!joins[u.id] || Math.abs(v) > Math.abs(joins[u.id].v)) joins[u.id] = { v, pol };
-      });
-    });
-    if (!struck.length) return;
-    setStanding((s) => {
-      const next = { ...s };
-      struck.forEach((id) => {
-        if (next[id]) next[id] = { ...next[id], bumped: null };
-      });
-      Object.entries(joins).forEach(([id, j]) => {
-        if (next[id]) next[id] = { ...next[id], v: j.v, pol: j.pol };
-      });
-      return next;
-    });
-    if (Object.keys(joins).length) fireImpact();
-  }, [standing, equipment]);
 
   useEffect(() => {
     if (!coupledId) return;
@@ -716,37 +534,6 @@ export default function Game() {
   scoringRef.current = scoring;
   const score = scoring.score;
 
-  // As the train leaves a station the crew's work there is looked over: each car
-  // of its waybills left standing there is set out and judged where it stands.
-  // A car is only ever scored once a leg. Returns the points it made.
-  const judged = useRef(new Set());
-  useEffect(() => {
-    judged.current = new Set();
-  }, [runReset]);
-  const lookOverSetOuts = (key) => {
-    const found = judgeSetOuts(key, cars, placed);
-    if (!found.length) return 0;
-    let points = 0;
-    found.forEach((j) => {
-      if (judged.current.has(j.id)) return;
-      judged.current.add(j.id);
-      scoring.spotted(j.correct);
-      points += j.correct ? 5 : -5;
-    });
-    const done = new Set(found.map((j) => j.id));
-    setCars((cs) => cs.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c)));
-    return points;
-  };
-  const leftStation = useRef(stationKey);
-  useEffect(() => {
-    const prev = leftStation.current;
-    leftStation.current = stationKey;
-    if (prev && prev !== stationKey) lookOverSetOuts(prev);
-    // Only the station changing matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stationKey]);
-
-
   const combineSpottedStations = useRef(new Set());
   useEffect(() => {
     combineSpottedStations.current = new Set();
@@ -768,7 +555,9 @@ export default function Game() {
   // reads their page; closing it opens the next leg at 100 again.
   const completeLeg = (dir) => {
     // The end of the line is a station too: what was set out there counts.
-    const final = score + lookOverSetOuts(stationKey);
+    setOutPoints.current = 0;
+    yard.lookOver(yard.stationKey);
+    const final = score + setOutPoints.current;
     const at = new Date();
     setPaused(true);
     setTripReport({ dir, score: final, at });
@@ -930,87 +719,22 @@ export default function Game() {
     // A coupler tapped inside a string standing on its own opens that drawbar,
     // whether or not an engine is on the train.
     if (a && b && !a.attached && !b.attached) {
-      const nextBroken = new Set(broken).add(pairKey(aId, bId));
-      setBroken(nextBroken);
-      // The far piece is set back clear of the break, so the cut reads on the
-      // plan — unless it is still rolling, in which case it is left where it is.
-      const rear = heading * a.mp > heading * b.mp ? a : b;
-      const front = rear === a ? b : a;
-      const piece = standingPiece(placed, rear.id, nextBroken);
-      // Two cars whose drawbar is home stand on the same rail, so the piece is
-      // set clear along that rail, away from the car it was cut from — never
-      // back into it.
-      const away = Math.sign(rear.mp - front.mp) || 1;
-      const shift = Math.abs(a.v || 0) > 0.3 ? 0 : (away * CUT_GAP_FT) / 5280;
-      setStanding((s) => {
-        const next = { ...s };
-        piece.forEach((u) => {
-          if (next[u.id]) next[u.id] = { ...next[u.id], mp: next[u.id].mp + shift };
-        });
-        return next;
-      });
+      if (!yard.openStanding(aId, bId)) return;
       playCoupling();
       toast({ title: "Drawbar open", description: "Bring the engine up to either piece to pick it up" });
       base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, standing: true } });
       return;
     }
 
-    // A cut can be made anywhere on the branch, standing or under way. Out on the
-    // line its waybills are booked to the nearest station.
-    // The cut is made between two coupled units: whichever side of the coupler
-    // the engine is not on comes away, and the engine keeps the rest of its
-    // train. The engine itself can be cut off from its cars the same way.
-    const ia = trainOrder.indexOf(aId);
-    const ib = trainOrder.indexOf(bId);
-    if (ia < 0 || ib < 0 || Math.abs(ia - ib) !== 1) return;
-    const lo = Math.min(ia, ib);
-    const hi = Math.max(ia, ib);
-    const locoIdx = trainOrder.indexOf("loco");
-    if (locoIdx < 0) return;
-    const aheadOfEngine = locoIdx >= hi;
-    const piece = (aheadOfEngine ? trainOrder.slice(0, lo + 1) : trainOrder.slice(hi)).filter(
-      (id) => id !== "loco" && standing[id] == null
-    );
-    if (!piece.length) return;
-    // A cut taken off a moving train keeps the speed it had: it is set free where
-    // it stands and coasts on from there. A cut off a standing train is left a
-    // drawbar's clearance away, so the break reads on the plan and the train does
-    // not simply pick it up again on the next frame.
-    const underWay = Math.abs(telemetry.v) > 0.3;
-    const cut = {};
-    piece.forEach((id) => {
-      const where = placed.find((p) => p.id === id);
-      if (!where) return;
-      // Each car stays on the rail it is standing on — a car cut on the siding
-      // stays on the siding while the engine stands on the main — and a standing
-      // cut is set clear along that same rail, away from the engine.
-      const at = cutAway(where, underWay ? 0 : CUT_GAP_FT, turnouts);
-      cut[id] = {
-        mp: at.mp,
-        track: at.track,
-        ...(underWay ? { v: telemetry.v, pol: (telemetry.pol || 1) * (where.flip || 1) } : {})
-      };
-    });
-    if (!Object.keys(cut).length) return;
-    Object.keys(cut).forEach((id) => freshCut.current.add(id));
-    const firstCut = cut[Object.keys(cut)[0]];
-    const at = stationKey || nearestStation(firstCut.mp).key;
-    setStanding((s) => ({ ...s, ...cut }));
-    setTrainOrder((order) => order.filter((id) => !cut[id]));
+    // A cut can be made anywhere on the branch, standing or under way: whichever
+    // side of the coupler the engine is not on comes away, standing a drawbar's
+    // clearance off, or rolling on if the train was under way.
+    const sim = simHandle.current;
+    if (!sim) return;
+    const moving = Math.abs(sim.v) > 0.3;
+    if (!yard.uncouple(aId, bId, sim, turnouts)) return;
     playCoupling();
-    const waybills = piece.filter((id) => cars.some((c) => c.id === id));
-    if (waybills.length) {
-      const ids = new Set(waybills);
-      setCars((cs) => cs.map((x) => (ids.has(x.id) ? { ...x, status: "standing", location: at } : x)));
-    }
-    const where = stationKey ? `at ${STATIONS[stationKey].name}` : `on the line at MP ${firstCut.mp.toFixed(2)}`;
-    toast({
-      title: "Cut made",
-      description: underWay
-        ? `Rolling free ${where} — it coasts until it stops or meets equipment`
-        : `Left standing ${where} — bring the train up to it to couple`
-    });
-    base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: at, moving: underWay } });
+    base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: stationKey, moving } });
   };
 
   // The triggers walk the drawbars along the train and M opens the one picked.
@@ -1181,6 +905,11 @@ export default function Game() {
           />
           <CouplingFlash trigger={flashTrigger} />
           <PointBurst events={scoring.events} />
+          {work.status && (
+            <div className="pointer-events-none absolute bottom-14 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-md bg-black/80 px-3 py-1.5 text-center text-xs font-medium text-amber-200 shadow-lg">
+              {work.status}
+            </div>
+          )}
         </div>
 
         <div className="w-24 shrink-0 sm:w-28 xl:w-32">
@@ -1271,6 +1000,8 @@ export default function Game() {
       <audio ref={bellRef} src={BELL_SOUND} preload="auto" className="sr-only" />
       <audio ref={couplingRef} src={COUPLING_SOUND} preload="auto" className="sr-only" />
       <audio ref={stationLoopRef} src={STATION_MOVING_SOUND} loop preload="auto" className="sr-only" />
+      <audio ref={extraWhistleRef} src={WHISTLE_SOUND} preload="auto" className="sr-only" />
+      <audio ref={extraRumbleRef} src={STATION_MOVING_SOUND} loop preload="auto" className="sr-only" />
     </div>
   );
 }

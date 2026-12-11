@@ -3472,6 +3472,7 @@ var AB = (function(exports) {
 		let equipment = [];
 		let limits = {};
 		let stationKey = null;
+		let rev = 0;
 		function reset(dir = "west") {
 			direction = dir === "east" ? "east" : "west";
 			cars = initCars(direction);
@@ -3495,6 +3496,7 @@ var AB = (function(exports) {
 			equipment = [];
 			limits = {};
 			stationKey = null;
+			rev += 1;
 		}
 		function units() {
 			const all = [
@@ -3555,6 +3557,7 @@ var AB = (function(exports) {
 					pol: sim.pol
 				},
 				dir: sim.pol || 1,
+				slack: sim.slack,
 				turnouts,
 				standing
 			});
@@ -3562,7 +3565,9 @@ var AB = (function(exports) {
 			const near = stationInDetailRange(sim.mp, consistMp);
 			stationKey = near ? near.key : null;
 			const waiting = spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey));
+			const before = equipment.length;
 			equipment = [...placed, ...waiting];
+			if (equipment.length !== before) rev += 1;
 		}
 		function coupleUp(id, dir, end, pol) {
 			const string = standingPiece(equipment, id, broken);
@@ -3581,11 +3586,14 @@ var AB = (function(exports) {
 				status: "onboard",
 				location: null
 			} : c);
+			rev += 1;
 			events({
 				kind: "couple",
 				id,
 				closing,
 				cars: string.length,
+				waybills: [...picked],
+				type: string[0].type,
 				speed: now - approach.t < 3 ? approach.v : 0
 			});
 		}
@@ -3660,6 +3668,7 @@ var AB = (function(exports) {
 					pol: j.pol
 				};
 			});
+			if (struck.length) rev += 1;
 			if (Object.keys(joins).length) events({ kind: "impact" });
 		}
 		function lookOver(key) {
@@ -3674,11 +3683,14 @@ var AB = (function(exports) {
 					correct: j.correct
 				});
 			});
-			if (done.size) cars = cars.map((c) => done.has(c.id) ? {
-				...c,
-				status: "delivered",
-				location: c.dest
-			} : c);
+			if (done.size) {
+				cars = cars.map((c) => done.has(c.id) ? {
+					...c,
+					status: "delivered",
+					location: c.dest
+				} : c);
+				rev += 1;
+			}
 			return found;
 		}
 		return {
@@ -3703,6 +3715,15 @@ var AB = (function(exports) {
 			},
 			get direction() {
 				return direction;
+			},
+			get equipment() {
+				return equipment;
+			},
+			get broken() {
+				return broken;
+			},
+			get rev() {
+				return rev;
 			},
 			consistFt,
 			coupledCount: () => coupledIds().length,
@@ -3743,6 +3764,7 @@ var AB = (function(exports) {
 						v: u.v,
 						bumped: u.bumped || null
 					};
+					rev += 1;
 				});
 				lay(sim, turnouts);
 				joinStruck();
@@ -3799,11 +3821,35 @@ var AB = (function(exports) {
 					location: at
 				} : x);
 				lay(sim, turnouts);
+				rev += 1;
 				events({
 					kind: "cut",
 					underWay,
+					at,
+					station: !!stationKey,
 					where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}`
 				});
+				return true;
+			},
+			openStanding(aId, bId) {
+				const a = placed.find((u) => u.id === aId);
+				const b = placed.find((u) => u.id === bId);
+				if (!a || !b || a.attached || b.attached) return false;
+				broken = new Set(broken).add(pairKey(aId, bId));
+				const loco = placed.find((u) => u.id === "loco");
+				const far = (u) => loco ? Math.abs(u.mp - loco.mp) : u.mp;
+				const rear = far(a) > far(b) ? a : b;
+				const front = rear === a ? b : a;
+				const piece = standingPiece(placed, rear.id, broken);
+				const away = Math.sign(rear.mp - front.mp) || 1;
+				const shift = Math.abs(a.v || 0) > MOVING_MPH ? 0 : away * 8 / 5280;
+				piece.forEach((u) => {
+					if (standing[u.id]) standing[u.id] = {
+						...standing[u.id],
+						mp: standing[u.id].mp + shift
+					};
+				});
+				rev += 1;
 				return true;
 			},
 			everything() {
@@ -4444,7 +4490,12 @@ var AB = (function(exports) {
 		const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
 		const reg = REGULAR[leg] || REGULAR.west;
 		const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
-		const lines = [`No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`, byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`];
+		const expect = formatClock(Math.round(pick.target));
+		const lines = [
+			`No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
+			byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`,
+			...byTime ? [] : [`Dispatcher: expect it about ${expect}.`]
+		];
 		return {
 			leg,
 			kind: pick.kind,
@@ -4466,6 +4517,7 @@ var AB = (function(exports) {
 				lines,
 				extraName,
 				timeLabel: byTime ? formatClock(until.minutes) : void 0,
+				expect,
 				regular: reg.no,
 				direction: reg.word,
 				hungAt: hookStations(regularMp, legDir, pick.key)
@@ -4500,7 +4552,9 @@ var AB = (function(exports) {
 			mph: 0,
 			met: false,
 			phase: "waiting",
-			notes: []
+			notes: [],
+			sounds: [],
+			nearFt: Infinity
 		};
 		function trackAt(mp) {
 			if (viaSiding && mp >= lo && mp <= hi) return siding.id;
@@ -4529,9 +4583,22 @@ var AB = (function(exports) {
 			});
 			return room;
 		}
+		function distanceFrom(regular) {
+			const engine = regular.units.find((u) => u.id === "loco");
+			if (!engine || !units().length) return Infinity;
+			const tail = state.head - dir * plan.extraFt / FT;
+			const lo = Math.min(state.head, tail);
+			const hi = Math.max(state.head, tail);
+			if (engine.mp >= lo && engine.mp <= hi) return 0;
+			return Math.min(Math.abs(engine.mp - lo), Math.abs(engine.mp - hi)) * FT;
+		}
 		function step(seconds, clockMinutes, regular) {
 			state.notes = [];
-			if (state.phase === "gone" || state.phase === "done") return state;
+			state.sounds = [];
+			if (state.phase === "gone" || state.phase === "done") {
+				state.nearFt = Infinity;
+				return state;
+			}
 			if (state.phase === "waiting") {
 				if (clockMinutes < plan.start.minutes) return state;
 				state.phase = "running";
@@ -4565,7 +4632,36 @@ var AB = (function(exports) {
 				state.phase = endsAtLP ? "done" : "gone";
 				state.mph = 0;
 			}
+			const near = distanceFrom(regular);
+			const closing = near < state.nearFt;
+			if (state.phase === "running" && state.mph > 2 && closing) {
+				if (!state.whistledFar && near < 1300) {
+					state.whistledFar = true;
+					state.sounds.push("whistle-far");
+				} else if (!state.whistledBy && near < 150) {
+					state.whistledBy = true;
+					state.sounds.push("whistle-near");
+				}
+			}
+			state.nearFt = near;
 			return state;
+		}
+		function status(clockMinutes) {
+			const name = plan.extraName;
+			if (state.phase === "gone" || state.phase === "done") return null;
+			if (state.cleared) return `${name} has passed ${st.name}.`;
+			if (state.phase === "waiting") {
+				const from = dir < 0 ? "Larrabee's Point" : "Leicester Junction";
+				const leaves = Math.max(plan.start.minutes, clockMinutes);
+				return `${name} leaves ${from} at ${formatClock(Math.round(leaves))} · due at ${st.name} about ${formatClock(Math.round(plan.target))}`;
+			}
+			if (state.standing && !state.met && Math.abs(state.head - holdAt) * FT < 30) {
+				const track = plan.regularTrack === "siding" ? "siding" : "main track";
+				return `${name} is waiting at ${st.name} for No. ${plan.order.regular} to stand clear on the ${track}`;
+			}
+			const where = `MP ${state.head.toFixed(1)} · ${Math.round(state.mph)} mph`;
+			if ((st.mp - state.head) * dir > .01) return `${name} · ${where} · about ${Math.max(1, Math.round(travelMinutes(state.head, st.mp)))} min to ${st.name}`;
+			return `${name} · ${where} · going by ${st.name}`;
 		}
 		function units() {
 			if (state.phase === "gone") return [];
@@ -4591,7 +4687,8 @@ var AB = (function(exports) {
 			plan,
 			state,
 			step,
-			units
+			units,
+			status
 		};
 	}
 	function createOrderWatch(plan) {
@@ -4731,6 +4828,7 @@ var AB = (function(exports) {
 	var book = [];
 	var orderDate = summerDate();
 	var notes = [];
+	var extraSounds = [];
 	var setBack = false;
 	var testRng = null;
 	var rate = 1;
@@ -4879,6 +4977,7 @@ var AB = (function(exports) {
 					others: yard.everything().filter((u) => !u.attached)
 				});
 				notes.push(...work.extra.state.notes);
+				extraSounds.push(...work.extra.state.sounds);
 			}
 		}
 		watchOrder(lastMp, sim.mp);
@@ -4932,6 +5031,10 @@ var AB = (function(exports) {
 			})),
 			happened: happened.splice(0).map((e) => e.kind),
 			notes: notes.splice(0),
+			extra: work && work.picked ? work.extra.status(clock) || "" : "",
+			extraNear: work && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
+			extraMph: work ? work.extra.state.mph : 0,
+			extraSounds: extraSounds.splice(0),
 			hooks: work && !work.picked ? work.plan.order.hungAt : [],
 			setBack: takeSetBack(),
 			...pose()
@@ -5097,7 +5200,9 @@ var AB = (function(exports) {
 			whistle: WHISTLE_SOUND,
 			bell: BELL_SOUND,
 			coupling: COUPLING_SOUND,
-			working: STATION_MOVING_SOUND
+			working: STATION_MOVING_SOUND,
+			extraWhistle: WHISTLE_SOUND,
+			extraWorking: STATION_MOVING_SOUND
 		};
 	}
 	function travelDir(reverser) {

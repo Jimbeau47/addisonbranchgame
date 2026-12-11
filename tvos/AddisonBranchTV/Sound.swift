@@ -24,7 +24,7 @@ final class Sound {
                 }
                 p.enableRate = true
                 p.prepareToPlay()
-                if name == "working" { p.numberOfLoops = -1 }
+                if name == "working" || name == "extraWorking" { p.numberOfLoops = -1 }
                 self?.queue.async { self?.players[name] = p }
             }.resume()
         }
@@ -51,6 +51,31 @@ final class Sound {
             p.stop()
             p.currentTime = 0
             p.play()
+        }
+    }
+
+    /// The work extra's whistle, a touch lower than our own, quieter far off.
+    func extraWhistle(volume: Float) {
+        queue.async { [self] in
+            guard let p = players["extraWhistle"] else { return }
+            p.stop()
+            p.currentTime = 0
+            p.rate = 0.92
+            p.volume = volume
+            p.play()
+        }
+    }
+
+    /// The work extra's engine going by: louder the nearer it is, silent at 0.
+    func extraRumble(volume: Float) {
+        queue.async { [self] in
+            guard let p = players["extraWorking"] else { return }
+            if volume < 0.02 {
+                if p.isPlaying { p.stop() }
+                return
+            }
+            p.volume = min(1, volume)
+            if !p.isPlaying { p.play() }
         }
     }
 

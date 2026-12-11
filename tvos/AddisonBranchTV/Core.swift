@@ -18,6 +18,13 @@ struct Pose {
     var notes: [String] = []
     /// The stations whose train order hooks hold an order for the train.
     var hooks: [String] = []
+    /// Once the order is in the book: where the work extra is (empty otherwise),
+    /// how far it is from the engine in feet (-1 when it is not on the rails),
+    /// its speed, and its whistle this frame ("whistle-far", "whistle-near").
+    var extra = ""
+    var extraNear = -1.0
+    var extraMph = 0.0
+    var extraSounds: [String] = []
     /// The train was set back at the meeting station for running against its order.
     var setBack = false
 }
@@ -76,6 +83,10 @@ final class Core {
             happened: (r.forProperty("happened").toArray() as? [String]) ?? [],
             notes: (r.forProperty("notes").toArray() as? [String]) ?? [],
             hooks: (r.forProperty("hooks").toArray() as? [String]) ?? [],
+            extra: r.forProperty("extra").toString(),
+            extraNear: num("extraNear"),
+            extraMph: num("extraMph"),
+            extraSounds: (r.forProperty("extraSounds").toArray() as? [String]) ?? [],
             setBack: r.forProperty("setBack").toBool()
         )
     }

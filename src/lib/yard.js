@@ -5,8 +5,9 @@
 // rolling; and the drawbar closing when the engine — or a rolling cut — comes up
 // to a car. Nothing ever lifts a car on or off the train: the engine moves it.
 //
-// It follows src/pages/Game.jsx piece by piece; the web game still keeps its own
-// copy of these rules in that page.
+// Both games run these rules: the web game's train loop (src/hooks/useTrainSim.js)
+// and the Apple TV core (tvos/core/entry.js) each lay the yard out before the
+// engine moves and settle it after, every frame.
 import { initCars, STATIONS, nearestStation } from "@/data/branch";
 import { pickCaboose } from "@/data/freightCars";
 import { stepCoast } from "@/lib/trainSim";
@@ -31,7 +32,8 @@ import { judgeSetOuts } from "@/lib/setOuts";
 const MOVING_MPH = 0.3;
 
 // `events` hears what happens: { kind: "couple", speed, closing, id, cars }
-// { kind: "cut", underWay, where } { kind: "impact" } { kind: "setOut", id, correct }.
+// { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", id, correct }.
+// `rev` counts every change to the cars, so a screen knows when to draw them again.
 export function createYard({ events = () => {} } = {}) {
   let cars = [];
   let caboose = null;
@@ -50,6 +52,7 @@ export function createYard({ events = () => {} } = {}) {
   let equipment = [];
   let limits = {};
   let stationKey = null;
+  let rev = 0;
 
   function reset(dir = "west") {
     direction = dir === "east" ? "east" : "west";
@@ -66,6 +69,7 @@ export function createYard({ events = () => {} } = {}) {
     equipment = [];
     limits = {};
     stationKey = null;
+    rev += 1;
   }
 
   // Everything on the rails in train order, then the cuts by where they were left.
@@ -110,12 +114,23 @@ export function createYard({ events = () => {} } = {}) {
   }
 
   function lay(sim, turnouts) {
-    placed = placeUnits(units(), { path: sim.path, head: { track: sim.track, mp: sim.mp, pol: sim.pol }, dir: sim.pol || 1, turnouts, standing });
+    placed = placeUnits(units(), {
+      path: sim.path,
+      head: { track: sim.track, mp: sim.mp, pol: sim.pol },
+      dir: sim.pol || 1,
+      slack: sim.slack,
+      turnouts,
+      standing
+    });
     const consistMp = placed.filter((u) => u.attached).reduce((sum, u) => sum + u.len, 0) / 5280;
     const near = stationInDetailRange(sim.mp, consistMp);
     stationKey = near ? near.key : null;
     const waiting = spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey));
+    const before = equipment.length;
     equipment = [...placed, ...waiting];
+    // A fresh layout — the first one, or the cars of a new station come into
+    // view — is a change to draw, even with the train standing.
+    if (equipment.length !== before) rev += 1;
   }
 
   // Bringing the train up to a cut closes the drawbar: the car and everything
@@ -133,7 +148,16 @@ export function createYard({ events = () => {} } = {}) {
     trainOrder = aheadOfEngine ? [...made].reverse().concat(rest) : [...rest, ...made];
     const picked = new Set(string.map((u) => u.waybill).filter(Boolean));
     cars = cars.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c));
-    events({ kind: "couple", id, closing, cars: string.length, speed: now - approach.t < 3 ? approach.v : 0 });
+    rev += 1;
+    events({
+      kind: "couple",
+      id,
+      closing,
+      cars: string.length,
+      waybills: [...picked],
+      type: string[0].type,
+      speed: now - approach.t < 3 ? approach.v : 0
+    });
   }
 
   // Where each rolling cut has to stop: the end of its rails or the next car.
@@ -191,6 +215,7 @@ export function createYard({ events = () => {} } = {}) {
     Object.entries(joins).forEach(([id, j]) => {
       if (standing[id]) standing[id] = { ...standing[id], v: j.v, pol: j.pol };
     });
+    if (struck.length) rev += 1;
     if (Object.keys(joins).length) events({ kind: "impact" });
   }
 
@@ -203,7 +228,10 @@ export function createYard({ events = () => {} } = {}) {
       judged.add(j.id);
       events({ kind: "setOut", id: j.id, correct: j.correct });
     });
-    if (done.size) cars = cars.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c));
+    if (done.size) {
+      cars = cars.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c));
+      rev += 1;
+    }
     return found;
   }
 
@@ -231,6 +259,17 @@ export function createYard({ events = () => {} } = {}) {
     get direction() {
       return direction;
     },
+    // Everything on the rails about the train: its own units, the cuts, and the
+    // cars waiting at the station it is working.
+    get equipment() {
+      return equipment;
+    },
+    get broken() {
+      return broken;
+    },
+    get rev() {
+      return rev;
+    },
     consistFt,
     coupledCount: () => coupledIds().length,
     drawbars,
@@ -255,6 +294,7 @@ export function createYard({ events = () => {} } = {}) {
         const u = { mp: cut.mp, track: cut.track, pol: cut.pol || 1, v: cut.v };
         stepCoast(u, dt, turnouts, stops[id] || null);
         standing[id] = { ...cut, mp: u.mp, track: u.track, pol: u.pol, v: u.v, bumped: u.bumped || null };
+        rev += 1;
       });
       lay(sim, turnouts);
       joinStruck();
@@ -306,7 +346,38 @@ export function createYard({ events = () => {} } = {}) {
       const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
       if (billed.size) cars = cars.map((x) => (billed.has(x.id) ? { ...x, status: "standing", location: at } : x));
       lay(sim, turnouts);
-      events({ kind: "cut", underWay, where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}` });
+      rev += 1;
+      events({
+        kind: "cut",
+        underWay,
+        at,
+        station: !!stationKey,
+        where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}`
+      });
+      return true;
+    },
+    // Open a drawbar inside a string standing on its own, so a cut made there
+    // holds when the engine comes back for one piece of it. The piece farther
+    // from the engine is set back clear of the break, unless it is still rolling,
+    // so the near piece is never shoved into the engine and coupled again.
+    openStanding(aId, bId) {
+      const a = placed.find((u) => u.id === aId);
+      const b = placed.find((u) => u.id === bId);
+      if (!a || !b || a.attached || b.attached) return false;
+      broken = new Set(broken).add(pairKey(aId, bId));
+      const loco = placed.find((u) => u.id === "loco");
+      const far = (u) => (loco ? Math.abs(u.mp - loco.mp) : u.mp);
+      const rear = far(a) > far(b) ? a : b;
+      const front = rear === a ? b : a;
+      const piece = standingPiece(placed, rear.id, broken);
+      // Two cars whose drawbar is home stand on the same rail, so the piece is set
+      // clear along that rail, away from the car it was cut from.
+      const away = Math.sign(rear.mp - front.mp) || 1;
+      const shift = Math.abs(a.v || 0) > MOVING_MPH ? 0 : (away * CUT_GAP_FT) / 5280;
+      piece.forEach((u) => {
+        if (standing[u.id]) standing[u.id] = { ...standing[u.id], mp: standing[u.id].mp + shift };
+      });
+      rev += 1;
       return true;
     },
     // Every car on the branch, for drawing: the train, the cuts, and the cars

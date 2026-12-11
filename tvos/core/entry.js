@@ -68,6 +68,7 @@ let work = null;
 let book = [];
 let orderDate = summerDate();
 let notes = [];
+let extraSounds = [];
 // The train has just been set back at the meeting station, for the app to
 // close the throttle.
 let setBack = false;
@@ -213,6 +214,7 @@ export function step(dt, throttle, brake, reverser) {
       const train = yard.placed.filter((u) => u.attached);
       work.extra.step(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) });
       notes.push(...work.extra.state.notes);
+      extraSounds.push(...work.extra.state.sounds);
     }
   }
   watchOrder(lastMp, sim.mp);
@@ -260,6 +262,12 @@ export function step(dt, throttle, brake, reverser) {
     events: events.map((e) => ({ points: e.points, label: e.label })),
     happened: happened.splice(0).map((e) => e.kind),
     notes: notes.splice(0),
+    // Once the order is in the book: where the extra is, how near it is to the
+    // engine in feet and how fast it is going, and its whistle this frame.
+    extra: work && work.picked ? work.extra.status(clock) || "" : "",
+    extraNear: work && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
+    extraMph: work ? work.extra.state.mph : 0,
+    extraSounds: extraSounds.splice(0),
     hooks: work && !work.picked ? work.plan.order.hungAt : [],
     setBack: takeSetBack(),
     ...pose()
@@ -413,7 +421,15 @@ export function startScore() {
 
 // The run's sounds, the same recordings the web game plays.
 export function sounds() {
-  return { whistle: WHISTLE_SOUND, bell: BELL_SOUND, coupling: COUPLING_SOUND, working: STATION_MOVING_SOUND };
+  return {
+    whistle: WHISTLE_SOUND,
+    bell: BELL_SOUND,
+    coupling: COUPLING_SOUND,
+    working: STATION_MOVING_SOUND,
+    // The work extra's own whistle and engine, heard as it comes by.
+    extraWhistle: WHISTLE_SOUND,
+    extraWorking: STATION_MOVING_SOUND
+  };
 }
 
 // The way the engine is going along the mileposts: its motion, or the way the

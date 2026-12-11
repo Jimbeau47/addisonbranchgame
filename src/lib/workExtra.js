@@ -208,9 +208,13 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
   const reg = REGULAR[leg] || REGULAR.west;
   const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
+  // An order to hold until the extra has passed names no time, so the dispatcher
+  // adds when it is looked for.
+  const expect = formatClock(Math.round(pick.target));
   const lines = [
     `No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
-    byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`
+    byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`,
+    ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
   ];
   return {
     leg,
@@ -233,6 +237,7 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       lines,
       extraName,
       timeLabel: byTime ? formatClock(until.minutes) : undefined,
+      expect,
       regular: reg.no,
       direction: reg.word,
       // Hung at every station from the next one ahead up to the meeting station.
@@ -292,7 +297,11 @@ export function createWorkExtra(plan) {
     met: false,
     phase: "waiting",
     // Word for the crew: the extra coming up to the station, standing, clear.
-    notes: []
+    notes: [],
+    // What it sounds this step ("whistle-far", "whistle-near"), and how far it is from the regular's
+    // engine in feet, for the passing sound.
+    sounds: [],
+    nearFt: Infinity
   };
 
   // The rails the extra uses at a milepost: the passing track it meets on (when
@@ -334,9 +343,25 @@ export function createWorkExtra(plan) {
     return room;
   }
 
+  // How far the regular's engine is from the nearest end of the extra, in feet:
+  // nothing while the extra is not on the branch's rails.
+  function distanceFrom(regular) {
+    const engine = regular.units.find((u) => u.id === "loco");
+    if (!engine || !units().length) return Infinity;
+    const tail = state.head - (dir * plan.extraFt) / FT;
+    const lo = Math.min(state.head, tail);
+    const hi = Math.max(state.head, tail);
+    if (engine.mp >= lo && engine.mp <= hi) return 0;
+    return Math.min(Math.abs(engine.mp - lo), Math.abs(engine.mp - hi)) * FT;
+  }
+
   function step(seconds, clockMinutes, regular) {
     state.notes = [];
-    if (state.phase === "gone" || state.phase === "done") return state;
+    state.sounds = [];
+    if (state.phase === "gone" || state.phase === "done") {
+      state.nearFt = Infinity;
+      return state;
+    }
     if (state.phase === "waiting") {
       if (clockMinutes < plan.start.minutes) return state;
       state.phase = "running";
@@ -372,7 +397,44 @@ export function createWorkExtra(plan) {
       state.phase = endsAtLP ? "done" : "gone";
       state.mph = 0;
     }
+    // The extra whistles once as it comes up to the regular, and again as its
+    // engine draws by it.
+    const near = distanceFrom(regular);
+    const closing = near < state.nearFt;
+    if (state.phase === "running" && state.mph > 2 && closing) {
+      if (!state.whistledFar && near < 1300) {
+        state.whistledFar = true;
+        state.sounds.push("whistle-far");
+      } else if (!state.whistledBy && near < 150) {
+        state.whistledBy = true;
+        state.sounds.push("whistle-near");
+      }
+    }
+    state.nearFt = near;
     return state;
+  }
+
+  // A line for the crew holding the order: where the extra is and when it should
+  // be by. Null once it has left the branch or tied up.
+  function status(clockMinutes) {
+    const name = plan.extraName;
+    if (state.phase === "gone" || state.phase === "done") return null;
+    if (state.cleared) return `${name} has passed ${st.name}.`;
+    if (state.phase === "waiting") {
+      const from = dir < 0 ? "Larrabee's Point" : "Leicester Junction";
+      const leaves = Math.max(plan.start.minutes, clockMinutes);
+      return `${name} leaves ${from} at ${formatClock(Math.round(leaves))} · due at ${st.name} about ${formatClock(Math.round(plan.target))}`;
+    }
+    if (state.standing && !state.met && Math.abs(state.head - holdAt) * FT < 30) {
+      const track = plan.regularTrack === "siding" ? "siding" : "main track";
+      return `${name} is waiting at ${st.name} for No. ${plan.order.regular} to stand clear on the ${track}`;
+    }
+    const where = `MP ${state.head.toFixed(1)} · ${Math.round(state.mph)} mph`;
+    if ((st.mp - state.head) * dir > 0.01) {
+      const min = Math.max(1, Math.round(travelMinutes(state.head, st.mp)));
+      return `${name} · ${where} · about ${min} min to ${st.name}`;
+    }
+    return `${name} · ${where} · going by ${st.name}`;
   }
 
   function units() {
@@ -390,7 +452,7 @@ export function createWorkExtra(plan) {
     return out;
   }
 
-  return { plan, state, step, units };
+  return { plan, state, step, units, status };
 }
 
 // Keeps the regular to the order once it is in the book. step() answers with a

@@ -50,6 +50,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var zoom: Float = 1
     /// The card naming the next switch ahead, and what it last said.
     private let switchCard = PaddedLabel()
+    /// Where the work extra is, while its order is in the book.
+    private let extraCard = PaddedLabel()
     private var switchShown = ""
     private var ahead: Core.SwitchAhead?
     /// Paused: the train, the clock and the work extra all stand still.
@@ -654,6 +656,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         switchCard.isHidden = true
         switchCard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(switchCard)
+        extraCard.numberOfLines = 0
+        extraCard.font = UIFont.systemFont(ofSize: 26, weight: .semibold)
+        extraCard.textColor = UIColor(red: 1.0, green: 0.86, blue: 0.55, alpha: 1)
+        extraCard.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        extraCard.layer.cornerRadius = 12
+        extraCard.clipsToBounds = true
+        extraCard.isHidden = true
+        extraCard.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(extraCard)
         let pt = NSMutableAttributedString(string: "PAUSED\n", attributes: [.font: UIFont.systemFont(ofSize: 64, weight: .heavy), .foregroundColor: UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1)])
         pt.append(NSAttributedString(string: "The train, the clock and the other train are all held.\nClick the centre (or Play/Pause, A, Return) to carry on.\nMenu again goes to the Apple TV home screen; the run waits here.",
                                      attributes: [.font: UIFont.systemFont(ofSize: 28, weight: .medium), .foregroundColor: UIColor(red: 0.13, green: 0.10, blue: 0.06, alpha: 1)]))
@@ -675,6 +686,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             switchCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             switchCard.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -200),
             switchCard.widthAnchor.constraint(lessThanOrEqualToConstant: 620),
+            extraCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            extraCard.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -200),
+            extraCard.widthAnchor.constraint(lessThanOrEqualToConstant: 820),
             strip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             strip.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -180),
             strip.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -50),
@@ -784,6 +798,16 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         if p.happened.contains("couple") { flash("Drawbar closed") }
         if let n = p.notes.last { flash(n, for: 6) }
+        // The work extra heard as it comes by: its whistle, and its engine louder
+        // the nearer it is, a murmur while it stands.
+        for s in p.extraSounds { sound.extraWhistle(volume: s == "whistle-near" ? 0.9 : 0.4) }
+        var extraLoud: Float = 0
+        if !paused, p.extraNear >= 0, p.extraNear < 1500 {
+            let v = Float(pow((1500 - p.extraNear) / 1500, 2) * 0.9)
+            extraLoud = abs(p.extraMph) > 1 ? v : v * 0.35
+        }
+        sound.extraRumble(volume: extraLoud)
+        let extraText = p.extra
         syncModels()
         let stripOut = crewOpen
         var crew: Crew? = stripOut ? core.crew() : nil
@@ -925,6 +949,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             if let switchText {
                 self.switchCard.attributedText = switchText
                 self.switchCard.isHidden = switchText == nil
+            }
+            if self.extraCard.text != extraText {
+                self.extraCard.text = extraText
+                self.extraCard.isHidden = extraText.isEmpty
             }
         }
     }

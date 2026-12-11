@@ -7,18 +7,31 @@ import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt } from "@/li
 //  - onPickup(stationKey) when the regular takes the order off a hook,
 //  - onBreach(place) when the regular runs out of the meeting station against
 //    it, with where the train must be put back,
-//  - onNote(text) for word of the extra (coming up, waiting, passed).
-// Returns the extra's units on the rails and the stations whose hooks carry the
-// order still.
-export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, mph, others, mp, onPickup, onBreach, onNote }) {
+//  - onNote(text) for word of the extra (coming up, waiting, passed),
+//  - onSound(name) when the extra sounds ("whistle-far", "whistle-near").
+// Returns the extra's units on the rails, the stations whose hooks carry the
+// order still, and — once the order is in the book — `status`, a line saying
+// where the extra is, with `nearFt`, how far it is from the regular's engine.
+export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, mph, others, mp, onPickup, onBreach, onNote, onSound }) {
   const stateRef = useRef(null);
   const live = useRef({});
-  live.current = { clock, running, timeScale, train, mph, others, onPickup, onBreach, onNote };
-  const [snap, setSnap] = useState({ units: [], hooks: [], plan: null });
+  live.current = { clock, running, timeScale, train, mph, others, onPickup, onBreach, onNote, onSound };
+  const [snap, setSnap] = useState({ units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0 });
 
   const publish = () => {
     const s = stateRef.current;
-    setSnap(s ? { units: s.extra.units(), hooks: s.picked ? [] : s.plan.order.hungAt, plan: s.plan } : { units: [], hooks: [], plan: null });
+    setSnap(
+      s
+        ? {
+            units: s.extra.units(),
+            hooks: s.picked ? [] : s.plan.order.hungAt,
+            plan: s.plan,
+            status: s.picked ? s.extra.status(live.current.clock) : null,
+            nearFt: s.extra.state.nearFt,
+            mph: s.extra.state.mph
+          }
+        : { units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0 }
+    );
   };
 
   // A fresh plan for every run.
@@ -41,6 +54,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
       if (s && c.running) {
         s.extra.step(dt * c.timeScale, c.clock, { units: c.train, mph: c.mph, others: c.others });
         s.extra.state.notes.forEach((n) => c.onNote?.(n));
+        s.extra.state.sounds.forEach((n) => c.onSound?.(n));
         acc += dt;
         if (acc >= 0.1) {
           acc = 0;
