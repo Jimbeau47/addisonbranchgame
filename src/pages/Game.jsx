@@ -15,7 +15,9 @@ import { createYard } from "@/lib/yard";
 import { switchFouled } from "@/lib/switchFouling";
 import { nextTurnout } from "@/lib/switchLine";
 import { unitLen } from "@/lib/consistUnits";
-import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
+import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
+import { createEngineSound } from "@/lib/engineSound";
+import { inYardLimits } from "@/data/branchLandmarks";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";
 import ControllerLayoutOverlay from "@/components/sim/ControllerLayoutOverlay";
@@ -150,7 +152,6 @@ export default function Game() {
 
   const whistleRef = useRef(null);
   const extraWhistleRef = useRef(null);
-  const bellRef = useRef(null);
   const couplingRef = useRef(null);
   // A coupling is heard long after the crew's last tap — the drawbar closes when
   // the train runs up to a cut — and browsers only let a sound start from a tap or
@@ -205,10 +206,10 @@ export default function Game() {
   // leaving the cab does the same, so no clip plays on over a screen it belongs to.
   useEffect(() => {
     if (soundOn) return;
-    stopAllClips([whistleRef.current, bellRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]);
+    stopAllClips([whistleRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]);
   }, [soundOn]);
   useEffect(
-    () => () => stopAllClips([whistleRef.current, bellRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]),
+    () => () => stopAllClips([whistleRef.current, couplingRef.current, extraWhistleRef.current, extraRumbleRef.current]),
     []
   );
 
@@ -269,24 +270,34 @@ export default function Game() {
   });
   const orderDate = useMemo(() => summerDate(), [runReset]);
 
-  // Working a station on the track diagram, the engine's own recording runs on a
-  // loop: it starts when the wheels turn, stops when they stop, and is silenced
-  // with the rest of the run's sound.
-  const stationLoopRef = useRef(null);
+  // The engine's working sound: the crew's chuff-and-bell recording on a seamless
+  // loop while the train moves inside yard limits, the exhaust beats alone out
+  // on the line, quickening with the speed — in every view, and silent with the
+  // rest of the run's sound.
+  const engineSound = useRef(null);
   useEffect(() => {
-    const el = stationLoopRef.current;
-    if (!el) return;
-    if (view === "station" && moving && soundOn) {
-      el.play().catch(() => {});
-      return;
-    }
-    el.pause();
-    try {
-      el.currentTime = 0;
-    } catch {
-      // Nothing to rewind.
-    }
-  }, [view, moving, soundOn]);
+    const es = createEngineSound(STATION_MOVING_SOUND);
+    engineSound.current = es;
+    // The browser lets sound start only after a click or a key.
+    const wake = () => es.resume();
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+      es.stop();
+    };
+  }, []);
+  useEffect(() => {
+    engineSound.current?.update({
+      on: soundOn && signedIn && !paused,
+      moving,
+      inYard: inYardLimits(telemetry.mp),
+      mph: telemetry.v,
+      throttle,
+      timeScale
+    });
+  }, [soundOn, signedIn, paused, moving, telemetry.mp, telemetry.v, throttle, timeScale]);
 
   // The way the rails really run under the engine. On the wye a train crosses onto
   // track whose mileposts run the other way, so the consist trails the engine the
@@ -666,10 +677,6 @@ export default function Game() {
     if (!soundOn) return;
     restartClip(whistleRef.current, timeScale);
   };
-  const playBell = () => {
-    if (!soundOn) return;
-    playClip(bellRef.current, "bell", 300);
-  };
   const toggleSound = () => setSoundOn((s) => !s);
 
   // Held steady so the station plan's switches are not rebuilt on every frame.
@@ -837,7 +844,6 @@ export default function Game() {
     lineSwitch,
     pickCoupler,
     onWhistle: playWhistle,
-    onBell: playBell,
     onTimetable: () => togglePaper("timetable"),
     onTrainOrders: () => togglePaper("orders"),
     onWaybills: () => togglePaper("waybills"),
@@ -890,9 +896,7 @@ export default function Game() {
             paused={paused}
             setPaused={setPaused}
             gamepad={gamepad}
-            soundOn={soundOn}
             onWhistle={playWhistle}
-            onBell={playBell}
           />
         </div>
 
@@ -1024,9 +1028,7 @@ export default function Game() {
       <ControllerLayoutOverlay open={layoutOpen} onClose={() => setLayoutOpen(false)} />
 
       <audio ref={whistleRef} src={WHISTLE_SOUND} preload="auto" className="sr-only" />
-      <audio ref={bellRef} src={BELL_SOUND} preload="auto" className="sr-only" />
       <audio ref={couplingRef} src={COUPLING_SOUND} preload="auto" className="sr-only" />
-      <audio ref={stationLoopRef} src={STATION_MOVING_SOUND} loop preload="auto" className="sr-only" />
       <audio ref={extraWhistleRef} src={WHISTLE_SOUND} preload="auto" className="sr-only" />
       <audio ref={extraRumbleRef} src={STATION_MOVING_SOUND} loop preload="auto" className="sr-only" />
     </div>

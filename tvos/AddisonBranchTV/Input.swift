@@ -4,12 +4,12 @@ import GameController
 //
 // Gamepad: right trigger opens the throttle, left trigger applies the brake,
 // D-pad / left stick up and down notch the throttle lever, A throws the next
-// switch ahead, B flips the reverser, X blows the whistle, Y rings the bell, the
-// shoulder buttons change the view.
+// switch ahead, B flips the reverser, X blows the whistle, the shoulder
+// buttons change the view. There is no bell: it rings by itself in yard limits.
 // Siri Remote: click up/down notches the throttle lever (down past closed is the
 // brake), left/right changes the view, a click of the centre blows the whistle
 // and holding it throws the switch ahead, a press of Play/Pause flips the
-// reverser and holding it rings the bell.
+// reverser.
 final class Input {
     private(set) var lever: Float = 0      // throttle lever, 0...1
     private(set) var reverser = 1          // 1 forward, -1 reverse
@@ -17,7 +17,6 @@ final class Input {
     var onCamera: ((Int) -> Void)?
     var onReverser: ((Int) -> Void)?
     var onWhistle: (() -> Void)?
-    var onBell: (() -> Void)?
     var onDocuments: (() -> Void)?
     /// Change the rate of time, 1× or 3×.
     var onRate: (() -> Void)?
@@ -78,7 +77,6 @@ final class Input {
 
     func throwSwitch() { if isHeld?() != true { once("throw") { onThrow?() } } }
     func whistle() { once("whistle") { onWhistle?() } }
-    func bell() { once("bell") { onBell?() } }
 
     func flipReverser() {
         if isHeld?() == true { return }
@@ -108,7 +106,6 @@ final class Input {
             g.leftThumbstickButton?.pressedChangedHandler = pressed { [weak self] in self?.onCrew?() }
             g.rightThumbstickButton?.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
             g.buttonX.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
-            g.buttonY.pressedChangedHandler = pressed { [weak self] in self?.bell() }
             g.buttonOptions?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
         }
         // The Siri Remote's buttons are read as UIKit presses, where a click can be
@@ -121,7 +118,6 @@ final class Input {
         k.button(forKeyCode: .keyR)?.pressedChangedHandler = pressed { [weak self] in self?.flipReverser() }
         k.button(forKeyCode: .keyC)?.pressedChangedHandler = pressed { [weak self] in self?.onCamera?(1) }
         k.button(forKeyCode: .keyQ)?.pressedChangedHandler = pressed { [weak self] in self?.whistle() }
-        k.button(forKeyCode: .keyE)?.pressedChangedHandler = pressed { [weak self] in self?.bell() }
         k.button(forKeyCode: .tab)?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
         k.button(forKeyCode: .keyU)?.pressedChangedHandler = pressed { [weak self] in self?.onCrew?() }
         k.button(forKeyCode: .openBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(-1) }

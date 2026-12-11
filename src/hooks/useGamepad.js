@@ -9,7 +9,7 @@ import { clearFocus, closePaper, moveFocus, pressFocused, scrollPaper, topPaper,
 //   D-pad left / right   line the next switch left / right
 //   LT / RT              pick the next coupler set left / right
 //   (the pin is pulled with M on the keyboard, never from the pad)
-//   LB / RB              bell / whistle
+//   RB                   whistle (the bell rings by itself in yard limits)
 //   A cab, and again head (in 3D: the next camera)
 //   Y back, then map, then 3D · B station, then fit, then detail
 //   View train orders · Menu waybills · LS press timetable · RS press speed
@@ -41,7 +41,6 @@ export default function useGamepad({
   lineSwitch,
   pickCoupler,
   onWhistle,
-  onBell,
   onTimetable,
   onTrainOrders,
   onWaybills,
@@ -68,7 +67,6 @@ export default function useGamepad({
     lineSwitch,
     pickCoupler,
     onWhistle,
-    onBell,
     onTimetable,
     onTrainOrders,
     onWaybills,
@@ -218,7 +216,6 @@ export default function useGamepad({
           });
           fire(1, () => api.cycleStation());
           fire(3, () => api.setView(api.view === "rear" ? "map" : api.view === "map" ? "3d" : "rear"));
-          fire(4, () => api.onBell());
           fire(5, () => api.onWhistle());
           fire(6, () => api.pickCoupler("left"));
           fire(7, () => api.pickCoupler("right"));

@@ -7,7 +7,7 @@ struct Pose {
     var mp = 0.0, mph = 0.0
     var x = 0.0, z = 0.0, hx = 1.0, hz = 0.0
     var track = "main", station = "", yard = ""
-    var bang = false, moving = false
+    var bang = false, moving = false, inYard = false
     var score = 100, clock = 480.0, timeScale = 1.0
     var clockText = "8:00 AM", leg = "west", tripDone = false
     /// Point events paid this frame: points and what for.
@@ -70,6 +70,7 @@ final class Core {
             yard: r.forProperty("yard").toString(),
             bang: r.forProperty("bang").toBool(),
             moving: r.forProperty("moving").toBool(),
+            inYard: r.forProperty("inYard").toBool(),
             score: Int(r.forProperty("score").toInt32()),
             clock: num("clock"),
             timeScale: num("timeScale"),

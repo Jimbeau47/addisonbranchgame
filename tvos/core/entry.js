@@ -19,7 +19,8 @@ import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt, limitsForExtra } from "@/lib/workExtra";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
-import { WHISTLE_SOUND, BELL_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
+import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
+import { inYardLimits } from "@/data/branchLandmarks";
 
 let sim;
 let turnouts;
@@ -252,6 +253,8 @@ export function step(dt, throttle, brake, reverser) {
     station: st ? STATIONS[st]?.name || "" : "",
     yard: stationKey ? STATIONS[stationKey]?.name || "" : "",
     moving,
+    // inside a station's yard limits: the engine is heard with its bell ringing
+    inYard: inYardLimits(sim.mp),
     bang,
     score: keeper.score,
     clock,
@@ -423,7 +426,6 @@ export function startScore() {
 export function sounds() {
   return {
     whistle: WHISTLE_SOUND,
-    bell: BELL_SOUND,
     coupling: COUPLING_SOUND,
     working: STATION_MOVING_SOUND,
     // The work extra's own whistle and engine, heard as it comes by.

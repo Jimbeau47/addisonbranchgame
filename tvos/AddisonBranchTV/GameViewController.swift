@@ -106,7 +106,6 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.core.blowWhistle()
             self.sound.whistle(rate: self.whistleRate)
         }
-        input.onBell = { [weak self] in if self?.paperwork.isOpen == false && self?.paused == false { self?.sound.ring("bell") } }
         // Leaving the app, for the home screen or a notice, pauses the run.
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.paperwork.isOpen else { return }
@@ -253,7 +252,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     /// The Siri Remote's centre and Play/Pause tell a click from a hold: a click
     /// of the centre blows the whistle and holding it throws the switch ahead; a
-    /// press of Play/Pause flips the reverser and holding it rings the bell.
+    /// press of Play/Pause flips the reverser, held or not.
     private func startHold(_ type: UIPress.PressType, hold: @escaping () -> Void) {
         let work = DispatchWorkItem { [weak self] in
             self?.holds[type] = nil
@@ -362,7 +361,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
                 if !input.gamepadEcho { startHold(.select) { [weak self] in self?.input.throwSwitch() } }
                 handled = true
             case .playPause:
-                if !input.gamepadEcho { startHold(.playPause) { [weak self] in self?.input.bell() } }
+                if !input.gamepadEcho { startHold(.playPause) { [weak self] in self?.input.flipReverser() } }
                 handled = true
             case .menu:
                 setPaused(true)
@@ -620,7 +619,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Y bell · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin · right stick swings the view round and in or out\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser, hold for bell\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin · right stick swings the view round and in or out\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -838,7 +837,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             let sig = near.map { "\($0.id)|\($0.lined)|\(SwitchCard.feetText($0.feet))" } ?? ""
             if sig != switchShown { switchShown = sig; switchText = .some(near.map(SwitchCard.text)) }
         }
-        let working = p.moving && !p.yard.isEmpty && !paused
+        let engineOn = p.moving && !paused
+        let inYard = p.inYard
+        let mph = p.mph, rate = p.timeScale
+        let open = throttle
         let score = p.score
         let clock = p.clockText + (p.timeScale >= 3 ? "  ·  3×" : "  ·  1×")
 
@@ -943,7 +945,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.note.text = [station, msg].filter { !$0.isEmpty }.joined(separator: "\n")
             self.badge.text = "Score \(score)\n\(clock)"
             events.forEach { self.burst($0.points, $0.label) }
-            self.sound.working(working)
+            self.sound.engine(on: engineOn, inYard: inYard, mph: mph, throttle: open, timeScale: rate)
             if let crew { self.strip.show(crew) }
             if let workNote { self.showWork(workNote) }
             if let switchText {

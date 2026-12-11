@@ -150,17 +150,25 @@ export const YARD_LIMITS = YARD_SPANS.flatMap((s) => [
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3) },
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3) }
 ]).filter((y) => y.mp < LAKE_END_MP);
-// The crossings that lie inside a station's yard limits. Trains switching a yard
-// foul these roads again and again, so each one is protected by a flagman
-// standing in the road with his red flag while a train goes over. A yard with a
-// sign at one end only (Larrabee's Point, closed by the bumper at the lake) runs
-// from that sign to the end of the rails.
-export const YARD_CROSSINGS = CROSSINGS.filter((c) => {
+// Each station's yard limits as a stretch of line, from its sign at one end to
+// its sign at the other. A yard with a sign at one end only (Larrabee's Point,
+// closed by the bumper at the lake) runs from that sign to the end of the rails.
+export const YARD_LIMIT_SPANS = (() => {
   const byStation = new Map();
   YARD_LIMITS.forEach((y) => byStation.set(y.station, [...(byStation.get(y.station) || []), y.mp]));
-  return [...byStation.values()].some((mps) => {
-    const lo = Math.min(...mps);
-    const hi = mps.length > 1 ? Math.max(...mps) : LAKE_END_MP;
-    return c.mp > lo && c.mp < hi;
-  });
-});
+  return [...byStation.entries()].map(([station, mps]) => ({
+    station,
+    lo: Math.min(...mps),
+    hi: mps.length > 1 ? Math.max(...mps) : LAKE_END_MP
+  }));
+})();
+
+/** True while milepost `mp` lies inside any station's yard limits. */
+export function inYardLimits(mp) {
+  return YARD_LIMIT_SPANS.some((y) => mp > y.lo && mp < y.hi);
+}
+
+// The crossings that lie inside a station's yard limits. Trains switching a yard
+// foul these roads again and again, so each one is protected by a flagman
+// standing in the road with his red flag while a train goes over.
+export const YARD_CROSSINGS = CROSSINGS.filter((c) => inYardLimits(c.mp));

@@ -1,6 +1,6 @@
 import React from "react";
 import * as SliderPrimitive from "@radix-ui/react-slider";
-import { Megaphone, Bell } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import KeyLegend from "@/components/console/KeyLegend";
 import GamepadStatus from "@/components/console/GamepadStatus";
@@ -41,7 +41,7 @@ function Lever({ label, value, onChange, tone }) {
 const THROTTLE = { text: "text-amber-300", range: "bg-amber-400", thumb: "border-amber-200 bg-gradient-to-b from-amber-300 to-amber-600" };
 const BRAKE = { text: "text-red-300", range: "bg-red-500", thumb: "border-red-200 bg-gradient-to-b from-red-400 to-red-700" };
 
-export default function EngineerConsole({ throttle, setThrottle, reverser, setReverser, brake, setBrake, paused, setPaused, gamepad, soundOn, onWhistle, onBell }) {
+export default function EngineerConsole({ throttle, setThrottle, reverser, setReverser, brake, setBrake, paused, setPaused, gamepad, onWhistle }) {
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2 shadow-xl">
       <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-300/90">Cab Controls</div>
@@ -54,9 +54,6 @@ export default function EngineerConsole({ throttle, setThrottle, reverser, setRe
       <div className="grid gap-1.5">
         <Button variant="outline" onClick={onWhistle} className="h-12 gap-2 text-sm font-semibold">
           <Megaphone className="h-5 w-5" /> Whistle
-        </Button>
-        <Button variant="outline" onClick={onBell} disabled={!soundOn} className="h-12 gap-2 text-sm font-semibold">
-          <Bell className="h-5 w-5" /> Bell
         </Button>
       </div>
       <div className="space-y-1">

@@ -1333,6 +1333,20 @@ var AB = (function(exports) {
 		name: STATIONS[s.key].name,
 		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
 	}]).filter((y) => y.mp < LAKE_END_MP);
+	var YARD_LIMIT_SPANS = (() => {
+		const byStation = /* @__PURE__ */ new Map();
+		YARD_LIMITS.forEach((y) => byStation.set(y.station, [...byStation.get(y.station) || [], y.mp]));
+		return [...byStation.entries()].map(([station, mps]) => ({
+			station,
+			lo: Math.min(...mps),
+			hi: mps.length > 1 ? Math.max(...mps) : LAKE_END_MP
+		}));
+	})();
+	/** True while milepost `mp` lies inside any station's yard limits. */
+	function inYardLimits$1(mp) {
+		return YARD_LIMIT_SPANS.some((y) => mp > y.lo && mp < y.hi);
+	}
+	CROSSINGS.filter((c) => inYardLimits$1(c.mp));
 	// src/data/junctionYard.js
 	var FT_PER_MI$3 = 5280;
 	var BRANCH_EAST_MP = -300 / FT_PER_MI$3;
@@ -4803,7 +4817,6 @@ var AB = (function(exports) {
 	];
 	// src/data/media.js
 	var WHISTLE_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/49b9a71d5_whistle.wav";
-	var BELL_SOUND = "https://archive.org/download/Red_Library_Bells_Horns_Whistles/R04-39-Trolley%20Bell.mp3";
 	var COUPLING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/e94f40b68_coupling.mp3";
 	var STATION_MOVING_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/7f7660607_NewRecording19-1.wav";
 	// tvos/core/entry.js
@@ -5022,6 +5035,7 @@ var AB = (function(exports) {
 			station: st ? STATIONS[st]?.name || "" : "",
 			yard: stationKey ? STATIONS[stationKey]?.name || "" : "",
 			moving,
+			inYard: inYardLimits$1(sim.mp),
 			bang,
 			score: keeper.score,
 			clock,
@@ -5202,7 +5216,6 @@ var AB = (function(exports) {
 	function sounds() {
 		return {
 			whistle: WHISTLE_SOUND,
-			bell: BELL_SOUND,
 			coupling: COUPLING_SOUND,
 			working: STATION_MOVING_SOUND,
 			extraWhistle: WHISTLE_SOUND,

@@ -270,7 +270,7 @@ export const MANUAL_PARTS = [
               ["D-pad down", "Reverser reverse"],
               ["D-pad left / right", "Line the next switch for the left or right hand"],
               ["LT / RT", "Pick the next drawbar left or right"],
-              ["LB / RB", "Bell / whistle"],
+              ["RB", "Whistle (the bell rings by itself in yard limits)"],
               ["A", "Cab, and again Head; in 3D, the next camera"],
               ["Y", "Back view, then Map, then 3D"],
               ["B", "Station plan, then Fit and Detail"],
@@ -295,13 +295,13 @@ export const MANUAL_PARTS = [
       },
       {
         id: "sound",
-        title: "Sound, Pictures and the Bell",
+        title: "Sound and Pictures",
         blocks: [
           {
             t: "ul",
             items: [
-              "Sound turns every whistle, bell and drawbar in the run on or off. Switching it off silences whatever is ringing at that moment; the whistle can still be blown and still counts at the crossings.",
-              "Whistle and Bell are worked from the console, from RB and LB on a pad. Both are recorded steam-era sounds, never synthesised.",
+              "Sound turns the engine, every whistle and every drawbar in the run on or off. Switching it off silences whatever is ringing at that moment; the whistle can still be blown and still counts at the crossings.",
+              "The whistle is worked from the console, or RB on a pad. There is no bell control: inside yard limits the engine is heard working with its bell ringing, from the crew's own recording; out on the line only its exhaust is heard, the beats quickening with the speed and louder as the throttle opens. The two fade into each other at the yard limit signs.",
               "A coupling is heard when the drawbar actually closes, whether you drove up to a cut or shoved one home.",
               "S saves a picture of the window as it stands, including the overlays, written to your downloads with a timestamp."
             ]
@@ -562,7 +562,7 @@ export const MANUAL_PARTS = [
               ["Line the next switch", "—", "D-pad left / right"],
               ["Pick a drawbar", "—", "LT / RT"],
               ["Open the picked drawbar", "M", "— (M on the keyboard)"],
-              ["Whistle or bell", "Console", "RB / LB"],
+              ["Whistle", "Console", "RB"],
               ["Change view", "C, R, V, X", "A, Y, B"],
               ["Station plan, then Fit", "Console", "B"],
               ["Timetable", "Documents menu", "Left stick press"],
