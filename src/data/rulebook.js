@@ -20,7 +20,7 @@ export const RULE_DEFINITIONS = [
 
 export const RULE_ADDED = [
   [5, "Arrival on time at any station."],
-  [5, "Sound the whistle within 50 yards of the W sign on the right of the track (each crossing scored once per run)."],
+  [5, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once per run)."],
   [5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
   [5, "Each car that is correctly spotted per Waybill instructions."],
   [5, "Each time a car or string of cars is coupled at 7 mph or less."],

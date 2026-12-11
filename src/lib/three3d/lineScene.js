@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
-import { CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
+import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
@@ -19,7 +19,7 @@ import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasT
 import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
 import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
 import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
-import { pickup, sedan, milkTruck, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
+import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
 import { switchStands } from "@/lib/switchStands";
@@ -1358,6 +1358,25 @@ export function buildLine() {
     v.rotation.z = Math.atan2(fy - ry, 12);
     v.position.set(x, (fy + ry) / 2 + 0.1, z);
     fixed.add(v);
+  });
+
+  // A flagman in the road at every crossing inside yard limits, out beyond the
+  // outermost track and facing the traffic he is holding back, his flag held out
+  // across the road. He takes the side where a car is waiting, if one is.
+  YARD_CROSSINGS.forEach((c) => {
+    const i = CROSSINGS.indexOf(c);
+    const r = seeded((i + 1) * 104729 + 118785);
+    const waiting = r() <= 0.5;
+    const side = waiting ? (r() < 0.5 ? 1 : -1) : i % 2 ? 1 : -1;
+    const outer = Math.max(0, ...tracksAt(c.mp, 20).map((l) => side * l));
+    const w = world(c.mp, side * (outer + 15), false);
+    // the road's way out from the rails on this side, which he faces
+    const ox = side * w.tz;
+    const oz = -side * w.tx;
+    const man = flagman();
+    man.rotation.y = Math.atan2(-oz, ox);
+    man.position.set(w.x, groundAt(w.x, w.z) + 0.12, w.z);
+    fixed.add(man);
   });
 
   // The woods and fields on the land, and the trees on it

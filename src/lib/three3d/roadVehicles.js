@@ -111,3 +111,38 @@ export function milkTruck(c) {
 
 export const SEDAN_PAINTS = [0x1c1c1e, 0x4a1f22, 0x24382b, 0x1f2a40, 0x5c5548];
 export const TRUCK_PAINTS = [0x2f4a33, 0x7c2a22, 0x1d1d1f, 0x3e5266];
+
+// A yard flagman: a brakeman sent out to stand in the road while the train goes
+// over a crossing inside yard limits. Cap, denim jacket and overalls, the red flag
+// held out on its stick across the road toward the traffic, and an unlit lantern
+// in the other hand. He faces +x, toward the traffic he is holding back, with his
+// feet on the ground at the origin.
+export function flagman() {
+  const g = new THREE.Group();
+  const DENIM = 0x3f5470;
+  const OVERALL = 0x2e3a4e;
+  const BOOT = 0x2b2118;
+  // boots and legs
+  [0.42, -0.42].forEach((z) => {
+    box(g, 1.0, 0.45, 0.6, BOOT, 0.12, 0.22, z);
+    box(g, 0.55, 2.4, 0.55, OVERALL, 0, 1.65, z);
+  });
+  // body, collar and head
+  box(g, 0.9, 2.1, 1.55, DENIM, 0, 3.9, 0);
+  box(g, 0.95, 0.25, 1.1, OVERALL, 0.02, 4.85, 0);
+  sph(g, 0.42, SKIN, 0.05, 5.4, 0, 1.08);
+  // the railroad cap, its peak to the front
+  cyl(g, 0.44, 0.46, 0.42, 0x34404f, 0, 5.78, 0, { seg: 14 });
+  box(g, 0.45, 0.07, 0.7, 0x22262c, 0.42, 5.62, 0);
+  // the flag arm, held out across the road toward the traffic
+  box(g, 1.6, 0.36, 0.36, DENIM, 0.85, 4.3, 0.8);
+  sph(g, 0.2, SKIN, 1.68, 4.3, 0.8);
+  cyl(g, 0.05, 0.05, 3.2, 0x7a5a36, 1.75, 4.9, 0.8, { seg: 6, ol: false });
+  box(g, 0.06, 1.3, 1.9, 0xc4261d, 1.75, 5.7, 1.75, { ol: false });
+  // the other arm down at his side, the lantern hanging from it
+  box(g, 0.36, 1.7, 0.36, DENIM, 0, 3.75, -0.95);
+  cyl(g, 0.02, 0.02, 0.5, 0x333333, 0, 2.75, -0.95, { seg: 6, ol: false });
+  cyl(g, 0.24, 0.28, 0.6, 0x9a2a20, 0, 2.25, -0.95, { seg: 10 });
+  cyl(g, 0.3, 0.3, 0.08, 0x2b2b2b, 0, 1.92, -0.95, { seg: 10, ol: false });
+  return g;
+}

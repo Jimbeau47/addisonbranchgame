@@ -150,3 +150,17 @@ export const YARD_LIMITS = YARD_SPANS.flatMap((s) => [
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3) },
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3) }
 ]).filter((y) => y.mp < LAKE_END_MP);
+// The crossings that lie inside a station's yard limits. Trains switching a yard
+// foul these roads again and again, so each one is protected by a flagman
+// standing in the road with his red flag while a train goes over. A yard with a
+// sign at one end only (Larrabee's Point, closed by the bumper at the lake) runs
+// from that sign to the end of the rails.
+export const YARD_CROSSINGS = CROSSINGS.filter((c) => {
+  const byStation = new Map();
+  YARD_LIMITS.forEach((y) => byStation.set(y.station, [...(byStation.get(y.station) || []), y.mp]));
+  return [...byStation.values()].some((mps) => {
+    const lo = Math.min(...mps);
+    const hi = mps.length > 1 ? Math.max(...mps) : LAKE_END_MP;
+    return c.mp > lo && c.mp < hi;
+  });
+});

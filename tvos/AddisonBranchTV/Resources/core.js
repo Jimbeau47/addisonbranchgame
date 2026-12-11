@@ -3414,6 +3414,8 @@ var AB = (function(exports) {
 		const minute = total % 60;
 		return `${hour24 % 12 === 0 ? 12 : hour24 % 12}:${String(minute).padStart(2, "0")} ${hour24 < 12 ? "AM" : "PM"}`;
 	}
+	// src/data/scoring.js
+	var WHISTLE_GRACE_MP = 150 / 5280;
 	function scheduledMinutes(stationKey, direction) {
 		const stop = BRANCH_TIMETABLE.stops.find((s) => s.key === stationKey);
 		if (!stop) return null;
@@ -4075,7 +4077,7 @@ var AB = (function(exports) {
 			};
 		}
 		function crossings(prev, mp) {
-			if (Math.abs(mp - prev) > .05) return;
+			if (Math.abs(mp - prev) > .25) return;
 			const dir = Math.sign(mp - prev);
 			const w = whistle;
 			const passed = (p) => dir > 0 ? prev < p && mp >= p : prev > p && mp <= p;
@@ -4090,7 +4092,8 @@ var AB = (function(exports) {
 				const post = whistlePostFor(crossing, dir);
 				if (!post) return;
 				const since = w.armed[`${dir}:${post.mp}`] || 0;
-				if (w.blows.slice(since).some((b) => Math.abs(b - post.mp) <= .028409090909090908)) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
+				const from = post.mp - dir * WHISTLE_GRACE_MP;
+				if (w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -.028409090909090908 / 3)) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
 				else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
 			});
 		}
@@ -4776,7 +4779,7 @@ var AB = (function(exports) {
 	];
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
-		[5, "Sound the whistle within 50 yards of the W sign on the right of the track (each crossing scored once per run)."],
+		[5, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once per run)."],
 		[5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
 		[5, "Each time a car or string of cars is coupled at 7 mph or less."],

@@ -95,7 +95,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   }
 
   // The W signs at the highway crossings. A crossing is judged once a leg, as the
-  // engine first passes over it: a whistle blown within 50 yards of the W board
+  // engine first passes over it: a whistle blown anywhere from 50 yards short of
+  // the W board right up to the road — the whole approach a crew sounds it over —
   // governing that approach earns the points, none loses them. Time plays
   // no part — a slow approach, a stop or a pause between the board and the road
   // is still the same approach.
@@ -117,9 +118,11 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       w.judged.add(crossing);
       const post = whistlePostFor(crossing, dir);
       if (!post) return;
-      // Only a blow made on this approach, within 50 yards of the board.
+      // Only a blow made on this approach, from just short of the board up to
+      // the road itself.
       const since = w.armed[`${dir}:${post.mp}`] || 0;
-      const blown = w.blows.slice(since).some((b) => Math.abs(b - post.mp) <= WHISTLE_GRACE_MP);
+      const from = post.mp - dir * WHISTLE_GRACE_MP;
+      const blown = w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -WHISTLE_GRACE_MP / 3);
       if (blown) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
       else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
     });
