@@ -2,12 +2,15 @@ import React, { useCallback, useState } from "react";
 import BannerScene from "@/components/intro/BannerScene";
 import LogbookPage from "@/components/intro/LogbookPage";
 import { OPENING_MEDIA, BANNER_SECONDS } from "@/data/introMedia";
+import useGamepadNav from "@/hooks/useGamepadNav";
 
 // The run opens on the branch banner and lands on the dispatch logbook — where
 // the crew signs a new page before taking the throttle.
 export default function OpeningSequence({ onEnter }) {
   const [stage, setStage] = useState("banner");
   const showLogbook = useCallback(() => setStage("logbook"), []);
+  // A or B on the pad goes on to the logbook, as the Crew Log In button does.
+  useGamepadNav({ active: stage === "banner", onConfirm: showLogbook, onBack: showLogbook });
 
   return (
     <div className="fixed inset-0 z-50 bg-black">

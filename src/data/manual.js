@@ -271,15 +271,20 @@ export const MANUAL_PARTS = [
               ["D-pad left / right", "Line the next switch for the left or right hand"],
               ["LT / RT", "Pick the next drawbar left or right"],
               ["LB / RB", "Bell / whistle"],
-              ["Left stick press", "Timetable"],
-              ["Right stick press", "Cycle the rate of time"],
-              ["View", "Train orders"],
-              ["Menu", "Waybills"],
-              ["A", "Cab, and again Head"],
+              ["X", "Open the picked drawbar (cut the train there)"],
+              ["A", "Cab, and again Head; in 3D, the next camera"],
+              ["Y", "Back view, then Map, then 3D"],
               ["B", "Station plan, then Fit and Detail"],
-              ["X", "Map view"],
-              ["Y", "Back view"]
+              ["View (tap / hold)", "Train orders / the pad's layout sheet"],
+              ["Menu (tap / hold)", "Waybills / pause and resume"],
+              ["Left stick press (tap / hold)", "Timetable / sound on or off"],
+              ["Right stick press (tap / hold)", "Rate of time / a picture of the window"]
             ]
+          },
+          {
+            t: "p",
+            text:
+              "With a paper open — orders, waybills, timetable, rulebook, scorecard or the trip report — the pad reads it instead of driving: D-pad up and down pick a button on the sheet and A presses it, D-pad left and right turn the waybills, the left stick scrolls, LB and RB go to the previous or next paper, and B closes it. The right stick still works the brake. On the opening screens A plays the picture and B skips it."
           },
           {
             t: "figure",
@@ -557,16 +562,19 @@ export const MANUAL_PARTS = [
               ["Set the reverser", "> forward, < reverse, Space neutral", "D-pad up / down"],
               ["Line the next switch", "—", "D-pad left / right"],
               ["Pick a drawbar", "—", "LT / RT"],
-              ["Open the picked drawbar", "M", "—"],
+              ["Open the picked drawbar", "M", "X"],
               ["Whistle or bell", "Console", "RB / LB"],
-              ["Change view", "C, R, V, X", "A, Y, X, B"],
+              ["Change view", "C, R, V, X", "A, Y, B"],
               ["Station plan, then Fit", "Console", "B"],
               ["Timetable", "Documents menu", "Left stick press"],
               ["Train orders", "Documents menu", "View"],
               ["Waybills", "Documents menu", "Menu"],
               ["Rate of time", "Console", "Right stick press"],
-              ["Gamepad layout sheet", "G", "—"],
-              ["Picture of the window", "S", "—"]
+              ["Pause", "Console", "Hold Menu"],
+              ["Sound on or off", "Console", "Hold left stick press"],
+              ["Gamepad layout sheet", "G", "Hold View"],
+              ["Picture of the window", "S", "Hold right stick press"],
+              ["Read a paper", "Mouse", "D-pad picks, A presses, B closes, LB / RB next paper"]
             ]
           }
         ]

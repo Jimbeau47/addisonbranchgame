@@ -29,6 +29,7 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "",
 
   return (
     <div
+      data-pad-paper
       className={
         fullScreen
           ? "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-3 sm:p-6"
@@ -40,6 +41,7 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "",
           <button
             type="button"
             onClick={onClose}
+            data-pad-close
             aria-label="Close train orders"
             className="rounded-full border border-white/25 p-1.5 text-white/70 transition-colors hover:border-white/60 hover:text-white"
           >

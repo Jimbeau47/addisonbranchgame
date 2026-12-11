@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { billedOn, billOrder, hash, ladingFor, nameOf, stateOf, workNote } from "@/lib/waybills";
@@ -134,6 +134,18 @@ export default function WaybillStack({ cars, direction = "west" }) {
   // When the work changes — a car set out or lifted — the stack is squared up
   // again with the next piece of work on top.
   useEffect(() => setTopId(null), [signature]);
+  // The gamepad turns the bills with left and right on its D-pad (padPapers.js
+  // sends the word to the stack marked data-pad-pages).
+  const stackRef = useRef(null);
+  const turn = useRef(null);
+  const hasBills = order.length > 0;
+  useEffect(() => {
+    const el = stackRef.current;
+    if (!el) return undefined;
+    const onPage = (e) => turn.current?.(e.detail);
+    el.addEventListener("pad-page", onPage);
+    return () => el.removeEventListener("pad-page", onPage);
+  }, [hasBills]);
 
   if (!order.length) {
     return <div className="rounded-md bg-neutral-800/60 p-4 text-center text-sm text-neutral-400">No waybills on this train.</div>;
@@ -146,6 +158,7 @@ export default function WaybillStack({ cars, direction = "west" }) {
   const depth = Math.min(below.length, PEEK);
   const next = () => shown.length > 1 && setTopId(shown[1].id);
   const back = () => shown.length > 1 && setTopId(shown.at(-1).id);
+  turn.current = (d) => (d > 0 ? next() : back());
 
   const onKey = (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown") {
@@ -171,6 +184,8 @@ export default function WaybillStack({ cars, direction = "west" }) {
         </button>
       </div>
       <div
+        ref={stackRef}
+        data-pad-pages
         role="group"
         aria-roledescription="stack of waybills"
         aria-label={`Waybill for car ${top.number}, ${at + 1} of ${order.length}`}

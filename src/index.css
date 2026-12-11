@@ -211,3 +211,9 @@
   white-space: nowrap;
 }
 .leaflet-tooltip.poi-label::before { display: none; }
+/* The control the gamepad has picked on an open paper (padPapers.js). */
+[data-pad-focus] {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 2px;
+  border-radius: 4px;
+}

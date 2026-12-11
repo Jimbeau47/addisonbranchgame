@@ -12,7 +12,7 @@ export default function TripLogbookDialog({ report, name, position, onClose }) {
   const ends = legEnds(report.dir);
 
   return (
-    <div className="fixed inset-0 z-[60] flex bg-[#0f110e]/95 p-3">
+    <div data-pad-paper className="fixed inset-0 z-[60] flex bg-[#0f110e]/95 p-3">
       <div
         className="mx-auto my-auto w-full max-w-2xl overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.6)]"
         style={{
@@ -57,6 +57,7 @@ export default function TripLogbookDialog({ report, name, position, onClose }) {
             <button
               type="button"
               onClick={onClose}
+              data-pad-close
               className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-5 py-2 font-serif text-xs font-bold uppercase tracking-[0.16em] text-[#f0e6cc] shadow transition-colors hover:bg-[#24603a]"
             >
               Close the logbook

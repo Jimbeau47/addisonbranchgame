@@ -806,21 +806,49 @@ export default function Game() {
 
   // A paired gamepad works the same levers and views as the keys, picks the
   // drawbars, and opens the branch documents from its own buttons.
+  // The pad opens the papers full size, and LB / RB walk from one to the next
+  // while one is open.
+  const PAD_DOCS = ["orders", "waybills", "timetable", "rulebook", "scorecard"];
+  const openPaper = () =>
+    PAD_DOCS.includes(docView) ? docView : ordersOpen ? "orders" : waybillsOpen ? "waybills" : timetableOpen ? "timetable" : null;
+  const showPaper = (id) => {
+    setOrdersOpen(false);
+    setWaybillsOpen(false);
+    setTimetableOpen(false);
+    setDocView(id);
+  };
+  const togglePaper = (id) => showPaper(openPaper() === id ? null : id);
+  const cycleDocument = (d) => {
+    const at = PAD_DOCS.indexOf(openPaper());
+    if (at < 0) return;
+    showPaper(PAD_DOCS[(at + d + PAD_DOCS.length) % PAD_DOCS.length]);
+  };
+  // In the 3D view A walks the cameras; the view listens for the word.
+  const nextCamera = () => window.dispatchEvent(new CustomEvent("pad-camera"));
+
   const gamepad = useGamepad({
     active: signedIn,
+    view,
     setThrottle,
     setBrake,
     setReverser,
-    setView,
+    setView: changeView,
     cycleStation,
     lineSwitch,
     pickCoupler,
     onWhistle: playWhistle,
     onBell: playBell,
-    onTimetable: () => setTimetableOpen((o) => !o),
-    onTrainOrders: () => setOrdersOpen((o) => !o),
-    onWaybills: () => setWaybillsOpen((o) => !o),
-    onCycleSpeed: cycleSpeed
+    onTimetable: () => togglePaper("timetable"),
+    onTrainOrders: () => togglePaper("orders"),
+    onWaybills: () => togglePaper("waybills"),
+    onCycleSpeed: cycleSpeed,
+    onCut: cutAtCoupler,
+    onNextCamera: nextCamera,
+    onCycleDocument: cycleDocument,
+    onPause: () => setPaused((p) => !p),
+    onSound: toggleSound,
+    onScreenshot: takeScreenshot,
+    onLayout: () => setLayoutOpen((o) => !o)
   });
 
   return (

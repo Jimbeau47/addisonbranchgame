@@ -52,6 +52,14 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
   const hostRef = useRef(null);
   const [mode, setMode] = useState("chase");
   const [hint, setHint] = useState(null);
+  // A on the gamepad walks the cameras in the order of their buttons, each cab
+  // seat looking ahead and then back.
+  useEffect(() => {
+    const ring = CAMERAS.flatMap((c) => (c.back ? [c.id, c.back] : [c.id]));
+    const onPad = () => setMode((m) => ring[(ring.indexOf(m) + 1) % ring.length]);
+    window.addEventListener("pad-camera", onPad);
+    return () => window.removeEventListener("pad-camera", onPad);
+  }, []);
   // Everything drawn: the train and the cars about it, and any car standing at an
   // industry elsewhere on the branch.
   const drawn = scenery || units;

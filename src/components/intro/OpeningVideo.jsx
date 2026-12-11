@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
+import useGamepadNav from "@/hooks/useGamepadNav";
 
 const OPENING_VIDEO =
   "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/5497b1148_railera-opening.mp4";
@@ -53,6 +54,9 @@ export default function OpeningVideo({ onDone }) {
     if (v) v.pause();
     onDone();
   };
+
+  // On the pad, A plays the opening and B skips it, as the two buttons do.
+  useGamepadNav({ active: !playing, onConfirm: start, onBack: finish });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black">

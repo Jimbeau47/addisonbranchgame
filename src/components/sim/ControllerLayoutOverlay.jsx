@@ -25,6 +25,7 @@ export default function ControllerLayoutOverlay({ open, onClose }) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-6"
       onClick={onClose}
+      data-pad-paper
       role="dialog"
       aria-modal="true"
       aria-label={CONTROLLER_LAYOUT_TITLE}
@@ -41,6 +42,7 @@ export default function ControllerLayoutOverlay({ open, onClose }) {
           <button
             type="button"
             onClick={onClose}
+            data-pad-close
             aria-label="Close the layout sheet"
             className="rounded-full border border-white/15 p-1.5 text-neutral-300 transition-colors hover:border-white/35 hover:text-white"
           >

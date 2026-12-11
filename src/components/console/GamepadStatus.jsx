@@ -21,14 +21,16 @@ const PAD = [
   ["LT", "Coupler left"],
   ["RT", "Coupler right"],
   ["LB / RB", "Bell / Whistle"],
-  ["LS press", "Timetable"],
-  ["RS press", "Game speed"],
-  ["View", "Train orders"],
-  ["Menu", "Waybills"],
-  ["A", "Cab / Head"],
+  ["X", "Cut at coupler"],
+  ["A", "Cab / Head · 3D camera"],
+  ["Y", "Back / Map / 3D"],
   ["B", "Stn / Fit / Detail"],
-  ["X", "Map View"],
-  ["Y", "Back View"]
+  ["View", "Orders · hold: layout"],
+  ["Menu", "Waybills · hold: pause"],
+  ["LS press", "Timetable · hold: sound"],
+  ["RS press", "Speed · hold: picture"],
+  ["On a paper", "D-pad pick · A press"],
+  ["", "LB/RB next · B close"]
 ];
 
 export default function GamepadStatus({ status = "waiting", name = "" }) {

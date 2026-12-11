@@ -32,6 +32,7 @@ export default function TimetablePanel({ open, onClose, minutes, fullScreen = fa
 
   return (
     <div
+      data-pad-paper
       className={
         fullScreen
           ? "fixed inset-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-4"
@@ -51,6 +52,7 @@ export default function TimetablePanel({ open, onClose, minutes, fullScreen = fa
           <button
             type="button"
             onClick={onClose}
+            data-pad-close
             aria-label="Close timetable"
             className="absolute right-2 top-2 rounded-sm p-1.5 text-[#6b5b45] transition-colors hover:bg-[#2e251e]/10 hover:text-[#2e251e]"
           >
