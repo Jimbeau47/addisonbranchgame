@@ -148,8 +148,18 @@ enum Paint {
     }
 
     /// Keep the sun's shadow round the point the camera looks at.
+    /// It moves only in whole steps of one shadow-map pixel: carried along by
+    /// fractions, the shadows' edges would crawl and the trees flicker.
     static func follow(_ sun: SCNNode, to p: SIMD3<Float>) {
-        sun.simdPosition = p + SIMD3(Toon.sun.x, Toon.sun.y, Toon.sun.z) * 2000
+        let right = sun.simdWorldRight, up = sun.simdWorldUp
+        var step: Float = 0.1
+        if let l = sun.light, l.shadowMapSize.width > 0 {
+            step = Float(l.orthographicScale) * 2 / Float(l.shadowMapSize.width)
+        }
+        let x = (simd_dot(p, right) / step).rounded() * step
+        let y = (simd_dot(p, up) / step).rounded() * step
+        let snapped = p + right * (x - simd_dot(p, right)) + up * (y - simd_dot(p, up))
+        sun.simdPosition = snapped + SIMD3(Toon.sun.x, Toon.sun.y, Toon.sun.z) * 2000
     }
 
     /// The sun, with soft shadows near the camera, and the sky's light.

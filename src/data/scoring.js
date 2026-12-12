@@ -17,6 +17,8 @@ export const LINE_SPEED_LIMIT = 25;
 export const BRIDGE_SPEED_LIMIT = 10;
 export const COUPLE_SPEED_LIMIT = 5;
 export const SPEED_POINTS = 10;
+// Whistling for a highway crossing, or failing to.
+export const WHISTLE_POINTS = 10;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // An arrival within five minutes of the timetable is on time.

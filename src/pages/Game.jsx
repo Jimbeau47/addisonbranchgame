@@ -45,6 +45,7 @@ import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
 import RulebookDocument from "@/components/documents/RulebookDocument";
 import ScorecardDocument from "@/components/documents/ScorecardDocument";
+import { trainEnds } from "@/lib/scoreKeeper";
 import { ArrowLeft } from "lucide-react";
 
 // The rates the pad's right stick steps the branch clock through: real time in a
@@ -546,7 +547,8 @@ export default function Game() {
     stationKey,
     atStation,
     clockMinutes,
-    direction: legDir
+    direction: legDir,
+    ends: trainEnds(yard.placed)
   });
   scoringRef.current = scoring;
   const score = scoring.score;

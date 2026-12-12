@@ -6,10 +6,11 @@ import { stationTracks, MAIN_Y } from "@/data/stationSchematic";
 import { JUNCTION_SWITCHES } from "@/data/junctionYard";
 import { world, squeeze, planToWorld, FT } from "@/lib/three3d/worldPath";
 
-// A station's switch by name: "Shoreham siding, east end", "Leicester Junction lead".
-function stationSwitchName(key, trackId, switchId) {
+// A station's switch by name: "Shoreham siding, east end", "Leicester Junction spur".
+function stationSwitchName(key, trackId, switchId, kind) {
   const st = STATIONS[key];
-  const what = trackId.startsWith(`${key}-`) ? trackId.slice(key.length + 1) : trackId;
+  // A spur is a spur, whatever its track is called in the plans ("lead", "stub").
+  const what = kind === "spur" ? "spur" : trackId.startsWith(`${key}-`) ? trackId.slice(key.length + 1) : trackId;
   const end = switchId.endsWith("-east") ? "east end" : switchId.endsWith("-west") ? "west end" : null;
   return `${st.name} ${what.replace(/-/g, " ")}${end ? `, ${end}` : ""}`;
 }
@@ -26,7 +27,7 @@ export function switchStands() {
       t.switches.forEach((s) => {
         const away = t.side === "north" ? 1 : -1;
         const lat = squeeze((s.y ?? MAIN_Y) - MAIN_Y) + away * 7.5;
-        out.push({ id: s.id, name: stationSwitchName(key, t.id, s.id), ...world(st.mp - s.x / FT, lat, false) });
+        out.push({ id: s.id, name: stationSwitchName(key, t.id, s.id, t.kind), ...world(st.mp - s.x / FT, lat, false) });
       })
     );
   });

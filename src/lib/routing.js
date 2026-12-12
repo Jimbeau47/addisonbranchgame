@@ -80,7 +80,7 @@ const sideLinks = SIDE_TRACKS.flatMap((track) => {
   return points.map((point) => ({
     id: point.id,
     kind: "switch",
-    diverging: "Siding",
+    diverging: track.kind === "spur" ? "Spur" : "Siding",
     // A lead standing on a siding leaves that siding, not the main line.
     a: { track: track.offOf || null, mp: point.mp },
     b: { track: track.id, mp: point.mp }

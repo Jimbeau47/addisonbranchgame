@@ -1105,8 +1105,11 @@ enum SwitchCard {
         add("\(a.name)\n", .systemFont(ofSize: 30, weight: .bold))
         let main = a.lined != "siding"
         add("● ", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
-        add(main ? "Lined for the MAIN\n" : "Lined for the SIDING\n", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
-        add(a.side == "left" ? "◀︎ Siding leaves on the left" : "Siding leaves on the right ▶︎", .systemFont(ofSize: 24, weight: .medium))
+        // A spur is called a spur: its switch is named for it.
+        let spur = a.name.hasSuffix(" spur")
+        let word = spur ? "Spur" : "Siding"
+        add(main ? "Lined for the MAIN\n" : "Lined for the \(word.uppercased())\n", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
+        add(a.side == "left" ? "◀︎ \(word) leaves on the left" : "\(word) leaves on the right ▶︎", .systemFont(ofSize: 24, weight: .medium))
         add("\nHold centre (A, or F) to throw it", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), UIColor(white: 0.3, alpha: 1))
         return t
     }

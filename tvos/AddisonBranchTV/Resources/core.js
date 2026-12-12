@@ -1717,7 +1717,7 @@ var AB = (function(exports) {
 		}))).map((point) => ({
 			id: point.id,
 			kind: "switch",
-			diverging: "Siding",
+			diverging: track.kind === "spur" ? "Spur" : "Siding",
 			a: {
 				track: track.offOf || null,
 				mp: point.mp
@@ -2874,9 +2874,9 @@ var AB = (function(exports) {
 		return world(stationMp - x / FT$1, y - 270);
 	}
 	// src/lib/switchStands.js
-	function stationSwitchName(key, trackId, switchId) {
+	function stationSwitchName(key, trackId, switchId, kind) {
 		const st = STATIONS[key];
-		const what = trackId.startsWith(`${key}-`) ? trackId.slice(key.length + 1) : trackId;
+		const what = kind === "spur" ? "spur" : trackId.startsWith(`${key}-`) ? trackId.slice(key.length + 1) : trackId;
 		const end = switchId.endsWith("-east") ? "east end" : switchId.endsWith("-west") ? "west end" : null;
 		return `${st.name} ${what.replace(/-/g, " ")}${end ? `, ${end}` : ""}`;
 	}
@@ -2891,7 +2891,7 @@ var AB = (function(exports) {
 				const lat = squeeze((s.y ?? 270) - 270) + away * 7.5;
 				out.push({
 					id: s.id,
-					name: stationSwitchName(key, t.id, s.id),
+					name: stationSwitchName(key, t.id, s.id, t.kind),
 					...world(st.mp - s.x / FT$1, lat, false)
 				});
 			}));
@@ -4134,6 +4134,11 @@ var AB = (function(exports) {
 	}
 	var carName = (c) => `${CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;
 	// src/lib/scoreKeeper.js
+	function trainEnds(placed = []) {
+		const train = placed.filter((u) => u.attached);
+		if (!train.length) return null;
+		return [Math.min(...train.map((u) => u.mp - u.len / 2 / 5280)), Math.max(...train.map((u) => u.mp + u.len / 2 / 5280))];
+	}
 	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 		let score;
 		let visit;
@@ -4234,14 +4239,14 @@ var AB = (function(exports) {
 				if (passed(post.mp - dir * .028409090909090908)) w.armed[`${dir}:${post.mp}`] = w.blows.length;
 			});
 			ROAD_CROSSINGS.forEach((crossing) => {
-				if (!passed(crossing) || w.judged.has(crossing)) return;
-				w.judged.add(crossing);
+				if (!passed(crossing) || w.judged.has(`${dir}:${crossing}`)) return;
+				w.judged.add(`${dir}:${crossing}`);
 				const post = whistlePostFor(crossing, dir);
 				if (!post) return;
 				const since = w.armed[`${dir}:${post.mp}`] || 0;
 				const from = post.mp - dir * WHISTLE_GRACE_MP;
-				if (w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -.028409090909090908 / 3)) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
-				else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
+				if (w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -.028409090909090908 / 3)) add(10, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
+				else add(-10, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
 			});
 		}
 		function coveredBridge(mp, mph) {
@@ -4254,7 +4259,11 @@ var AB = (function(exports) {
 				bridge = null;
 			}
 		}
-		function update({ active, mp, mph, atStation, clockMinutes, direction = "west" }) {
+		let lastEnds = null;
+		let lastDir = 1;
+		const leadOf = (mp, dir) => lastEnds ? dir > 0 ? lastEnds[1] : lastEnds[0] : mp;
+		function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null }) {
+			lastEnds = ends;
 			note(mp, clockMinutes);
 			const key = yardAt(mp);
 			if (fresh || key !== lastKey || active !== lastActive) {
@@ -4286,7 +4295,11 @@ var AB = (function(exports) {
 			}
 			const prev = prevMp;
 			prevMp = mp;
-			if (active && prev != null && prev !== mp) crossings(prev, mp);
+			if (prev != null && prev !== mp) lastDir = Math.sign(mp - prev);
+			if (active && prev != null && prev !== mp) {
+				const lead = leadOf(mp, lastDir);
+				crossings(lead - (mp - prev), lead);
+			}
 		}
 		return {
 			update,
@@ -4297,7 +4310,7 @@ var AB = (function(exports) {
 				return score;
 			},
 			blowWhistle(atMp) {
-				whistle.blows.push(atMp);
+				whistle.blows.push(lastEnds ? leadOf(atMp, lastDir) : atMp);
 			},
 			coupled(speedMph) {
 				if (Math.abs(speedMph) <= 5) add(10, "Coupled at 5 mph or less");
@@ -4982,7 +4995,7 @@ var AB = (function(exports) {
 	];
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
-		[5, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once per run)."],
+		[10, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once each way per leg, backing up included)."],
 		[10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -4991,7 +5004,7 @@ var AB = (function(exports) {
 	];
 	var RULE_SUBTRACTED = [
 		[5, "Late Arrival at any station."],
-		[5, "Failure to sound the whistle within 50 yards of the W sign."],
+		[10, "Failure to sound the whistle within 50 yards of the W sign."],
 		[10, "Exceed 15 mph upon entering or while operating inside yard limits."],
 		[5, "Each car that is incorrectly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at more than 5 mph."],
@@ -5043,6 +5056,7 @@ var AB = (function(exports) {
 	var rateYard = null;
 	var clock = 480;
 	var departed = false;
+	var lastCard = null;
 	var jumped = /* @__PURE__ */ new Set();
 	var atSt = null;
 	function init(startMp) {
@@ -5177,6 +5191,7 @@ var AB = (function(exports) {
 		if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
 		const moving = Math.abs(sim.v) > .3;
 		if (moving) departed = true;
+		if (moving && lastCard && !trip) lastCard = null;
 		if (departed && !trip) {
 			clock += span / 60;
 			if (work) {
@@ -5207,7 +5222,8 @@ var AB = (function(exports) {
 			stationKey,
 			atStation: st,
 			clockMinutes: clock,
-			direction
+			direction,
+			ends: trainEnds(yard.placed)
 		});
 		if (!trip) for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
 			paidDepots.add(s.key);
@@ -5334,6 +5350,7 @@ var AB = (function(exports) {
 			score: keeper.score,
 			clock: formatClock(clock)
 		};
+		trip.card = scorecard();
 	}
 	function tripReport() {
 		return trip;
@@ -5341,6 +5358,10 @@ var AB = (function(exports) {
 	function nextLeg() {
 		if (!trip) return leg;
 		leg = trip.dir === "west" ? "east" : "west";
+		lastCard = {
+			...trip.card,
+			finished: true
+		};
 		trip = null;
 		makeUp(0);
 		keeper.reset();
@@ -5350,6 +5371,7 @@ var AB = (function(exports) {
 		return leg;
 	}
 	function scorecard() {
+		if (lastCard && !history.length) return lastCard;
 		return {
 			leg: legName(leg),
 			route: leg === "west" ? "LJ to LP" : "LP to LJ",

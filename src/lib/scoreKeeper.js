@@ -5,6 +5,7 @@ import {
   BRIDGE_SPEED_LIMIT,
   COUPLE_SPEED_LIMIT,
   SPEED_POINTS,
+  WHISTLE_POINTS,
   ON_TIME_MINUTES,
   ROAD_CROSSINGS,
   whistlePostFor,
@@ -14,6 +15,14 @@ import {
   scheduledMinutes
 } from "@/data/scoring";
 import { yardAt, onCoveredBridge } from "@/data/branchLandmarks";
+
+// The mileposts of the two ends of the train [low, high], from its placed units
+// ({ mp, len, attached }); null when it has none.
+export function trainEnds(placed = []) {
+  const train = placed.filter((u) => u.attached);
+  if (!train.length) return null;
+  return [Math.min(...train.map((u) => u.mp - u.len / 2 / 5280)), Math.max(...train.map((u) => u.mp + u.len / 2 / 5280))];
+}
 
 // The trip score, kept by watching the run as it is walked: the yard limits and
 // the line between them, the arrivals against the timetable, the whistle posts
@@ -99,8 +108,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (!key && !visit && !line.open) line = { open: true, over: false, fromMp: mp };
   }
 
-  // The W signs at the highway crossings. A crossing is judged once a leg, as the
-  // engine first passes over it: a whistle blown anywhere from 50 yards short of
+  // The W signs at the highway crossings. A crossing is judged once each way a
+  // leg, as the leading end of the train — the engine, or the rear car when the
+  // train is backing — first passes over it that way: a whistle blown anywhere from 50 yards short of
   // the W board right up to the road — the whole approach a crew sounds it over —
   // governing that approach earns the points, none loses them. Time plays
   // no part — a slow approach, a stop or a pause between the board and the road
@@ -119,8 +129,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     });
 
     ROAD_CROSSINGS.forEach((crossing) => {
-      if (!passed(crossing) || w.judged.has(crossing)) return;
-      w.judged.add(crossing);
+      if (!passed(crossing) || w.judged.has(`${dir}:${crossing}`)) return;
+      w.judged.add(`${dir}:${crossing}`);
       const post = whistlePostFor(crossing, dir);
       if (!post) return;
       // Only a blow made on this approach, from just short of the board up to
@@ -128,8 +138,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const since = w.armed[`${dir}:${post.mp}`] || 0;
       const from = post.mp - dir * WHISTLE_GRACE_MP;
       const blown = w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -WHISTLE_GRACE_MP / 3);
-      if (blown) add(5, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
-      else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
+      if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
+      else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
     });
   }
 
@@ -148,7 +158,14 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // One reading of the run. The yard limits are read from the engine's milepost;
   // `atStation` is the station it stands at (or null), `direction` "west" or
   // "east" for the timetable.
-  function update({ active, mp, mph, atStation, clockMinutes, direction = "west" }) {
+  // The leading end of the train, by the way it last moved: `ends` is the
+  // milepost of each end of the train [low, high], when the caller knows it.
+  let lastEnds = null;
+  let lastDir = 1;
+  const leadOf = (mp, dir) => (lastEnds ? (dir > 0 ? lastEnds[1] : lastEnds[0]) : mp);
+
+  function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null }) {
+    lastEnds = ends;
     note(mp, clockMinutes);
     const key = yardAt(mp);
 
@@ -184,7 +201,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
     const prev = prevMp;
     prevMp = mp;
-    if (active && prev != null && prev !== mp) crossings(prev, mp);
+    if (prev != null && prev !== mp) lastDir = Math.sign(mp - prev);
+    // The crossings are watched from the leading end, moved as the engine moved.
+    if (active && prev != null && prev !== mp) {
+      const lead = leadOf(mp, lastDir);
+      crossings(lead - (mp - prev), lead);
+    }
   }
 
   return {
@@ -197,7 +219,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     },
     // The crew pulls the whistle cord; the watch reads where it was blown.
     blowWhistle(atMp) {
-      whistle.blows.push(atMp);
+      // Heard from the end of the train that is leading, or last led.
+      whistle.blows.push(lastEnds ? leadOf(atMp, lastDir) : atMp);
     },
     // A drawbar closing, at the speed the move was making as it came up to the car.
     coupled(speedMph) {

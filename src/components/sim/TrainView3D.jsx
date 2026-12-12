@@ -280,7 +280,9 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       if (!h) return null;
       if (h.kind === "switch") {
         const lined = (live.current.turnouts[h.id] || "main") === "main";
-        return `Switch lined for the ${lined ? "main" : "siding"} · click to line it for the ${lined ? "siding" : "main"}`;
+        // A spur's switch is named for its track: "<track>-switch".
+        const side = h.id.endsWith("-switch") ? "spur" : "siding";
+        return `Switch lined for the ${lined ? "main" : side} · click to line it for the ${lined ? side : "main"}`;
       }
       const name = (id) => {
         const u = (live.current.near || []).find((x) => x.id === id);

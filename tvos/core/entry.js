@@ -13,7 +13,7 @@ import { createClatter } from "@/lib/switchClatter";
 import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
-import { createScoreKeeper } from "@/lib/scoreKeeper";
+import { createScoreKeeper, trainEnds } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
@@ -89,6 +89,8 @@ let rateYard = null;
 // timetable: the clock is put forward to the scheduled time.
 let clock = OPENING_MINUTES;
 let departed = false;
+// The finished trip's scorecard, kept for reading until the next leg moves off.
+let lastCard = null;
 const jumped = new Set();
 // The station whose yard the train is in, for the note of the work there.
 let atSt = null;
@@ -214,6 +216,7 @@ export function step(dt, throttle, brake, reverser) {
   if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
   const moving = Math.abs(sim.v) > 0.3;
   if (moving) departed = true;
+  if (moving && lastCard && !trip) lastCard = null;
   if (departed && !trip) {
     clock += span / 60;
     if (work) {
@@ -233,7 +236,7 @@ export function step(dt, throttle, brake, reverser) {
       clock = sched;
     }
   }
-  keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction });
+  keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction, ends: trainEnds(yard.placed) });
   // The combine stopped at a depot along the way, as the web game pays it.
   if (!trip) {
     for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
@@ -345,6 +348,7 @@ function finish() {
   yard.lookOver(yard.stationKey);
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
+  trip.card = scorecard();
 }
 
 export function tripReport() {
@@ -355,6 +359,7 @@ export function tripReport() {
 export function nextLeg() {
   if (!trip) return leg;
   leg = trip.dir === "west" ? "east" : "west";
+  lastCard = { ...trip.card, finished: true };
   trip = null;
   // The train is made up afresh for the new leg, as the web game makes it up:
   // the rear of the caboose at the end of the line it sets out from.
@@ -368,6 +373,7 @@ export function nextLeg() {
 
 // The running scorecard: every point event this leg, newest first.
 export function scorecard() {
+  if (lastCard && !history.length) return lastCard;
   return {
     leg: legName(leg),
     route: leg === "west" ? "LJ to LP" : "LP to LJ",

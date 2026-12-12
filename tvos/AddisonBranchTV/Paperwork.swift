@@ -357,9 +357,18 @@ final class Paperwork: UIView {
 
     private func scorecardPage(_ s: NSMutableAttributedString) {
         let c = core.scorecard()
-        heading.text = "Running Scorecard · \(c["leg"] ?? "") (\(c["route"] ?? ""))"
+        let finished = (c["finished"] as? Bool) == true
+        heading.text = "\(finished ? "Final Scorecard" : "Running Scorecard") · \(c["leg"] ?? "") (\(c["route"] ?? ""))"
         add(s, "Score  \(c["score"] ?? "")     opened at \(c["start"] ?? 100)\n", size: 36, bold: true, color: Paperwork.blue, align: .center, space: 20)
-        let rows = c["rows"] as? [[String: Any]] ?? []
+        if finished {
+            add(s, "The trip just finished. This card is kept until the next leg moves off.\n", size: 22, italic: true, align: .center, space: 16)
+        }
+        scoreRows(s, c["rows"] as? [[String: Any]] ?? [])
+        hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
+    /// The point events, one line each: time, milepost, what, points and total.
+    private func scoreRows(_ s: NSMutableAttributedString, _ rows: [[String: Any]]) {
         if rows.isEmpty {
             add(s, "No point events yet on this leg. Whistle for highway crossings, hold the speed limits, and arrive on time.\n", italic: true, align: .center)
         } else {
@@ -374,7 +383,6 @@ final class Paperwork: UIView {
                 s.append(line)
             }
         }
-        hint.text = "Up / down to scroll · Menu for the documents"
     }
 
     /// Every control, on one page: the gamepad, the documents and the Siri Remote.
@@ -445,6 +453,11 @@ final class Paperwork: UIView {
         add(s, "\(trip["legName"] ?? "") · \(trip["from"] ?? "") to \(trip["to"] ?? "")\n", size: 26, italic: true, align: .center, space: 24)
         add(s, "Score  \(trip["score"] ?? "")\n", size: 56, bold: true, align: .center, space: 8)
         add(s, "Branch clock \(trip["clock"] ?? "")\n\n", size: 24, italic: true, align: .center, space: 18)
+        if let card = trip["card"] as? [String: Any] {
+            add(s, "Scorecard\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
+            scoreRows(s, card["rows"] as? [[String: Any]] ?? [])
+            add(s, "\n", size: 12)
+        }
         let tabs: [CGFloat] = [0, 360, 680, 900]
         add(s, "Logbook\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
         add(s, "Date\tName\tDirection\tScore\n", size: 22, bold: true, space: 6, tabs: tabs)
