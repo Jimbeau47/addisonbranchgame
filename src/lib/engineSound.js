@@ -5,9 +5,9 @@
 // of the recording is cut away and its tail is blended into its head, so it never
 // drops out and starts over — it sounds like one long recording.
 //
-// Out on the line the engine is heard as its exhaust alone: four beats to a turn
-// of the drivers, so they quicken with the speed, and as loud as the throttle is
-// open. Crossing a yard limit sign one sound fades into the other.
+// Out on the line the engine is heard as its exhaust alone: recorded beats, four
+// to a turn of the drivers, so they quicken with the speed and grow as the
+// throttle opens. The wheels clack over the points wherever the train runs. Crossing a yard limit sign one sound fades into the other.
 
 const DRIVER_FT = (Math.PI * 63) / 12; // a 63 in driving wheel, once round
 const FADE_S = 1.2; // the change between the yard loop and the beats
@@ -56,39 +56,27 @@ export function seamlessLoop(ctx, buffer, blend = 0.15) {
   return out;
 }
 
-// --- one exhaust beat ---------------------------------------------------------
+// --- the recorded beats -----------------------------------------------------
 
-/** One beat of the exhaust: a burst of steam, a soft thump under it. */
-function exhaustBeat(ctx) {
-  const sr = ctx.sampleRate;
-  const n = Math.round(sr * 0.24);
-  const buf = ctx.createBuffer(1, n, sr);
-  const d = buf.getChannelData(0);
-  let seed = 12345;
-  const rnd = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff - 0.5;
-  };
-  // noise through a gentle band: a one-pole low-pass, less a slower one
-  let lo = 0;
-  let lo2 = 0;
-  const a1 = Math.exp((-2 * Math.PI * 1600) / sr);
-  const a2 = Math.exp((-2 * Math.PI * 180) / sr);
-  let peak = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.05);
-    const x = rnd();
-    lo = (1 - a1) * x + a1 * lo;
-    lo2 = (1 - a2) * x + a2 * lo2;
-    const hiss = (lo - lo2) * 3.2;
-    const thump = Math.sin(2 * Math.PI * 70 * t) * Math.exp(-t / 0.03) * 0.35;
-    d[i] = (hiss + thump) * env;
-    peak = Math.max(peak, Math.abs(d[i]));
-  }
-  for (let i = 0; i < n; i++) d[i] /= peak || 1;
-  return buf;
-}
+// Eight exhaust beats in a row — two turns of the drivers — cut from a public-
+// domain recording of a steam engine working ("Steam engine" by aradlaw,
+// Wikimedia Commons). Each is played in its turn at the train's own beat, so the
+// engine keeps the uneven rhythm a real one has.
+export const CHUFFS_URL = "/sounds/chuffs.wav";
+export const CHUFFS = {
+  offsets: [0.0, 0.305, 0.6, 0.9, 1.18, 1.48, 1.785, 2.08],
+  lengths: [0.305, 0.295, 0.3, 0.28, 0.3, 0.305, 0.295, 0.27]
+};
+// Four wheel clacks from a CC0 recording of a train's wheels ("Стук колёс
+// поезда" by Ural-66, Wikimedia Commons), heard as each truck crosses the points.
+export const CLACKS_URL = "/sounds/clacks.wav";
+export const CLACKS = { offsets: [0.0, 0.16, 0.32, 0.48], length: 0.16 };
+
+const loadSound = (ctx, url) =>
+  fetch(url)
+    .then((r) => r.arrayBuffer())
+    .then((b) => ctx.decodeAudioData(b))
+    .catch(() => null);
 
 // --- the player -----------------------------------------------------------------
 
@@ -110,7 +98,13 @@ export function createEngineSound(url) {
   beatGain.gain.value = 0;
   beatGain.connect(master);
 
-  const beat = exhaustBeat(ctx);
+  let chuffs = null;
+  let clacks = null;
+  loadSound(ctx, CHUFFS_URL).then((b) => (chuffs = b));
+  loadSound(ctx, CLACKS_URL).then((b) => (clacks = b));
+  const clackGain = ctx.createGain();
+  clackGain.gain.value = 0.7;
+  clackGain.connect(master);
   let loopBuf = null;
   let loopSrc = null;
   fetch(url)
@@ -124,6 +118,7 @@ export function createEngineSound(url) {
   let mode = "off"; // "yard", "line" or "off"
   let state = { mph: 0, throttle: 0, timeScale: 1 };
   let nextBeat = 0;
+  let beatCount = 0;
   let timer = null;
 
   const fadeTo = (g, v) => {
@@ -155,25 +150,30 @@ export function createEngineSound(url) {
   // Lay down the exhaust beats a little ahead of the clock.
   const schedule = () => {
     if (mode !== "line") return;
-    const speedFtS = Math.abs(state.mph) * 1.4667 * state.timeScale;
+    // The beats follow the train's own speed, not the rate of time: at 3× time
+    // the engine still sounds as it would running at that speed.
+    const speedFtS = Math.abs(state.mph) * 1.4667;
     const perSec = (4 * speedFtS) / DRIVER_FT;
-    if (perSec < 0.2) return;
-    const gap = 1 / perSec;
-    const now = ctx.currentTime;
-    if (nextBeat < now) nextBeat = now + 0.01;
     const open = Math.max(0, Math.min(1, state.throttle / 100));
-    let k = Math.round(nextBeat / gap);
+    const now = ctx.currentTime;
+    if (perSec < 0.2 || !chuffs) return;
+    const gap = 1 / perSec;
+    if (nextBeat < now) nextBeat = now + 0.01;
     while (nextBeat < now + LOOKAHEAD_S) {
+      const k = beatCount % CHUFFS.offsets.length;
+      // a beat rings its full length when slow; at speed it is cut as the next comes
+      const dur = Math.min(CHUFFS.lengths[k], gap * 1.15 + 0.02);
       const src = ctx.createBufferSource();
-      src.buffer = beat;
-      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      src.buffer = chuffs;
+      src.playbackRate.value = 0.97 + Math.random() * 0.06;
       const g = ctx.createGain();
-      // the first beat of each four a touch heavier, as an engine sounds
-      g.gain.value = (0.12 + 0.88 * open) * (k % 4 === 0 ? 1 : 0.82);
+      const level = 0.2 + 0.8 * open;
+      g.gain.setValueAtTime(level, nextBeat);
+      g.gain.setTargetAtTime(0, nextBeat + Math.max(0.02, dur - 0.04), 0.015);
       src.connect(g).connect(beatGain);
-      src.start(nextBeat);
+      src.start(nextBeat, CHUFFS.offsets[k], dur + 0.05);
       nextBeat += gap;
-      k += 1;
+      beatCount += 1;
     }
   };
 
@@ -217,6 +217,21 @@ export function createEngineSound(url) {
       if (mode === "yard" && !loopSrc && loopBuf) startLoop();
       setMode(!on || !moving ? "off" : inYard ? "yard" : "line");
       if (!timer) timer = setInterval(schedule, 25);
+    },
+    /** A truck crossing the points: its two axles clack `gap` seconds apart. */
+    clack(gap, gain = 1) {
+      if (!clacks || mode === "off") return;
+      const now = ctx.currentTime;
+      [0, gap].forEach((dt, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = clacks;
+        src.playbackRate.value = 0.95 + Math.random() * 0.1;
+        const g = ctx.createGain();
+        g.gain.value = gain * (i ? 0.85 : 1);
+        src.connect(g).connect(clackGain);
+        const k = Math.floor(Math.random() * CLACKS.offsets.length);
+        src.start(now + dt, CLACKS.offsets[k], CLACKS.length);
+      });
     },
     resume() {
       if (ctx.state === "suspended") ctx.resume().catch(() => {});

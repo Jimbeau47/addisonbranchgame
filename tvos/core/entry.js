@@ -9,6 +9,7 @@ import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
+import { createClatter } from "@/lib/switchClatter";
 import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
@@ -177,6 +178,9 @@ function pose() {
   return { x: p.x, z: p.z, hx, hz };
 }
 
+// The wheels over the points: each truck's clacks as it crosses a switch.
+const clatter = createClatter();
+
 // One frame: dt seconds, throttle and brake 0-100, reverser -1, 0 or 1.
 export function step(dt, throttle, brake, reverser) {
   // A finished trip holds the train while the crew reads the logbook.
@@ -203,6 +207,7 @@ export function step(dt, throttle, brake, reverser) {
   if (picked && !yard.drawbars().some((d) => d.key === picked)) picked = null;
   const st = stationAt(sim.mp, Math.abs(sim.v));
   atSt = stationKey || st;
+  const clacks = clatter(yard.placed, sim.v);
   const bang = !!sim.bang;
   sim.bang = false;
   // Running into points set against the move, or off the end of the rails.
@@ -273,6 +278,8 @@ export function step(dt, throttle, brake, reverser) {
     extraSounds: extraSounds.splice(0),
     hooks: work && !work.picked ? work.plan.order.hungAt : [],
     setBack: takeSetBack(),
+    // trucks over the points this frame: seconds between their axles, and how loud
+    clacks,
     ...pose()
   };
 }

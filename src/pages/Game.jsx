@@ -17,6 +17,7 @@ import { nextTurnout } from "@/lib/switchLine";
 import { unitLen } from "@/lib/consistUnits";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { createEngineSound } from "@/lib/engineSound";
+import { createClatter } from "@/lib/switchClatter";
 import { inYardLimits } from "@/data/branchLandmarks";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";
@@ -298,6 +299,11 @@ export default function Game() {
       timeScale
     });
   }, [soundOn, signedIn, paused, moving, telemetry.mp, telemetry.v, throttle, timeScale]);
+  // Each truck clacks as it rolls over the points of a switch.
+  const clatter = useRef(createClatter());
+  useEffect(() => {
+    clatter.current(yard.placed, telemetry.v).forEach((c) => engineSound.current?.clack(c.gap, c.gain));
+  }, [yard, yard.placed, telemetry.v]);
 
   // The way the rails really run under the engine. On the wye a train crosses onto
   // track whose mileposts run the other way, so the consist trails the engine the

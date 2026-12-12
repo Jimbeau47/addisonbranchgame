@@ -4,20 +4,20 @@ import GameController
 //
 // Gamepad: the same layout as the website (src/hooks/useGamepad.js), with the
 // TV's 3D cameras in place of the website's other views:
-//   left stick           throttle up / down
-//   right stick          brake up / down (hold LB: swing the view round, in or out)
+//   left stick           throttle up / down, 10% a flick (held: a notch every 0.4 s)
+//   right stick          brake up / down, the same (hold LB: swing the view round, in or out)
 //   D-pad up / down      reverser forward / reverse
 //   D-pad left / right   line the next switch left / right
 //   LT / RT              pick the next coupler left / right
 //   RB                   whistle (the bell rings by itself in yard limits)
 //   X                    pull the pin at the picked coupler
 //   A next camera · Y previous camera · B put the crew strip away
-//   View train orders · Menu waybills · LS press timetable · RS press 1×/3× time
-// and held for a moment:
-//   View the list of documents · Menu pause
+//   View the documents (the list comes up; choose one) · Menu pause
+//   LS press crew strip out / away · RS press 1×/3× time
 // With the paperwork up the pad reads it: D-pad up / down pick, A open,
 // D-pad left / right turn the waybills, left stick scroll, LB / RB the previous
-// or next document, B back. The right stick still works the brake.
+// or next document, B back, View close. The right stick still works the brake.
+// The same list is the Controls document in the paperwork.
 //
 // Siri Remote: click up/down notches the throttle lever (down past closed is the
 // brake), left/right changes the view, a click of the centre blows the whistle
@@ -108,27 +108,35 @@ final class Input {
     var gamepadEcho: Bool { Date().timeIntervalSince(padPressed) < 0.6 }
     private var menuButtonAt = Date.distantPast
 
+    /// When the Siri Remote itself was last touched or pressed.
+    private var remoteAt = Date.distantPast
+
     /// Is this remote press really the gamepad's own stick or button, passed on
-    /// by tvOS? A press of the Siri Remote finds no pad control down with it.
+    /// by tvOS? With a gamepad connected, a press counts as the Siri Remote's
+    /// only if the remote itself was touched a moment before; anything else is
+    /// the pad's echo, whichever stick or button made it.
     func isEcho(_ type: UIPress.PressType) -> Bool {
-        let recent = Date().timeIntervalSince(padPressed) < 0.3
-        for c in GCController.controllers() {
-            guard let g = c.extendedGamepad else { continue }
-            switch type {
-            case .upArrow, .downArrow, .leftArrow, .rightArrow:
-                let d = g.dpad, s = g.leftThumbstick
-                if d.xAxis.value != 0 || d.yAxis.value != 0 || abs(s.xAxis.value) > 0.3 || abs(s.yAxis.value) > 0.3 || recent { return true }
-            case .select:
-                if g.buttonA.isPressed || recent { return true }
-            case .menu:
-                if g.buttonB.isPressed || g.buttonMenu.isPressed || recent { return true }
-            case .playPause:
-                if g.buttonX.isPressed || g.buttonY.isPressed || recent { return true }
-            default:
-                if recent { return true }
+        let hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
+        if !hasPad { return false }
+        // Should the remote not show itself to the game, fall back on the pad:
+        // an echo is a press while any of its sticks or buttons is in use.
+        let hasRemote = GCController.controllers().contains { $0.extendedGamepad == nil && $0.microGamepad != nil }
+        if !hasRemote {
+            if gamepadEcho { return true }
+            return GCController.controllers().contains { c in
+                guard let g = c.extendedGamepad else { return false }
+                let sticks = [g.leftThumbstick, g.rightThumbstick, g.dpad]
+                return sticks.contains { abs($0.xAxis.value) > 0.2 || abs($0.yAxis.value) > 0.2 }
+                    || g.allButtons.contains { $0.isPressed }
             }
         }
-        return false
+        if Date().timeIntervalSince(remoteAt) <= 1.0 { return false }
+        // Menu and Play/Pause need no touch first: a remote button held down now is real.
+        let remoteDown = GCController.controllers().contains { c in
+            guard c.extendedGamepad == nil, let m = c.microGamepad else { return false }
+            return m.buttonA.isPressed || m.buttonX.isPressed || m.buttonMenu.isPressed
+        }
+        return !remoteDown
     }
 
     /// The pad's own Menu button, whose echo must not close the paperwork or
@@ -175,12 +183,18 @@ final class Input {
     private(set) var brakeLever: Float = 0
     func notch(_ d: Float) {
         if held { return }
-        if d > 0 && brakeLever > 0 { brakeLever = max(0, brakeLever - 0.25); return }
-        if d < 0 && lever <= 0 { brakeLever = min(1, brakeLever + 0.25); return }
-        lever = min(1, max(0, lever + d * 0.1))
+        if d > 0 && brakeLever > 0 { brakeLever = Input.notched(brakeLever, -1); return }
+        if d < 0 && lever <= 0 { brakeLever = Input.notched(brakeLever, 1); return }
+        lever = Input.notched(lever, d > 0 ? 1 : -1)
     }
 
     private func attach(_ c: GCController) {
+        // The Siri Remote: its touches are noted, so its presses can be told from
+        // a gamepad's echoes.
+        if c.extendedGamepad == nil, let m = c.microGamepad {
+            m.valueChangedHandler = { [weak self] _, _ in self?.remoteAt = Date() }
+            return
+        }
         guard let g = c.extendedGamepad else { return }
         g.buttonA.pressedChangedHandler = pressed { [weak self] in
             guard let self else { return }
@@ -213,17 +227,18 @@ final class Input {
         g.dpad.down.pressedChangedHandler = pressed { [weak self] in self?.padReverser(-1) }
         g.dpad.left.pressedChangedHandler = pressed { [weak self] in self?.padLine("left") }
         g.dpad.right.pressedChangedHandler = pressed { [weak self] in self?.padLine("right") }
-        g.buttonOptions?.pressedChangedHandler = tapOrHold("view",
-            tap: { [weak self] in self?.onDocument?("orders") },
-            hold: { [weak self] in self?.onDocument?("menu") })
-        let menu = tapOrHold("menu",
-            tap: { [weak self] in self?.onDocument?("waybills") },
-            hold: { [weak self] in self?.onPause?() })
+        // One button for all the documents: the list comes up and the crew
+        // chooses; View again puts them away.
+        g.buttonOptions?.pressedChangedHandler = pressed { [weak self] in self?.onDocuments?() }
+        let menu = pressed { [weak self] in self?.onPause?() }
         g.buttonMenu.pressedChangedHandler = { [weak self] b, v, down in
             self?.menuButtonAt = Date()
             menu(b, v, down)
         }
-        g.leftThumbstickButton?.pressedChangedHandler = pressed { [weak self] in self?.onDocument?("timetable") }
+        g.leftThumbstickButton?.pressedChangedHandler = pressed { [weak self] in
+            guard let self, !self.held else { return }
+            self.onCrew?()
+        }
         g.rightThumbstickButton?.pressedChangedHandler = pressed { [weak self] in
             guard let self, !self.paper else { return }
             self.onRate?()
@@ -300,37 +315,56 @@ final class Input {
         return SIMD2(max(-1, min(1, x)), max(-1, min(1, y)))
     }
 
-    /// Sticks are levers, as on the website: past the dead zone a push winds the
-    /// lever on at up to 55% a second, and it stays where it is left.
-    private static let deadzone: Float = 0.25
-    private static let rate: Float = 0.55
-    private func ramp(_ axis: Float) -> Float {
-        guard abs(axis) >= Input.deadzone else { return 0 }
-        return (axis > 0 ? 1 : -1) * (abs(axis) - Input.deadzone) / (1 - Input.deadzone) * Input.rate
+    /// The sticks work the levers in notches: each flick moves the lever 10%,
+    /// and holding the stick over steps on a notch every 0.4 s.
+    private struct Notcher {
+        var held = 0          // -1, 0 or 1: the way the stick is pushed
+        var wait: Float = 0   // seconds to the next notch while it is held
+        mutating func step(_ axis: Float, dt: Float) -> Int {
+            let way = axis > 0.5 ? 1 : axis < -0.5 ? -1 : 0
+            if abs(axis) < 0.3 { held = 0; return 0 }
+            if way == 0 { return 0 }
+            if way != held { held = way; wait = 0.5; return way }
+            wait -= dt
+            if wait <= 0 { wait = 0.4; return way }
+            return 0
+        }
     }
+    private var throttleNotch = Notcher()
+    private var brakeNotch = Notcher()
+    private static func notched(_ v: Float, _ d: Int) -> Float {
+        min(1, max(0, ((v * 10).rounded() + Float(d)) / 10))
+    }
+
+    /// A test run can open the throttle: AB_THROTTLE=0.5
+    func setLever(_ v: Float) { lever = min(1, max(0, v)) }
 
     /// Read the analog controls once a frame: the throttle and brake to run with, 0...1.
     func poll(dt: Float) -> (throttle: Float, brake: Float) {
-        var throttleMove: Float = 0
-        var brakeMove: Float = 0
+        var throttleAxis: Float = 0
+        var brakeAxis: Float = 0
+        var keyMove: Float = 0
         var spaceBrake = false
         for c in GCController.controllers() {
             if let g = c.extendedGamepad {
                 // With the paperwork up the left stick scrolls it, not the throttle.
-                if !held { throttleMove += ramp(g.leftThumbstick.yAxis.value) }
+                if !held { throttleAxis = g.leftThumbstick.yAxis.value }
                 // The brake is always to hand, paper or no paper.
-                if !swinging { brakeMove += ramp(g.rightThumbstick.yAxis.value) }
+                if !swinging { brakeAxis = g.rightThumbstick.yAxis.value }
             }
             // The Siri Remote's clickpad is read as clicks (pressesBegan), not
             // polled: its touch value lingers after a click and would creep the lever.
         }
+        let t = throttleNotch.step(throttleAxis, dt: dt)
+        if t != 0 { lever = Input.notched(lever, t) }
+        let b = brakeNotch.step(brakeAxis, dt: dt)
+        if b != 0 { brakeLever = Input.notched(brakeLever, b) }
         if let k = GCKeyboard.coalesced?.keyboardInput {
-            if k.button(forKeyCode: .keyW)?.isPressed == true { throttleMove += 0.5 }
-            if k.button(forKeyCode: .keyS)?.isPressed == true { throttleMove -= 0.5 }
+            if k.button(forKeyCode: .keyW)?.isPressed == true { keyMove += 0.5 }
+            if k.button(forKeyCode: .keyS)?.isPressed == true { keyMove -= 0.5 }
             if k.button(forKeyCode: .spacebar)?.isPressed == true { spaceBrake = true }
         }
-        lever = min(1, max(0, lever + throttleMove * dt))
-        brakeLever = min(1, max(0, brakeLever + brakeMove * dt))
+        lever = min(1, max(0, lever + keyMove * dt))
         return (lever, spaceBrake ? 1 : brakeLever)
     }
 }

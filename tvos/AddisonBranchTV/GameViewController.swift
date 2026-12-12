@@ -98,7 +98,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
         input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true }
-        input.onDocuments = { [weak self] in self?.toggleDocuments() }
+        input.onDocuments = { [weak self] in
+            guard let self, !self.paused else { return }
+            self.toggleDocuments()
+        }
         input.onRate = { [weak self] in
             guard let self, !self.paperwork.isOpen else { return }
             self.toggleRate()
@@ -186,7 +189,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
-                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook]
+                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook, "controls": .controls]
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }
@@ -196,6 +199,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             scnView.pointOfView = cameras[i].node
         }
         if let w = env["AB_SWING"], let a = Float(w) { yaw = a }
+        // ...or under way: AB_THROTTLE=0.5 opens the throttle that far
+        if let v = env["AB_THROTTLE"], let f = Float(v) { input.setLever(f) }
         // ...or with the crew strip out: AB_CREW=1
         if ProcessInfo.processInfo.environment["AB_CREW"] != nil {
             DispatchQueue.main.async { self.toggleCrew() }
@@ -251,7 +256,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if paperwork.isOpen { return }
         crewOpen.toggle()
         strip.isHidden = !crewOpen
-        help.isHidden = crewOpen
+        help.isHidden = true
         stripShown = ""
     }
 
@@ -294,7 +299,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     override func pressesEnded(_ allPresses: Set<UIPress>, with event: UIPressesEvent?) {
         // The ends of the gamepad's echoes are dropped with their beginnings.
-        let presses = allPresses.filter { echoed.remove($0.type) == nil }
+        // So are any others the pad made: a press whose start was missed must not
+        // turn the view on its own.
+        let presses = allPresses.filter { echoed.remove($0.type) == nil && !($0.key == nil && input.isEcho($0.type)) }
         if presses.isEmpty { return }
         if paperwork.isOpen || presses.contains(where: { $0.type == .menu && paperworkJustClosed }) { return }
         if paused {
@@ -661,7 +668,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: left stick throttle · right stick brake (hold LB to swing the view) · D-pad up/down forward/reverse, left/right line the switch · A/Y next/previous view · RB whistle · LT/RT pick a coupler, X pull the pin · View orders (hold: documents) · Menu waybills (hold: pause) · LS timetable · RS 1×/3× time\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        // The controls are listed in the Controls document, not across the view.
+        help.text = ""
+        help.isHidden = true
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -783,7 +792,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let good = points >= 0
         let b = PaddedLabel()
         b.text = "\(good ? "+" : "")\(points)  \(label)"
-        b.font = .systemFont(ofSize: 34, weight: .heavy)
+        b.font = .systemFont(ofSize: 50, weight: .heavy)
         b.textColor = .white
         b.backgroundColor = good ? UIColor(red: 0.12, green: 0.50, blue: 0.20, alpha: 0.92)
                                  : UIColor(red: 0.70, green: 0.13, blue: 0.10, alpha: 0.92)
@@ -797,7 +806,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             b.alpha = 1
             b.transform = .identity
         }
-        UIView.animate(withDuration: 0.6, delay: 3.1) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
+        UIView.animate(withDuration: 0.8, delay: 6.0) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
     }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
@@ -884,6 +893,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let engineOn = p.moving && !paused
         let inYard = p.inYard
         let mph = p.mph, rate = p.timeScale
+        let clacks = p.clacks
         let open = throttle
         let score = p.score
         let clock = p.clockText + (p.timeScale >= 3 ? "  ·  3×" : "  ·  1×")
@@ -990,6 +1000,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.badge.text = "Score \(score)\n\(clock)"
             events.forEach { self.burst($0.points, $0.label) }
             self.sound.engine(on: engineOn, inYard: inYard, mph: mph, throttle: open, timeScale: rate)
+            if engineOn { clacks.forEach { self.sound.clack(gap: $0.gap, gain: Float($0.gain)) } }
             if let crew { self.strip.show(crew) }
             if let workNote { self.showWork(workNote) }
             if let switchText {

@@ -27,6 +27,8 @@ struct Pose {
     var extraSounds: [String] = []
     /// The train was set back at the meeting station for running against its order.
     var setBack = false
+    /// Trucks over the points this frame: seconds between their two axles, and how loud.
+    var clacks: [(gap: Double, gain: Double)] = []
 }
 
 /// The engine's train as the crew strip shows it, and the coupler picked.
@@ -88,7 +90,11 @@ final class Core {
             extraNear: num("extraNear"),
             extraMph: num("extraMph"),
             extraSounds: (r.forProperty("extraSounds").toArray() as? [String]) ?? [],
-            setBack: r.forProperty("setBack").toBool()
+            setBack: r.forProperty("setBack").toBool(),
+            clacks: (r.forProperty("clacks").toArray() ?? []).compactMap { c in
+                guard let c = c as? [String: Any], let g = c["gap"] as? NSNumber, let v = c["gain"] as? NSNumber else { return nil }
+                return (g.doubleValue, v.doubleValue)
+            }
         )
     }
 

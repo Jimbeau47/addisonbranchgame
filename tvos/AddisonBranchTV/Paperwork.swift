@@ -9,7 +9,7 @@ import UIKit
 // centre opens it (on an order, takes it into the book), Play/Pause turns from
 // the order sheet to the book and back, Menu goes back and then closes.
 final class Paperwork: UIView {
-    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, rulebook, logbook }
+    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, rulebook, controls, logbook }
 
     private(set) var page: Page = .menu
     var isOpen: Bool { !isHidden }
@@ -28,7 +28,7 @@ final class Paperwork: UIView {
     private let hint = UILabel()
     private var menuIndex = 0
     private let menuItems: [(String, Page)] = [
-        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Rulebook", .rulebook)
+        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Rulebook", .rulebook), ("Controls", .controls)
     ]
     private var trip: [String: Any] = [:]
     /// The name picked on the sign-in page; one past the names is a new page.
@@ -84,7 +84,7 @@ final class Paperwork: UIView {
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 1180),
+            card.widthAnchor.constraint(equalToConstant: 1500),
             card.heightAnchor.constraint(equalToConstant: 900),
             heading.topAnchor.constraint(equalTo: card.topAnchor, constant: 36),
             heading.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 60),
@@ -229,13 +229,14 @@ final class Paperwork: UIView {
                 }
                 add(text, (on ? "\u{25B6}\u{FE0E}  " : "     ") + name + "\n", size: 40, bold: on, color: on ? Paperwork.blue : Paperwork.ink, space: 22)
             }
-            hint.text = "Up / down to choose · click to open · Menu to close"
+            hint.text = "Up / down to choose · click or A to open · Menu or View to close"
         case .timetable: timetablePage(text)
         case .orders: orderPage(text, note: note)
         case .book: bookPage(text)
         case .waybills: waybillPage(text)
         case .scorecard: scorecardPage(text)
         case .rulebook: rulebookPage(text)
+        case .controls: controlsPage(text)
         case .logbook: logbookPage(text)
         }
         body.attributedText = text
@@ -376,22 +377,65 @@ final class Paperwork: UIView {
         hint.text = "Up / down to scroll · Menu for the documents"
     }
 
+    /// Every control, on one page: the gamepad, the documents and the Siri Remote.
+    private func controlsPage(_ s: NSMutableAttributedString) {
+        heading.text = "Controls"
+        func section(_ title: String, _ rows: [(String, String)]) {
+            add(s, title + "\n", size: 36, bold: true, color: Paperwork.blue, space: 10)
+            for (key, job) in rows { add(s, "\(key)\t\(job)\n", size: 32, space: 8, tabs: [0, 420], indent: 420) }
+            add(s, "\n", size: 10)
+        }
+        section("Gamepad, driving", [
+            ("Left stick", "Throttle: each flick up or down moves it 10%; hold to keep moving"),
+            ("Right stick", "Brake: each flick moves it 10%; hold to keep moving"),
+            ("LB held + right stick", "Swing the view round, in or out"),
+            ("D-pad up / down", "Reverser forward / reverse"),
+            ("D-pad left / right", "Line the next switch for the left / right track"),
+            ("A / Y", "Next / previous view"),
+            ("RB", "Whistle (the bell rings by itself in yard limits)"),
+            ("Left stick press", "Crew strip out / away"),
+            ("LT / RT", "Pick a coupler left / right"),
+            ("X", "Pull the pin at the picked coupler"),
+            ("B", "Put the crew strip away"),
+            ("View", "Documents"),
+            ("Menu", "Pause / carry on"),
+            ("Right stick press", "Time at 1× / 3×"),
+        ])
+        section("Gamepad, in the documents", [
+            ("D-pad or left stick", "Choose, scroll, turn the waybills"),
+            ("A", "Open"),
+            ("B", "Back to the list"),
+            ("LB / RB", "Previous / next document"),
+            ("View", "Close the documents"),
+        ])
+        section("Siri Remote", [
+            ("Click up / down", "Throttle 10% (down when shut is the brake, 10% a click)"),
+            ("Click left / right", "Change view (hold for 1× / 3× time)"),
+            ("Click centre", "Whistle (hold to throw the switch ahead)"),
+            ("Play / Pause", "Reverser"),
+            ("Swipe down / up", "Documents / crew strip"),
+            ("Menu", "Pause; Menu again goes home"),
+        ])
+        add(s, "The exhaust beats are cut from “Steam engine” by aradlaw (public domain) and the wheel clacks from a recording by Ural-66 (CC0), both on Wikimedia Commons.\n", size: 26, italic: true, space: 6)
+        hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
     private func rulebookPage(_ s: NSMutableAttributedString) {
         let r = core.rulebook()
         heading.text = "Rules for Playing the Game"
         func pairs(_ k: String) -> [[Any]] { r[k] as? [[Any]] ?? [] }
-        add(s, "Stations, in order\n", size: 26, bold: true, space: 6)
-        add(s, pairs("stations").map { "\($0[0])  \($0[1])" }.joined(separator: "   ·   ") + "\n", size: 24, space: 18)
-        add(s, "Definitions\n", size: 26, bold: true, space: 6)
+        add(s, "Stations, in order\n", size: 34, bold: true, space: 8)
+        add(s, pairs("stations").map { "\($0[0])  \($0[1])" }.joined(separator: "   ·   ") + "\n", size: 32, space: 22)
+        add(s, "Definitions\n", size: 34, bold: true, space: 8)
         for d in pairs("definitions") {
-            add(s, "\(d[0])\t\(d[1])\n", size: 24, space: 6, tabs: [0, 220], indent: 220)
+            add(s, "\(d[0])\t\(d[1])\n", size: 32, space: 8, tabs: [0, 300], indent: 300)
         }
-        add(s, "\nScoring\n", size: 26, bold: true, space: 6)
-        for p in r["scoring"] as? [String] ?? [] { add(s, p + "\n", size: 24, space: 8) }
-        add(s, "\nAdded points\n", size: 26, bold: true, color: Paperwork.green, space: 6)
-        for a in pairs("added") { add(s, "+\(a[0])\t\(a[1])\n", size: 24, space: 6, tabs: [0, 80], indent: 80) }
-        add(s, "\nSubtracted points\n", size: 26, bold: true, color: Paperwork.red, space: 6)
-        for a in pairs("subtracted") { add(s, "−\(a[0])\t\(a[1])\n", size: 24, space: 6, tabs: [0, 80], indent: 80) }
+        add(s, "\nScoring\n", size: 34, bold: true, space: 8)
+        for p in r["scoring"] as? [String] ?? [] { add(s, p + "\n", size: 32, space: 10) }
+        add(s, "\nAdded points\n", size: 34, bold: true, color: Paperwork.green, space: 6)
+        for a in pairs("added") { add(s, "+\(a[0])\t\(a[1])\n", size: 32, space: 8, tabs: [0, 100], indent: 100) }
+        add(s, "\nSubtracted points\n", size: 34, bold: true, color: Paperwork.red, space: 6)
+        for a in pairs("subtracted") { add(s, "−\(a[0])\t\(a[1])\n", size: 32, space: 8, tabs: [0, 100], indent: 100) }
         hint.text = "Up / down to scroll · Menu for the documents"
     }
 

@@ -95,6 +95,14 @@ final class Sound {
     /// app writes for itself, as every other sound in the run is.
     private var yardPlayer: AVAudioPlayer?
     private var beatPlayers: [AVAudioPlayer] = []
+    private var clackPlayers: [AVAudioPlayer] = []
+    private var clackNext = 0
+    /// When each beat player started, to cut a beat short as the next comes at speed.
+    private var beatStarted: [Int: (at: Double, cut: Double)] = [:]
+    private var engineClock = 0.0
+    /// The eight beats in chuffs.wav: where each starts, and how long it rings.
+    private static let chuffOffsets = [0.0, 0.305, 0.6, 0.9, 1.18, 1.48, 1.785, 2.08]
+    private static let chuffLengths = [0.305, 0.295, 0.3, 0.28, 0.3, 0.305, 0.295, 0.27]
     private var engineMode = "off"
     private var engineState = (mph: 0.0, throttle: Float(0), timeScale: 1.0)
     private var yardLevel: Float = 0, beatLevel: Float = 0
@@ -113,8 +121,8 @@ final class Sound {
               (try? file.read(into: raw)) != nil,
               let loop = Sound.seamless(raw),
               let loopURL = Sound.write(loop, to: dir.appendingPathComponent("working-loop.caf")),
-              let beat = Sound.exhaustBeat(sampleRate: loop.format.sampleRate),
-              let beatURL = Sound.write(beat, to: dir.appendingPathComponent("exhaust-beat.caf")),
+              let chuffs = Sound.bundled("chuffs"),
+              let clacks = Sound.bundled("clacks"),
               let yard = try? AVAudioPlayer(contentsOf: loopURL) else {
             NSLog("Engine sound could not be prepared")
             return
@@ -123,9 +131,22 @@ final class Sound {
         yard.volume = 0
         yard.prepareToPlay()
         yardPlayer = yard
-        // a few beat players in turn, so one beat may ring on under the next
-        beatPlayers = (0..<4).compactMap { _ in
-            let p = try? AVAudioPlayer(contentsOf: beatURL)
+        // Eight recorded exhaust beats, two turns of the drivers, each with a
+        // player of its own and played in turn (the same beats as the website's).
+        beatPlayers = zip(Sound.chuffOffsets, Sound.chuffLengths).enumerated().compactMap { k, piece in
+            guard let beat = Sound.slice(chuffs, from: piece.0, length: piece.1, fadeOut: 0.05),
+                  let url = Sound.write(beat, to: dir.appendingPathComponent("chuff-\(k).caf")) else { return nil }
+            let p = try? AVAudioPlayer(contentsOf: url)
+            p?.enableRate = true
+            p?.prepareToPlay()
+            return p
+        }
+        // Four wheel clacks, two players each, so a truck's two axles can overlap.
+        clackPlayers = (0..<8).compactMap { i in
+            let k = i % 4
+            guard let clack = Sound.slice(clacks, from: 0.16 * Double(k), length: 0.16, fadeOut: 0.09),
+                  let url = Sound.write(clack, to: dir.appendingPathComponent("clack-\(k).caf")) else { return nil }
+            let p = try? AVAudioPlayer(contentsOf: url)
             p?.enableRate = true
             p?.prepareToPlay()
             return p
@@ -165,22 +186,46 @@ final class Sound {
             yard.stop()
         }
         // The exhaust: a beat each time the drivers have turned a quarter round.
-        let ftS = abs(engineState.mph) * 1.4667 * engineState.timeScale
+        // The beats follow the train's own speed, not the rate of time.
+        let ftS = abs(engineState.mph) * 1.4667
         let perSec = 4 * ftS / Sound.driverFt
+        let open = max(0, min(1, engineState.throttle))
+        engineClock += Double(dt)
+        // At speed a beat is cut short as the next comes, so they roll together.
+        for (k, s) in beatStarted where engineClock - s.at > s.cut {
+            let p = beatPlayers[k]
+            p.volume *= 0.3
+            if p.volume < 0.01 { p.stop(); beatStarted[k] = nil }
+        }
         guard beatLevel > 0, perSec >= 0.2, !beatPlayers.isEmpty else { beatPhase = 0; return }
         beatPhase += Double(dt) * perSec
         guard beatPhase >= 1 else { return }
         beatPhase = beatPhase.truncatingRemainder(dividingBy: 1)
-        let open = max(0, min(1, engineState.throttle))
-        // the first beat of each four a touch heavier, as an engine sounds
-        let level = (0.12 + 0.88 * open) * (beatCount % 4 == 0 ? 1 : 0.82)
-        let p = beatPlayers[beatCount % beatPlayers.count]
+        let level = 0.2 + 0.8 * open
+        let k = beatCount % beatPlayers.count
+        let p = beatPlayers[k]
         beatCount += 1
         p.stop()
         p.currentTime = 0
-        p.rate = Float.random(in: 0.94...1.06)
+        p.rate = Float.random(in: 0.97...1.03)
+        beatStarted[k] = (engineClock, min(Sound.chuffLengths[k % Sound.chuffLengths.count], 1.15 / perSec + 0.02))
         p.volume = beatLevel * level
         p.play()
+    }
+
+    /// A truck over the points: its two axles clack `gap` seconds apart.
+    func clack(gap: Double, gain: Float) {
+        queue.async { [self] in
+            guard clackPlayers.count >= 2 else { return }
+            for (i, delay) in [0, gap].enumerated() {
+                let p = clackPlayers[(clackNext + Int.random(in: 0..<4) * 2) % clackPlayers.count]
+                clackNext += 1
+                p.volume = 0.7 * gain * (i == 0 ? 1 : 0.85)
+                p.rate = Float.random(in: 0.95...1.05)
+                p.currentTime = 0
+                p.play(atTime: p.deviceCurrentTime + delay)
+            }
+        }
     }
 
     /// A buffer written out as a sound file the players can open.
@@ -231,29 +276,32 @@ final class Sound {
         return out
     }
 
-    /// One beat of the exhaust: a burst of steam, a soft thump under it.
-    private static func exhaustBeat(sampleRate sr: Double) -> AVAudioPCMBuffer? {
-        let n = Int(sr * 0.24)
-        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1),
+    /// A piece of a recording, `from` seconds in and `length` long, faded at both ends.
+    private static func slice(_ src: AVAudioPCMBuffer, from: Double, length: Double, fadeOut: Double = 0.02) -> AVAudioPCMBuffer? {
+        let sr = src.format.sampleRate
+        let start = Int(from * sr), n = min(Int(length * sr), Int(src.frameLength) - start)
+        guard n > 0, let data = src.floatChannelData?[0],
+              let fmt = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1),
               let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n)),
               let d = out.floatChannelData?[0] else { return nil }
         out.frameLength = AVAudioFrameCount(n)
-        var seed: UInt32 = 12345
-        let a1 = Float(exp(-2 * Double.pi * 1600 / sr)), a2 = Float(exp(-2 * Double.pi * 180 / sr))
-        var lo: Float = 0, lo2: Float = 0, peak: Float = 0
+        let fi = Int(0.003 * sr), fo = Int(fadeOut * sr)
         for i in 0..<n {
-            let t = Float(Double(i) / sr)
-            let env = min(1, t / 0.004) * exp(-t / 0.05)
-            seed = seed &* 1103515245 &+ 12345
-            let x = Float(seed & 0x7fffffff) / Float(0x7fffffff) - 0.5
-            lo = (1 - a1) * x + a1 * lo
-            lo2 = (1 - a2) * x + a2 * lo2
-            let thump = sin(2 * .pi * 70 * t) * exp(-t / 0.03) * 0.35
-            d[i] = ((lo - lo2) * 3.2 + thump) * env
-            peak = max(peak, abs(d[i]))
+            var g: Float = 1
+            if i < fi { g = Float(i) / Float(fi) }
+            if i > n - fo { g *= Float(n - i) / Float(fo) }
+            d[i] = data[start + i] * g
         }
-        for i in 0..<n { d[i] /= max(peak, 1e-6) }
         return out
+    }
+
+    /// A sound file shipped with the app, read whole.
+    private static func bundled(_ name: String) -> AVAudioPCMBuffer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+              let file = try? AVAudioFile(forReading: url),
+              let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buf)) != nil else { return nil }
+        return buf
     }
 
 }

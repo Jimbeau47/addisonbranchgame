@@ -320,6 +320,8 @@ export const MANUAL_PARTS = [
               "Sound turns the engine, every whistle and every drawbar in the run on or off. Switching it off silences whatever is ringing at that moment; the whistle can still be blown and still counts at the crossings.",
               "The whistle is worked from the console, or RB on a pad. There is no bell control: inside yard limits the engine is heard working with its bell ringing, from the crew's own recording; out on the line only its exhaust is heard, the beats quickening with the speed and louder as the throttle opens. The two fade into each other at the yard limit signs.",
               "A coupling is heard when the drawbar actually closes, whether you drove up to a cut or shoved one home.",
+              "The wheels clack as each truck rolls over the points of a switch, quicker the faster the train is running.",
+              "The exhaust beats are cut from \"Steam engine\" by aradlaw (public domain) and the wheel clacks from a recording by Ural-66 (CC0), both on Wikimedia Commons.",
               "S saves a picture of the window as it stands, including the overlays, written to your downloads with a timestamp."
             ]
           }
