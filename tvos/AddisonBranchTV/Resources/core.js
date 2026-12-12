@@ -4486,6 +4486,30 @@ var AB = (function(exports) {
 	function inYardLimits(mp) {
 		return LIMITS.some(([lo, hi]) => mp >= lo && mp <= hi);
 	}
+	var BLOCK_STATIONS = Object.entries(STATIONS).filter(([, s]) => s.mp >= TRACK_MIN_MP - .01 && s.mp <= 13.5).map(([key, s]) => {
+		const span = YARD_LIMIT_SPANS.find((y) => y.station === key);
+		return {
+			key,
+			name: s.name,
+			mp: s.mp,
+			lo: span ? span.lo : s.mp - .1,
+			hi: span ? span.hi : s.mp + .1
+		};
+	});
+	function blockLimit(head, dir, rearAhead) {
+		const ahead = BLOCK_STATIONS.filter((b) => (b.mp - head) * dir > -.01).sort((a, b) => (a.mp - b.mp) * dir);
+		const clearOf = (b) => dir > 0 ? rearAhead > b.hi : rearAhead < b.lo;
+		let last = null;
+		for (const b of ahead) {
+			if (!clearOf(b)) return {
+				mp: last ? last.mp : head,
+				station: last,
+				waitingFor: b
+			};
+			last = b;
+		}
+		return null;
+	}
 	var speedAt = (mp) => inYardLimits(mp) ? 15 : 20;
 	function travelMinutes(from, to) {
 		const d = Math.sign(to - from);
@@ -4735,9 +4759,27 @@ var AB = (function(exports) {
 			if (plan.kind === "meet") return (engine.mp - state.head) * dir < 0;
 			return (engine.mp - far) * dir > .05;
 		}
+		function regularRearAhead(regular) {
+			if (plan.kind !== "pass") return null;
+			const train = regular.units.filter((u) => u.attached !== false);
+			if (!train.length) return null;
+			const rear = Math.min(...train.map((u) => (u.mp - dir * u.len / 2 / FT) * dir)) * dir;
+			if ((rear - state.head) * dir <= 0) return null;
+			if (regularInClear(regular)) return null;
+			return rear;
+		}
 		function roomFt(regular) {
 			let room = (stopAt - state.head) * dir * FT;
 			if (!state.met) room = Math.min(room, (holdAt - state.head) * dir * FT);
+			state.block = null;
+			const rear = regularRearAhead(regular);
+			if (rear != null) {
+				const b = blockLimit(state.head, dir, rear);
+				if (b) {
+					state.block = b;
+					room = Math.min(room, (b.mp - state.head) * dir * FT);
+				}
+			}
 			[...regular.units, ...regular.others || []].forEach((u) => {
 				const ahead = (u.mp - state.head) * dir * FT;
 				if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
@@ -4781,7 +4823,9 @@ var AB = (function(exports) {
 			if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
 			const standing = move < .01 && room < 5;
 			if (standing && !state.standing && state.phase === "running") {
-				if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
+				if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
+				else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
+				else if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
 				else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
 			}
 			state.standing = standing;
@@ -4817,6 +4861,7 @@ var AB = (function(exports) {
 				const leaves = Math.max(plan.start.minutes, clockMinutes);
 				return `${name} leaves ${from} at ${formatClock(Math.round(leaves))} · due at ${st.name} about ${formatClock(Math.round(plan.target))}`;
 			}
+			if (state.standing && state.block) return `${name} is holding${state.block.station ? ` at ${state.block.station.name}` : ""} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}`;
 			if (state.standing && !state.met && Math.abs(state.head - holdAt) * FT < 30) {
 				const track = plan.regularTrack === "siding" ? "siding" : "main track";
 				return `${name} is waiting at ${st.name} for No. ${plan.order.regular} to stand clear on the ${track}`;

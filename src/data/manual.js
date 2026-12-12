@@ -506,7 +506,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The work extra runs itself, at 15 mph inside yard limits and 20 mph on the line. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Setting the rate to 3× while you wait speeds the extra up with the clock."
+              "The work extra runs itself, at 15 mph inside yard limits and 20 mph on the line. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock."
           },
           {
             t: "note",
