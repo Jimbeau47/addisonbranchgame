@@ -9,12 +9,14 @@ export const POINT_BURST_IMAGE =
   "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/f391ac4645a4a78dcf9615840da7e74d_points-burst.png";
 
 export const START_SCORE = 100;
-// 15 mph inside a station detail area, 25 mph on the line between them.
+// The speed limits: 15 mph between a station's yard limit signs, 25 mph on the
+// line between yards, 10 mph over the Shoreham covered bridge, and 5 mph for a
+// coupling. Each one kept earns SPEED_POINTS; each one broken loses them.
 export const STATION_SPEED_LIMIT = 15;
 export const LINE_SPEED_LIMIT = 25;
-// A coupling made at 7 mph or less earns its points; 8 mph or more loses them.
-export const COUPLE_GOOD_MPH = 7;
-export const COUPLE_BAD_MPH = 8;
+export const BRIDGE_SPEED_LIMIT = 10;
+export const COUPLE_SPEED_LIMIT = 5;
+export const SPEED_POINTS = 10;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // An arrival within five minutes of the timetable is on time.

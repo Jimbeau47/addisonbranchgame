@@ -1263,8 +1263,15 @@ var AB = (function(exports) {
 	];
 	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 	var WHISTLE_POST_OFFSET_MP = .15;
-	var YARD_LIMIT_OFFSET_MP = .15;
+	var YARD_LIMIT_OFFSET_MP = .05;
+	var SLOW_AHEAD_OFFSET_MP = .15;
 	var POST_SWITCH_CLEAR_MP = 100 / 5280;
+	var LEMON_FAIR = {
+		southFrom: 4.7,
+		bridgeFrom: 5.9543,
+		bridgeTo: 5.975,
+		northTo: 6.5
+	};
 	var LAKE_END_MP = 13.5;
 	var STATION_KEYS$1 = Object.keys(STATIONS);
 	function nearestStationKey$2(mp) {
@@ -1332,7 +1339,7 @@ var AB = (function(exports) {
 		station: s.key,
 		name: STATIONS[s.key].name,
 		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
-	}]).filter((y) => y.mp < LAKE_END_MP);
+	}]).filter((y) => y.mp < 13.48);
 	var YARD_LIMIT_SPANS = (() => {
 		const byStation = /* @__PURE__ */ new Map();
 		YARD_LIMITS.forEach((y) => byStation.set(y.station, [...byStation.get(y.station) || [], y.mp]));
@@ -1346,6 +1353,83 @@ var AB = (function(exports) {
 	function inYardLimits$1(mp) {
 		return YARD_LIMIT_SPANS.some((y) => mp > y.lo && mp < y.hi);
 	}
+	/** The station whose yard limits take in milepost `mp`, or null out on the line. */
+	function yardAt(mp) {
+		return YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi)?.station || null;
+	}
+	/** True while milepost `mp` is on the covered bridge, where 10 mph is the limit. */
+	function onCoveredBridge(mp) {
+		return mp >= LEMON_FAIR.bridgeFrom && mp <= LEMON_FAIR.bridgeTo;
+	}
+	var BRIDGE_SIGN_OFFSET_MP = .05;
+	var PAST_SIGN_MP = .01;
+	(() => {
+		const out = [];
+		const bridge = [LEMON_FAIR.bridgeFrom, LEMON_FAIR.bridgeTo];
+		const lowerAhead = (mp, dir) => {
+			const ahead = (m) => (m - mp) * dir > 0 && (m - mp) * dir < .15;
+			return ahead(dir > 0 ? bridge[0] : bridge[1]) || YARD_LIMITS.some((y) => ahead(y.mp));
+		};
+		YARD_SPANS.forEach((s, i) => {
+			[{
+				dir: 1,
+				mp: s.lo - SLOW_AHEAD_OFFSET_MP
+			}, {
+				dir: -1,
+				mp: s.hi + SLOW_AHEAD_OFFSET_MP
+			}].forEach((a) => {
+				if (a.mp > 0 && a.mp < 13.48) out.push({
+					...a,
+					mp: clearOfRoads(a.mp, -a.dir),
+					text: "15 AHEAD"
+				});
+			});
+			const lims = YARD_LIMITS.filter((y) => y.station === s.key).map((y) => y.mp);
+			if (i < YARD_SPANS.length - 1 && lims.length > 1) {
+				const mp = Math.max(...lims) + PAST_SIGN_MP;
+				if (!lowerAhead(mp, 1)) out.push({
+					dir: 1,
+					mp: clearOfRoads(mp, 1),
+					text: "25"
+				});
+			}
+			if (i > 0) {
+				const mp = Math.min(...lims) - PAST_SIGN_MP;
+				if (!lowerAhead(mp, -1)) out.push({
+					dir: -1,
+					mp: clearOfRoads(mp, -1),
+					text: "25"
+				});
+			}
+		});
+		const clearOfLimits = (mp, dir) => {
+			const y = YARD_LIMITS.find((l) => Math.abs(l.mp - mp) < .012);
+			return y ? y.mp + dir * PAST_SIGN_MP : mp;
+		};
+		out.push({
+			dir: 1,
+			mp: clearOfLimits(bridge[0] - BRIDGE_SIGN_OFFSET_MP, 1),
+			text: "10"
+		});
+		out.push({
+			dir: -1,
+			mp: clearOfLimits(bridge[1] + BRIDGE_SIGN_OFFSET_MP, -1),
+			text: "10"
+		});
+		[{
+			dir: 1,
+			mp: bridge[1] + PAST_SIGN_MP
+		}, {
+			dir: -1,
+			mp: bridge[0] - PAST_SIGN_MP
+		}].forEach((a) => {
+			if (!lowerAhead(a.mp, a.dir) && !yardAt(a.mp)) out.push({
+				...a,
+				text: "25"
+			});
+		});
+		return out.sort((a, b) => a.mp - b.mp);
+	})();
 	CROSSINGS.filter((c) => inYardLimits$1(c.mp));
 	// src/data/junctionYard.js
 	var FT_PER_MI$3 = 5280;
@@ -4007,6 +4091,7 @@ var AB = (function(exports) {
 		let score;
 		let visit;
 		let line;
+		let bridge = null;
 		let arrived;
 		let whistle;
 		let fresh;
@@ -4021,6 +4106,7 @@ var AB = (function(exports) {
 		function reset() {
 			score = 100;
 			visit = null;
+			bridge = null;
 			line = {
 				open: false,
 				over: false,
@@ -4064,15 +4150,15 @@ var AB = (function(exports) {
 				fromMp: 0
 			};
 			if (Math.abs(mp - seg.fromMp) < .25) return;
-			if (seg.over) add(-15, "Over 25 mph on the line");
-			else add(25, "25 mph or less on the line");
+			if (seg.over) add(-10, "Over 25 mph on the line");
+			else add(10, "Held 25 mph on the line");
 		}
 		function yards(key, mp, mph) {
 			const prev = visit;
 			if (prev && (!key || key !== prev.key)) {
 				if (now() - prev.t > 2e3) {
-					if (prev.over) add(-5, "Over 15 mph in the yard");
-					else add(5, "Held 15 mph in the yard");
+					if (prev.over) add(-10, "Over 15 mph in yard limits");
+					else add(10, "Held 15 mph in yard limits");
 				}
 				visit = null;
 			}
@@ -4111,9 +4197,19 @@ var AB = (function(exports) {
 				else add(-5, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
 			});
 		}
-		function update({ active, mp, mph, stationKey, atStation, clockMinutes, direction = "west" }) {
+		function coveredBridge(mp, mph) {
+			const on = onCoveredBridge(mp);
+			if (on && !bridge) bridge = { over: false };
+			if (on && Math.abs(mph) > 10) bridge.over = true;
+			if (!on && bridge) {
+				if (bridge.over) add(-10, "Over 10 mph on the covered bridge");
+				else add(10, "Held 10 mph on the covered bridge");
+				bridge = null;
+			}
+		}
+		function update({ active, mp, mph, atStation, clockMinutes, direction = "west" }) {
 			note(mp, clockMinutes);
-			const key = stationKey || null;
+			const key = yardAt(mp);
 			if (fresh || key !== lastKey || active !== lastActive) {
 				if (active) {
 					yards(key, mp, mph);
@@ -4125,7 +4221,8 @@ var AB = (function(exports) {
 			if (active) {
 				const v = Math.abs(mph);
 				if (key && visit && v > 15) visit.over = true;
-				if (!key && line.open && v > 25) line.over = true;
+				if (!key && line.open && !onCoveredBridge(mp) && v > 25) line.over = true;
+				coveredBridge(mp, mph);
 			}
 			if (active && atStation && !arrived.has(atStation)) {
 				arrived.add(atStation);
@@ -4156,8 +4253,8 @@ var AB = (function(exports) {
 				whistle.blows.push(atMp);
 			},
 			coupled(speedMph) {
-				if (speedMph <= 7) add(5, "Couple under 7 mph");
-				else if (speedMph >= 8) add(-5, "Couple at 8 mph or more");
+				if (Math.abs(speedMph) <= 5) add(10, "Coupled at 5 mph or less");
+				else add(-10, "Coupled over 5 mph");
 			},
 			spotted(correct) {
 				if (correct) add(5, "Car spotted right");
@@ -4794,19 +4891,21 @@ var AB = (function(exports) {
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
 		[5, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once per run)."],
-		[5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
+		[10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
-		[5, "Each time a car or string of cars is coupled at 7 mph or less."],
-		[25, "Maintain speed of 25 mph or less in between all STD station areas."]
+		[10, "Each time a car or string of cars is coupled at 5 mph or less."],
+		[10, "Maintain speed of 25 mph or less on the line between yard limits."],
+		[10, "Cross the Shoreham covered bridge at 10 mph or less."]
 	];
 	var RULE_SUBTRACTED = [
 		[5, "Late Arrival at any station."],
 		[5, "Failure to sound the whistle within 50 yards of the W sign."],
-		[5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
+		[10, "Exceed 15 mph upon entering or while operating inside yard limits."],
 		[5, "Each car that is incorrectly spotted per Waybill instructions."],
-		[5, "Each time a car or string of cars is coupled at 8 mph or more."],
+		[10, "Each time a car or string of cars is coupled at more than 5 mph."],
 		[10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
-		[15, "Failure to maintain speed of 25 mph or less in between all STD station areas."]
+		[10, "Failure to maintain speed of 25 mph or less on the line between yard limits."],
+		[10, "Exceed 10 mph on the Shoreham covered bridge."]
 	];
 	var RULE_SCORING = [
 		"A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",

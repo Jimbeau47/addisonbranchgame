@@ -91,52 +91,48 @@ final class Sound {
     /// starts over); out on the line only the exhaust is heard, four beats to a
     /// turn of the drivers, quickening with the speed and louder as the throttle
     /// opens. At a yard limit sign one fades into the other.
-    private let engineAudio = AVAudioEngine()
-    private let yardNode = AVAudioPlayerNode()
-    private let beatNode = AVAudioPlayerNode()
-    private var yardLoop: AVAudioPCMBuffer?
-    private var beatBuf: AVAudioPCMBuffer?
-    private var engineReady = false
+    /// Both are played through ordinary audio players, made from sound files the
+    /// app writes for itself, as every other sound in the run is.
+    private var yardPlayer: AVAudioPlayer?
+    private var beatPlayers: [AVAudioPlayer] = []
     private var engineMode = "off"
     private var engineState = (mph: 0.0, throttle: Float(0), timeScale: 1.0)
     private var yardLevel: Float = 0, beatLevel: Float = 0
-    private var nextBeat: AVAudioFramePosition = -1
+    private var beatPhase = 0.0
     private var beatCount = 0
     private var ticker: DispatchSourceTimer?
     private static let driverFt = Double.pi * 63 / 12   // a 63 in driving wheel, once round
     private static let fadeS: Float = 1.2
 
     private func startEngineAudio(recording: Data) {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("working.wav")
-        guard (try? recording.write(to: url)) != nil,
-              let file = try? AVAudioFile(forReading: url),
+        let dir = FileManager.default.temporaryDirectory
+        let rawURL = dir.appendingPathComponent("working.wav")
+        guard (try? recording.write(to: rawURL)) != nil,
+              let file = try? AVAudioFile(forReading: rawURL),
               let raw = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
               (try? file.read(into: raw)) != nil,
-              let loop = Sound.seamless(raw) else {
+              let loop = Sound.seamless(raw),
+              let loopURL = Sound.write(loop, to: dir.appendingPathComponent("working-loop.caf")),
+              let beat = Sound.exhaustBeat(sampleRate: loop.format.sampleRate),
+              let beatURL = Sound.write(beat, to: dir.appendingPathComponent("exhaust-beat.caf")),
+              let yard = try? AVAudioPlayer(contentsOf: loopURL) else {
             NSLog("Engine sound could not be prepared")
             return
         }
-        let fmt = loop.format
-        engineAudio.attach(yardNode)
-        engineAudio.attach(beatNode)
-        engineAudio.connect(yardNode, to: engineAudio.mainMixerNode, format: fmt)
-        let beat = Sound.exhaustBeat(sampleRate: fmt.sampleRate)
-        engineAudio.connect(beatNode, to: engineAudio.mainMixerNode, format: beat?.format)
-        yardNode.volume = 0
-        beatNode.volume = 0
-        do { try engineAudio.start() } catch {
-            NSLog("Engine sound could not start: %@", "\(error)")
-            return
+        yard.numberOfLoops = -1
+        yard.volume = 0
+        yard.prepareToPlay()
+        yardPlayer = yard
+        // a few beat players in turn, so one beat may ring on under the next
+        beatPlayers = (0..<4).compactMap { _ in
+            let p = try? AVAudioPlayer(contentsOf: beatURL)
+            p?.enableRate = true
+            p?.prepareToPlay()
+            return p
         }
-        yardNode.scheduleBuffer(loop, at: nil, options: .loops)
-        yardNode.play()
-        beatNode.play()
-        yardLoop = loop
-        beatBuf = beat
-        engineReady = true
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now(), repeating: .milliseconds(25))
-        t.setEventHandler { [weak self] in self?.engineTick(dt: 0.025) }
+        t.schedule(deadline: .now(), repeating: .milliseconds(20))
+        t.setEventHandler { [weak self] in self?.engineTick(dt: 0.02) }
         t.resume()
         ticker = t
     }
@@ -150,7 +146,7 @@ final class Sound {
     }
 
     private func engineTick(dt: Float) {
-        guard engineReady else { return }
+        guard let yard = yardPlayer else { return }
         // The levels walk toward where they should be: slowly at a yard limit
         // sign, quickly when the train stops.
         let wantYard: Float = engineMode == "yard" ? 0.9 : 0
@@ -159,39 +155,41 @@ final class Sound {
         func walk(_ v: Float, _ to: Float) -> Float { v < to ? min(to, v + step) : max(to, v - step) }
         yardLevel = walk(yardLevel, wantYard)
         beatLevel = walk(beatLevel, wantBeat)
-        yardNode.volume = yardLevel
-        beatNode.volume = beatLevel
-        // The yard loop starts from its top each time it is heard again.
-        if yardLevel == 0, wantYard == 0, let loop = yardLoop, yardNode.isPlaying, engineMode != "yard" {
-            yardNode.stop()
-            yardNode.scheduleBuffer(loop, at: nil, options: .loops)
-            yardNode.play()
+        if yardLevel > 0 {
+            yard.volume = yardLevel
+            if !yard.isPlaying {
+                yard.currentTime = 0
+                yard.play()
+            }
+        } else if yard.isPlaying {
+            yard.stop()
         }
-        scheduleBeats()
-    }
-
-    /// Lay the exhaust beats down a little ahead of what is being heard.
-    private func scheduleBeats() {
-        guard engineMode == "line", let beat = beatBuf,
-              let nodeTime = beatNode.lastRenderTime,
-              let now = beatNode.playerTime(forNodeTime: nodeTime) else { nextBeat = -1; return }
-        let sr = beat.format.sampleRate
+        // The exhaust: a beat each time the drivers have turned a quarter round.
         let ftS = abs(engineState.mph) * 1.4667 * engineState.timeScale
         let perSec = 4 * ftS / Sound.driverFt
-        guard perSec >= 0.2 else { nextBeat = -1; return }
-        let gap = AVAudioFramePosition(sr / perSec)
-        if nextBeat < now.sampleTime { nextBeat = now.sampleTime + AVAudioFramePosition(sr * 0.02) }
-        let ahead = now.sampleTime + AVAudioFramePosition(sr * 0.12)
+        guard beatLevel > 0, perSec >= 0.2, !beatPlayers.isEmpty else { beatPhase = 0; return }
+        beatPhase += Double(dt) * perSec
+        guard beatPhase >= 1 else { return }
+        beatPhase = beatPhase.truncatingRemainder(dividingBy: 1)
         let open = max(0, min(1, engineState.throttle))
-        while nextBeat < ahead {
-            // the first beat of each four a touch heavier, as an engine sounds
-            let level = (0.12 + 0.88 * open) * (beatCount % 4 == 0 ? 1 : 0.82)
-            if let b = Sound.scaled(beat, by: level) {
-                beatNode.scheduleBuffer(b, at: AVAudioTime(sampleTime: nextBeat, atRate: sr))
-            }
-            nextBeat += gap
-            beatCount += 1
-        }
+        // the first beat of each four a touch heavier, as an engine sounds
+        let level = (0.12 + 0.88 * open) * (beatCount % 4 == 0 ? 1 : 0.82)
+        let p = beatPlayers[beatCount % beatPlayers.count]
+        beatCount += 1
+        p.stop()
+        p.currentTime = 0
+        p.rate = Float.random(in: 0.94...1.06)
+        p.volume = beatLevel * level
+        p.play()
+    }
+
+    /// A buffer written out as a sound file the players can open.
+    private static func write(_ buffer: AVAudioPCMBuffer, to url: URL) -> URL? {
+        try? FileManager.default.removeItem(at: url)
+        guard let f = try? AVAudioFile(forWriting: url, settings: buffer.format.settings,
+                                       commonFormat: buffer.format.commonFormat, interleaved: buffer.format.isInterleaved),
+              (try? f.write(from: buffer)) != nil else { return nil }
+        return url
     }
 
     /// A copy of `buffer` that loops without a seam: the quiet lead-in and tail
@@ -258,11 +256,4 @@ final class Sound {
         return out
     }
 
-    private static func scaled(_ b: AVAudioPCMBuffer, by level: Float) -> AVAudioPCMBuffer? {
-        guard let out = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength),
-              let s = b.floatChannelData?[0], let d = out.floatChannelData?[0] else { return nil }
-        out.frameLength = b.frameLength
-        for i in 0..<Int(b.frameLength) { d[i] = s[i] * level }
-        return out
-    }
 }

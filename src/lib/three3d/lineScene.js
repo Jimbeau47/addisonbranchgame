@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
-import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
+import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
 import { RIVER } from "@/lib/lineWorld";
@@ -510,6 +510,25 @@ function yardBoard() {
   const m = paint([{ t: "YARD", size: 0.42, y: 0.3, font: "Helvetica, Arial, sans-serif" }, { t: "LIMIT", size: 0.42, y: 0.74, font: "Helvetica, Arial, sans-serif" }], 4.8, 2.0, { col: "#141414", wear: false });
   face(g, m, 4.8, 2.0, 0.15, 8.6, 0);
   face(g, m, 4.8, 2.0, -0.15, 8.6, 0, true);
+  return g;
+}
+
+// A speed board: black figures on white, on a post, read by the trains it
+// governs only — "15 MPH / AHEAD" warning of yard limits, or the limit itself.
+function speedBoard(text) {
+  const g = new THREE.Group();
+  const lines = text === "15 AHEAD" ? ["15 MPH", "AHEAD"] : [text, "MPH"];
+  box(g, 0.5, 8, 0.5, 0xeeeeee, 0, 4, 0);
+  box(g, 0.25, 3.4, 3.2, 0xffffff, 0, 9.2, 0);
+  const big = lines[0].length <= 2;
+  const m = paint(
+    [
+      { t: lines[0], size: big ? 0.6 : 0.34, y: big ? 0.42 : 0.36, font: "Helvetica, Arial, sans-serif" },
+      { t: lines[1], size: big ? 0.22 : 0.3, y: big ? 0.82 : 0.76, font: "Helvetica, Arial, sans-serif" }
+    ],
+    2.9, 3.1, { col: "#141414", wear: false }
+  );
+  face(g, m, 2.9, 3.1, -0.15, 9.2, 0, true);
   return g;
 }
 
@@ -1151,6 +1170,14 @@ export function buildLine() {
     fixed.add(b);
   });
   YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
+  // The speed boards stand on the engineer's side for the trains they govern,
+  // as the whistle boards do, and face those trains only.
+  SPEED_SIGNS.forEach((p) => {
+    const b = speedBoard(p.text);
+    placeOn(b, p.mp, beside(p.mp, p.dir > 0 ? -19 : 19, 1.8), false);
+    if (p.dir < 0) b.rotation.y += Math.PI;
+    fixed.add(b);
+  });
   const wholePosts = new Set();
   for (let n = 1; n <= Math.floor(LINE_END); n++) {
     if (nearAnyStation(n, 0.3)) continue;
@@ -1161,7 +1188,7 @@ export function buildLine() {
   // A post every tenth of a mile between them, exactly on its tenth, so a crew
   // can find the milepost a waybill names. One that would stand in a road, or
   // on top of a whistle post or yard board, is left out.
-  const boards = [...WHISTLE_POSTS.map((w) => w.mp), ...YARD_LIMITS.map((y) => y.mp)];
+  const boards = [...WHISTLE_POSTS.map((w) => w.mp), ...YARD_LIMITS.map((y) => y.mp), ...SPEED_SIGNS.map((p) => p.mp)];
   for (let k = 1; k < Math.round(LINE_END * 10); k++) {
     if (k % 10 === 0 && wholePosts.has(k / 10)) continue;
     const mp = k / 10;

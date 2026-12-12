@@ -21,20 +21,22 @@ export const RULE_DEFINITIONS = [
 export const RULE_ADDED = [
   [5, "Arrival on time at any station."],
   [5, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once per run)."],
-  [5, "Enter and maintain speed of 15 mph or less throughout any STD station area (Yard Limit sign provides warning)."],
+  [10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
   [5, "Each car that is correctly spotted per Waybill instructions."],
-  [5, "Each time a car or string of cars is coupled at 7 mph or less."],
-  [25, "Maintain speed of 25 mph or less in between all STD station areas."]
+  [10, "Each time a car or string of cars is coupled at 5 mph or less."],
+  [10, "Maintain speed of 25 mph or less on the line between yard limits."],
+  [10, "Cross the Shoreham covered bridge at 10 mph or less."]
 ];
 
 export const RULE_SUBTRACTED = [
   [5, "Late Arrival at any station."],
   [5, "Failure to sound the whistle within 50 yards of the W sign."],
-  [5, "Exceed 15 mph upon entering or while operating inside any STD station area."],
+  [10, "Exceed 15 mph upon entering or while operating inside yard limits."],
   [5, "Each car that is incorrectly spotted per Waybill instructions."],
-  [5, "Each time a car or string of cars is coupled at 8 mph or more."],
+  [10, "Each time a car or string of cars is coupled at more than 5 mph."],
   [10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
-  [15, "Failure to maintain speed of 25 mph or less in between all STD station areas."]
+  [10, "Failure to maintain speed of 25 mph or less on the line between yard limits."],
+  [10, "Exceed 10 mph on the Shoreham covered bridge."]
 ];
 
 export const RULE_SCORING = [

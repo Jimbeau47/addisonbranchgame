@@ -189,6 +189,23 @@ export const MANUAL_PARTS = [
         ]
       },
       {
+        id: "speed",
+        title: "Speed Limits and Signs",
+        blocks: [
+          {
+            t: "ul",
+            items: [
+              "Every station has a YARD LIMIT board 0.05 mile out beyond its first switch at each end. Between its two boards the limit is 15 mph.",
+              "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
+              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard.",
+              "The Shoreham covered bridge is 10 mph, with a 10 board on the engineer's side short of it each way.",
+              "A coupling must be made at 5 mph or less.",
+              "Each limit kept earns 10 points and each one broken loses 10: once for every pass through a yard, every run of line between yards, every crossing of the bridge and every coupling."
+            ]
+          }
+        ]
+      },
+      {
         id: "physics",
         title: "What the Engine Can Pull",
         blocks: [
@@ -361,7 +378,7 @@ export const MANUAL_PARTS = [
           {
             t: "ol",
             items: [
-              "To pick up a car waiting here, line the switches and bring the train up to it at 7 mph or less. It couples on and is made onto that end of the train.",
+              "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
               "The work is judged when the train leaves the station: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −5 otherwise. Until then you can couple back on and move it.",
               "A car left at the wrong station is not delivered; it has to be picked up again."

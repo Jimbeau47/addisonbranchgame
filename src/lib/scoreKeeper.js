@@ -2,8 +2,9 @@ import {
   START_SCORE,
   STATION_SPEED_LIMIT,
   LINE_SPEED_LIMIT,
-  COUPLE_GOOD_MPH,
-  COUPLE_BAD_MPH,
+  BRIDGE_SPEED_LIMIT,
+  COUPLE_SPEED_LIMIT,
+  SPEED_POINTS,
   ON_TIME_MINUTES,
   ROAD_CROSSINGS,
   whistlePostFor,
@@ -12,6 +13,7 @@ import {
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
+import { yardAt, onCoveredBridge } from "@/data/branchLandmarks";
 
 // The trip score, kept by watching the run as it is walked: the yard limits and
 // the line between them, the arrivals against the timetable, the whistle posts
@@ -27,6 +29,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let score;
   let visit;
   let line;
+  // A crossing of the covered bridge, while the engine is on it.
+  let bridge = null;
   let arrived;
   // Every pull of the cord this leg, by the milepost it was blown at and its
   // order; the crossings already judged this leg; and, for each whistle board,
@@ -45,6 +49,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   function reset() {
     score = START_SCORE;
     visit = null;
+    bridge = null;
     line = { open: false, over: false, fromMp: 0 };
     arrived = new Set();
     whistle = { blows: [], judged: new Set(), armed: {} };
@@ -72,18 +77,18 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (!seg.open) return;
     line = { open: false, over: false, fromMp: 0 };
     if (Math.abs(mp - seg.fromMp) < MIN_LINE_MP) return;
-    if (seg.over) add(-15, "Over 25 mph on the line");
-    else add(25, "25 mph or less on the line");
+    if (seg.over) add(-SPEED_POINTS, "Over 25 mph on the line");
+    else add(SPEED_POINTS, "Held 25 mph on the line");
   }
 
-  // Entering and leaving a station detail area: slow before it, then hold the
-  // yard limit for as long as the train is inside.
+  // Passing a station's yard limit sign inward and back out: slow before it, then
+  // hold 15 mph for as long as the train is between the signs.
   function yards(key, mp, mph) {
     const prev = visit;
     if (prev && (!key || key !== prev.key)) {
       if (now() - prev.t > 2000) {
-        if (prev.over) add(-5, "Over 15 mph in the yard");
-        else add(5, "Held 15 mph in the yard");
+        if (prev.over) add(-SPEED_POINTS, "Over 15 mph in yard limits");
+        else add(SPEED_POINTS, "Held 15 mph in yard limits");
       }
       visit = null;
     }
@@ -128,12 +133,24 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     });
   }
 
-  // One reading of the run. `stationKey` is the station detail area the train is
-  // in (or null), `atStation` the station it stands at (or null), `direction`
-  // "west" or "east" for the timetable.
-  function update({ active, mp, mph, stationKey, atStation, clockMinutes, direction = "west" }) {
+  // The covered bridge: judged once each time the engine goes over it.
+  function coveredBridge(mp, mph) {
+    const on = onCoveredBridge(mp);
+    if (on && !bridge) bridge = { over: false };
+    if (on && Math.abs(mph) > BRIDGE_SPEED_LIMIT) bridge.over = true;
+    if (!on && bridge) {
+      if (bridge.over) add(-SPEED_POINTS, "Over 10 mph on the covered bridge");
+      else add(SPEED_POINTS, "Held 10 mph on the covered bridge");
+      bridge = null;
+    }
+  }
+
+  // One reading of the run. The yard limits are read from the engine's milepost;
+  // `atStation` is the station it stands at (or null), `direction` "west" or
+  // "east" for the timetable.
+  function update({ active, mp, mph, atStation, clockMinutes, direction = "west" }) {
     note(mp, clockMinutes);
-    const key = stationKey || null;
+    const key = yardAt(mp);
 
     if (fresh || key !== lastKey || active !== lastActive) {
       if (active) {
@@ -144,12 +161,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     lastKey = key;
     lastActive = active;
 
-    // The watch itself: over the yard limit inside a station area, over the line
-    // limit between them.
+    // The watch itself: over 15 inside yard limits, over 10 on the covered
+    // bridge, over 25 on the rest of the line between yards.
     if (active) {
       const v = Math.abs(mph);
       if (key && visit && v > STATION_SPEED_LIMIT) visit.over = true;
-      if (!key && line.open && v > LINE_SPEED_LIMIT) line.over = true;
+      if (!key && line.open && !onCoveredBridge(mp) && v > LINE_SPEED_LIMIT) line.over = true;
+      coveredBridge(mp, mph);
     }
 
     // Arrivals are judged against the printed timetable, once per station per leg.
@@ -183,8 +201,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     },
     // A drawbar closing, at the speed the move was making as it came up to the car.
     coupled(speedMph) {
-      if (speedMph <= COUPLE_GOOD_MPH) add(5, "Couple under 7 mph");
-      else if (speedMph >= COUPLE_BAD_MPH) add(-5, "Couple at 8 mph or more");
+      if (Math.abs(speedMph) <= COUPLE_SPEED_LIMIT) add(SPEED_POINTS, "Coupled at 5 mph or less");
+      else add(-SPEED_POINTS, "Coupled over 5 mph");
     },
     // A car set out at its industry, right on the spot or off it.
     spotted(correct) {

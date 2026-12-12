@@ -32,7 +32,7 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
 
       {rows.length === 0 ? (
         <div className="rounded-lg border border-white/10 bg-neutral-900/50 p-6 text-center text-sm text-neutral-400">
-          No point events recorded yet on this run. Whistle for highway crossings, hold speed limits, couple under 7 mph, and spot the Combine or freight cars within ±20 ft.
+          No point events recorded yet on this run. Whistle for highway crossings, hold speed limits, couple at 5 mph or less, and spot the Combine or freight cars within ±20 ft.
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-white/10 bg-neutral-900/70">
