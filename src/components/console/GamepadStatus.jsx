@@ -20,6 +20,7 @@ const PAD = [
   ["D-right", "Switch right"],
   ["LT", "Coupler left"],
   ["RT", "Coupler right"],
+  ["X", "Pull the pin"],
   ["RB", "Whistle"],
   ["A", "Cab / Head · 3D camera"],
   ["Y", "Back / Map / 3D"],

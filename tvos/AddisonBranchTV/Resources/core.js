@@ -5337,6 +5337,19 @@ var AB = (function(exports) {
 			lined: turnouts[t.id]
 		};
 	}
+	function lineAhead(reverser, hand) {
+		const t = nextTurnout({
+			track: sim.track,
+			mp: sim.mp,
+			dir: travelDir(reverser)
+		});
+		if (!t) return null;
+		turnouts[t.id] = t.courses[hand] === "siding" ? "siding" : "main";
+		return {
+			id: t.id,
+			lined: turnouts[t.id]
+		};
+	}
 	function switchAhead(reverser) {
 		const dir = travelDir(reverser);
 		const t = nextTurnout({
@@ -5571,6 +5584,7 @@ var AB = (function(exports) {
 	exports.cutPicked = cutPicked;
 	exports.drawList = drawList;
 	exports.init = init;
+	exports.lineAhead = lineAhead;
 	exports.mainLine = mainLine;
 	exports.nextLeg = nextLeg;
 	exports.orderBook = orderBook;

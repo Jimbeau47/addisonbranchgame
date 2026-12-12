@@ -744,7 +744,7 @@ export default function Game() {
     base44.analytics.track({ eventName: "railroad_uncouple", properties: { unit: aId, station: stationKey, moving } });
   };
 
-  // The triggers walk the drawbars along the train and M opens the one picked.
+  // The triggers walk the drawbars along the train and X (or M) opens the one picked.
   // The crew's own left and right hands, so a pick reads the same running
   // forward or backing down.
   const pickCoupler = (hand) => {
@@ -843,6 +843,7 @@ export default function Game() {
     cycleStation,
     lineSwitch,
     pickCoupler,
+    onCut: cutAtCoupler,
     onWhistle: playWhistle,
     onTimetable: () => togglePaper("timetable"),
     onTrainOrders: () => togglePaper("orders"),

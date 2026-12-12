@@ -241,6 +241,12 @@ final class Core {
         return (r.forProperty("id").toString(), r.forProperty("lined").toString())
     }
 
+    /// Lines the next switch ahead for the crew's "left" or "right" hand.
+    func lineAhead(reverser: Int, hand: String) -> (id: String, lined: String)? {
+        guard let r = ab.invokeMethod("lineAhead", withArguments: [reverser, hand]), r.isObject else { return nil }
+        return (r.forProperty("id").toString(), r.forProperty("lined").toString())
+    }
+
     private static func points(_ v: JSValue?) -> [SIMD2<Float>] {
         let flat = (v?.toArray() ?? []).compactMap { ($0 as? NSNumber)?.floatValue }
         return stride(from: 0, to: flat.count - 1, by: 2).map { SIMD2(flat[$0], flat[$0 + 1]) }

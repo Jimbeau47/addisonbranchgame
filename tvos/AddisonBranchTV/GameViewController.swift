@@ -62,7 +62,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var cameras: [(name: String, node: SCNNode)] = []
     private var cameraIndex = 0
     private var last: TimeInterval = 0
-    private var pendingThrow = false
+    /// A switch to work at the next frame: "throw" it over, or line it "left" or "right".
+    private var pendingLine: String?
     private var message = ""
     private var messageUntil = Date.distantPast
 
@@ -92,7 +93,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scnView.backgroundColor = Palette.sky
         scnView.pointOfView = cameras[0].node
 
-        input.onThrow = { [weak self] in self?.pendingThrow = true }
+        input.onThrow = { [weak self] in self?.pendingLine = "throw" }
+        input.onLine = { [weak self] hand in self?.pendingLine = hand }
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
         input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true }
@@ -115,6 +117,27 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onCrew = { [weak self] in self?.toggleCrew() }
         input.onPick = { [weak self] d in self?.pick(d) }
         input.onCut = { [weak self] in self?.cut() }
+        input.onCrewAway = { [weak self] in if self?.crewOpen == true { self?.toggleCrew() } }
+        input.isPaperOpen = { [weak self] in self?.paperwork.isOpen == true }
+        // The pad's View, Menu and left-stick press bring up a document, as on the
+        // website; with the run paused, any of them carries on.
+        input.onDocument = { [weak self] name in
+            guard let self else { return }
+            if self.paused { self.setPaused(false); self.flash("Carrying on"); return }
+            let pages: [String: Paperwork.Page] = ["orders": .orders, "waybills": .waybills, "timetable": .timetable, "menu": .menu]
+            guard let page = pages[name] else { return }
+            if page == .waybills && !(self.paperwork.isOpen && self.paperwork.page == .waybills) {
+                self.paperwork.open(.waybills)
+            } else {
+                self.paperwork.toggle(page)
+            }
+        }
+        input.onCycleDocument = { [weak self] d in self?.paperwork.cycleDocument(d) }
+        input.onPause = { [weak self] in
+            guard let self, !self.paperwork.isOpen else { return }
+            self.setPaused(!self.paused)
+            if !self.paused { self.flash("Carrying on") }
+        }
         _ = sound
 
         // The paperwork: a swipe down on the Siri Remote, the gamepad's Options
@@ -269,7 +292,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         click()
     }
 
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    override func pressesEnded(_ allPresses: Set<UIPress>, with event: UIPressesEvent?) {
+        // The ends of the gamepad's echoes are dropped with their beginnings.
+        let presses = allPresses.filter { echoed.remove($0.type) == nil }
+        if presses.isEmpty { return }
         if paperwork.isOpen || presses.contains(where: { $0.type == .menu && paperworkJustClosed }) { return }
         if paused {
             // Only Menu goes on, to the home screen; the click that carried on is spent.
@@ -317,17 +343,33 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// Menu that closed the paperwork is not also the Menu that leaves the app.
     private var paperworkJustClosed = false
 
+    /// Presses that were the gamepad's echo when they began, so their ends are dropped too.
+    private var echoed = Set<UIPress.PressType>()
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if paperwork.isOpen {
-            presses.forEach { paperwork.handle(kind($0)) }
+            // The pad's echoes work the paperwork, all but its own Menu button,
+            // which brings up the waybills instead.
+            presses.forEach { press in
+                if press.key == nil && press.type == .menu && input.menuButtonEcho { return }
+                paperwork.handle(kind(press))
+            }
             paperworkJustClosed = !paperwork.isOpen
             return
         }
         paperworkJustClosed = false
+        // A gamepad stick or button passed on as a remote press: the pad has
+        // already done its own job, so the press is dropped.
+        let real = presses.filter { press in
+            guard press.key == nil, input.isEcho(press.type) else { return true }
+            echoed.insert(press.type)
+            return false
+        }
+        if real.isEmpty { return }
         if paused {
-            if presses.contains(where: { kind($0) == .menu }) {
-                super.pressesBegan(presses, with: event)
-            } else if presses.contains(where: { kind($0) == .select || kind($0) == .playPause }) {
+            if real.contains(where: { kind($0) == .menu }) {
+                super.pressesBegan(real, with: event)
+            } else if real.contains(where: { kind($0) == .select || kind($0) == .playPause }) {
                 setPaused(false)
                 flash("Carrying on")
             }
@@ -337,7 +379,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // With the crew strip out, left and right walk the couplers, a click pulls
         // the pin and Menu puts the strip away; the throttle and reverser still work.
         if crewOpen {
-            for press in presses {
+            for press in real {
                 switch kind(press) {
                 case .leftArrow: pick(-1); handled = true
                 case .rightArrow: pick(1); handled = true
@@ -348,7 +390,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             }
             if handled { return }
         }
-        for press in presses {
+        for press in real {
             switch kind(press) {
             case .upArrow: input.notch(1); handled = true
             case .downArrow: input.notch(-1); handled = true
@@ -370,7 +412,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             default: break
             }
         }
-        if !handled { super.pressesBegan(presses, with: event) }
+        if !handled { super.pressesBegan(real, with: event) }
     }
 
     private func buildScene() {
@@ -590,7 +632,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
               ? (ahead == nil ? "Switch view: no switch ahead" : "Switch view: the next switch ahead")
               : node === linesideCam
               ? "Lineside view"
-              : "\(cameras[cameraIndex].name) view · right stick swings it")
+              : "\(cameras[cameraIndex].name) view · hold LB and use the right stick to swing it")
     }
 
     /// The rate of time the core runs at, and the hooks last hung.
@@ -619,7 +661,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
         }
-        help.text = "Gamepad: RT throttle · LT brake · D-pad up/down notch, left/right view (hold for 1×/3× time) · A throw switch · B reverser · X whistle · Options documents · L3 crew strip, LB/RB pick a coupler, R3 pull the pin · right stick swings the view round and in or out\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
+        help.text = "Gamepad: left stick throttle · right stick brake (hold LB to swing the view) · D-pad up/down forward/reverse, left/right line the switch · A/Y next/previous view · RB whistle · LT/RT pick a coupler, X pull the pin · View orders (hold: documents) · Menu waybills (hold: pause) · LS timetable · RS 1×/3× time\nSiri Remote: click up/down throttle notch (down at shut = brake) · left/right view, hold left or right for 1×/3× time · Play/Pause reverser\nClick centre whistle, hold it to throw the switch · swipe down for the documents · swipe up for the crew strip"
         help.textColor = UIColor(white: 1, alpha: 0.85)
         // Two small badges in the top corners: the speed, direction, throttle
         // and brake on the left; the trip score and the branch clock on the right.
@@ -763,9 +805,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         last = time
         let (throttle, brake) = input.poll(dt: paused ? 0 : Float(dt))
 
-        if pendingThrow {
-            pendingThrow = false
-            if let t = core.throwAhead(reverser: input.reverser) {
+        if let how = pendingLine {
+            pendingLine = nil
+            let done = how == "throw" ? core.throwAhead(reverser: input.reverser)
+                                      : core.lineAhead(reverser: input.reverser, hand: how)
+            if let t = done {
                 line?.show(core.turnouts())
                 workTick = -1
                 flash("Switch \(t.id) lined for \(t.lined == "siding" ? "the siding" : "the main")")

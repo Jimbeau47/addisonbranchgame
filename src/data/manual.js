@@ -578,7 +578,7 @@ export const MANUAL_PARTS = [
               ["Set the reverser", "> forward, < reverse, Space neutral", "D-pad up / down"],
               ["Line the next switch", "—", "D-pad left / right"],
               ["Pick a drawbar", "—", "LT / RT"],
-              ["Open the picked drawbar", "M", "— (M on the keyboard)"],
+              ["Open the picked drawbar", "M", "X"],
               ["Whistle", "Console", "RB"],
               ["Change view", "C, R, V, X", "A, Y, B"],
               ["Station plan, then Fit", "Console", "B"],

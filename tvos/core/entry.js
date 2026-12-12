@@ -449,6 +449,15 @@ export function throwAhead(reverser) {
   return { id: t.id, lined: turnouts[t.id] };
 }
 
+// Line the next switch ahead for the crew's left or right hand, as they face
+// the way the train is going (the gamepad's D-pad, as on the website).
+export function lineAhead(reverser, hand) {
+  const t = nextTurnout({ track: sim.track, mp: sim.mp, dir: travelDir(reverser) });
+  if (!t) return null;
+  turnouts[t.id] = t.courses[hand] === "siding" ? "siding" : "main";
+  return { id: t.id, lined: turnouts[t.id] };
+}
+
 // The next switch ahead of the engine, for the crew to see before they throw it:
 // its name, how far off it is, how it is lined, the hand the siding leaves on,
 // and where its stand is planted.

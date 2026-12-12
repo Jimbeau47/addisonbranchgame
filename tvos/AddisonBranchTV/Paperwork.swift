@@ -113,6 +113,22 @@ final class Paperwork: UIView {
         show(p)
     }
 
+    /// The previous or next document on the list (the gamepad's LB / RB).
+    func cycleDocument(_ d: Int) {
+        let docs = menuItems.map { $0.1 }
+        guard isOpen, page != .signIn, page != .logbook, !docs.isEmpty else { return }
+        let here = docs.firstIndex(of: page == .book ? .orders : page) ?? (d > 0 ? -1 : 0)
+        let next = docs[(here + d + docs.count) % docs.count]
+        if next == .waybills { billIndex = 0 }
+        show(next)
+    }
+
+    /// Opens a document, or closes it if it is the one already up.
+    func toggle(_ p: Page) {
+        if isOpen && (page == p || (p == .orders && page == .book)) { close() }
+        else if !isOpen || (page != .signIn && page != .logbook) { open(p) }
+    }
+
     func close() {
         isHidden = true
     }
