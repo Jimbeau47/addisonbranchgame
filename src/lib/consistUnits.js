@@ -35,7 +35,8 @@ const cutUnit = (u, len, cut) => ({
   mp: cut.mp,
   track: cut.track,
   v: cut.v || 0,
-  pol: cut.pol || 1
+  pol: cut.pol || 1,
+  flying: !!cut.flying
 });
 
 // A car shoved up ahead of the engine stands on the rails the points lead onto, so

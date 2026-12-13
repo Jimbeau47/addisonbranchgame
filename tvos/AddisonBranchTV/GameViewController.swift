@@ -54,6 +54,18 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let extraCard = PaddedLabel()
     private var switchShown = ""
     private var ahead: Core.SwitchAhead?
+    /// Where the switch in view is looked for, by the camera on screen: ahead of
+    /// the engine from the cab, behind it looking back, past the far end of the
+    /// train from the caboose. The Switch camera shows the one the train is coming
+    /// to but cannot throw it; the other views work no switches.
+    private var switchLook: String? {
+        let name = cameras[cameraIndex].name
+        if name.hasSuffix("looking back") { return "back" }
+        if name == "Engineer" || name == "Fireman" { return "front" }
+        if name == "Caboose" { return "tail" }
+        if name == "Switch" { return "travel" }
+        return nil
+    }
     /// Paused: the train, the clock and the work extra all stand still.
     private var paused = false
     private let pauseCard = PaddedLabel()
@@ -93,6 +105,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scnView.backgroundColor = Palette.sky
         scnView.pointOfView = cameras[0].node
 
+        // An eastbound game opens with the reverser set to back away from the pier.
+        if core.currentLeg() == "east" { input.setReverser(-1) }
         input.onThrow = { [weak self] in self?.pendingLine = "throw" }
         input.onLine = { [weak self] hand in self?.pendingLine = hand }
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
@@ -189,7 +203,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
-                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook, "controls": .controls]
+                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook, "maps": .maps, "controls": .controls]
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }
@@ -247,6 +261,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// and the run is still paused on coming back.
     private func setPaused(_ on: Bool) {
         paused = on
+        // Coming back from a pause, the sound is woken too: a long pause can
+        // leave the Apple TV's audio asleep.
+        if !on { sound.revive(rebuild: false) }
         pauseCard.isHidden = !on
         if on { holds.values.forEach { $0.cancel() }; holds.removeAll() }
     }
@@ -680,6 +697,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             b.backgroundColor = UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 0.92)
             b.textAlignment = .center
             b.numberOfLines = 2
+            b.adjustsFontSizeToFitWidth = true
+            b.minimumScaleFactor = 0.7
             b.layer.cornerRadius = 18
             b.layer.borderWidth = 4
             b.layer.borderColor = UIColor(red: 0.45, green: 0.12, blue: 0.08, alpha: 1).cgColor
@@ -753,7 +772,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         NSLayoutConstraint.activate([
             badge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             badge.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
-            badge.widthAnchor.constraint(equalToConstant: 300),
+            badge.widthAnchor.constraint(equalToConstant: 400),
             badge.heightAnchor.constraint(equalToConstant: 130),
             hud.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
@@ -776,7 +795,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         func add(_ s: String, _ font: UIFont, _ color: UIColor = ink) {
             t.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
         }
-        add("\(n.station) · \(n.industry)\n", .systemFont(ofSize: 28, weight: .bold))
+        add(n.industry.isEmpty ? "\(n.station)\n" : "\(n.station) · \(n.industry)\n", .systemFont(ofSize: 28, weight: .bold))
         if n.lines.isEmpty {
             add("No work on the waybills here.", .systemFont(ofSize: 26))
         } else {
@@ -816,14 +835,23 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         if let how = pendingLine {
             pendingLine = nil
-            let done = how == "throw" ? core.throwAhead(reverser: input.reverser)
-                                      : core.lineAhead(reverser: input.reverser, hand: how)
-            if let t = done {
-                line?.show(core.turnouts())
-                workTick = -1
-                flash("Switch \(t.id) lined for \(t.lined == "siding" ? "the siding" : "the main")")
+            // Switches are worked only from the cab and the caboose, and the one
+            // worked is the one in view, whichever way the train is going.
+            if let look = switchLook, look != "travel" {
+                let done = how == "throw" ? core.throwAhead(look: look, reverser: input.reverser)
+                                          : core.lineAhead(look: look, reverser: input.reverser, hand: how)
+                if let t = done, t.lined == "fouled" {
+                    flash("Equipment is standing on the points: back clear before throwing it")
+                } else if let t = done {
+                    line?.show(core.turnouts())
+                    workTick = -1
+                    switchShown = ""
+                    flash("Switch thrown: lined for \(t.lined == "siding" ? "the turnout" : "the straight track")")
+                } else {
+                    flash(look == "front" ? "No switch ahead of the engine" : "No switch in view behind")
+                }
             } else {
-                flash("No switch ahead")
+                flash("Switches are worked from the Engineer, Fireman or Caboose views")
             }
         }
 
@@ -833,6 +861,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if p.tripDone && !logbookShown {
             logbookShown = true
             let report = core.tripReport()
+            // The next game opens running the other way.
+            UserDefaults.standard.set((report["dir"] as? String) == "west" ? "east" : "west", forKey: Core.nextLegKey)
             DispatchQueue.main.async { self.paperwork.openLogbook(report) }
         }
         if p.bang { flash("Bump! Out of rail") }
@@ -885,9 +915,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // The next switch ahead, looked at several times a second.
         var switchText: NSAttributedString??
         if workTick % 5 == 0 {
-            ahead = core.switchAhead(reverser: input.reverser)
+            ahead = switchLook.flatMap { core.switchAhead(look: $0, reverser: input.reverser) }
             let near = ahead.flatMap { $0.feet <= SwitchCard.showWithin ? $0 : nil }
-            let sig = near.map { "\($0.id)|\($0.lined)|\(SwitchCard.feetText($0.feet))" } ?? ""
+            let sig = near.map { "\($0.id)|\($0.lined)|\($0.passage)|\($0.on)|\($0.fouled)|\(SwitchCard.feetText($0.feet))" } ?? ""
             if sig != switchShown { switchShown = sig; switchText = .some(near.map(SwitchCard.text)) }
         }
         let engineOn = p.moving && !paused
@@ -896,7 +926,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let clacks = p.clacks
         let open = throttle
         let score = p.score
-        let clock = p.clockText + (p.timeScale >= 3 ? "  ·  3×" : "  ·  1×")
+        // The milepost the engine stands at; the rate shows for itself.
+        let clock = p.clockText + String(format: " · MP %.2f", p.mp)
 
         if pieces.isEmpty {
             loco.position = SCNVector3(Float(p.x), 0.62, Float(p.z))
@@ -1101,16 +1132,30 @@ enum SwitchCard {
         func add(_ s: String, _ font: UIFont, _ color: UIColor = ink) {
             t.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]))
         }
-        add("SWITCH AHEAD  ·  \(feetText(a.feet))\n", .systemFont(ofSize: 24, weight: .heavy), UIColor(white: 0.3, alpha: 1))
+        add("SWITCH IN VIEW  ·  \(feetText(a.feet))\n", .systemFont(ofSize: 24, weight: .heavy), UIColor(white: 0.3, alpha: 1))
         add("\(a.name)\n", .systemFont(ofSize: 30, weight: .bold))
-        let main = a.lined != "siding"
-        add("● ", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
-        // A spur is called a spur: its switch is named for it.
-        let spur = a.name.hasSuffix(" spur")
-        let word = spur ? "Spur" : "Siding"
-        add(main ? "Lined for the MAIN\n" : "Lined for the \(word.uppercased())\n", .systemFont(ofSize: 30, weight: .bold), main ? green : red)
-        add(a.side == "left" ? "◀︎ \(word) leaves on the left" : "\(word) leaves on the right ▶︎", .systemFont(ofSize: 24, weight: .medium))
-        add("\nHold centre (A, or F) to throw it", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), UIColor(white: 0.3, alpha: 1))
+        let bold = UIFont.systemFont(ofSize: 30, weight: .bold)
+        let blue = UIColor(red: 0.12, green: 0.30, blue: 0.62, alpha: 1)
+        // What the points will do with the train as they are lined now, from the
+        // track it is on: the card never says "main" to a train standing on the siding.
+        switch a.passage {
+        case "against":
+            add("● SET AGAINST YOU\n", bold, red)
+            add("Throw it before you reach it, or you'll bump to a stop\n", .systemFont(ofSize: 24, weight: .medium), red)
+        case "diverge":
+            add("● Lined for the \(a.to.uppercased()): you'll turn off\n", bold, blue)
+        case "out":
+            add("● Lined for you: out onto the \(a.to.uppercased())\n", bold, green)
+        default:
+            add("● Lined straight: you stay on the \(a.on.uppercased())\n", bold, green)
+        }
+        add("You're on the \(a.on)  ·  ", .systemFont(ofSize: 24, weight: .medium))
+        add(a.side == "left" ? "◀︎ \(a.other.capitalized) leaves on the left" : "\(a.other.capitalized) leaves on the right ▶︎", .systemFont(ofSize: 24, weight: .medium))
+        if a.fouled {
+            add("\nEquipment on the points: can't be thrown", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), red)
+        } else {
+            add("\nHold centre (A, or F) to throw it", UIFont(name: "Georgia-Italic", size: 22) ?? .italicSystemFont(ofSize: 22), UIColor(white: 0.3, alpha: 1))
+        }
         return t
     }
 }

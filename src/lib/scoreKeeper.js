@@ -2,6 +2,8 @@ import {
   START_SCORE,
   STATION_SPEED_LIMIT,
   LINE_SPEED_LIMIT,
+  SHOVE_SPEED_LIMIT,
+  SHOVE_LEAD_FT,
   BRIDGE_SPEED_LIMIT,
   COUPLE_SPEED_LIMIT,
   SPEED_POINTS,
@@ -15,6 +17,9 @@ import {
   scheduledMinutes
 } from "@/data/scoring";
 import { yardAt, onCoveredBridge } from "@/data/branchLandmarks";
+import { STATIONS } from "@/data/branch";
+
+const nameOf = (key) => STATIONS[key]?.name || key || "";
 
 // The mileposts of the two ends of the train [low, high], from its placed units
 // ({ mp, len, attached }); null when it has none.
@@ -41,6 +46,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // A crossing of the covered bridge, while the engine is on it.
   let bridge = null;
   let arrived;
+  // Minutes the dispatcher held the train for the work extra this leg: allowed
+  // on every later arrival.
+  let heldMinutes = 0;
   // Every pull of the cord this leg, by the milepost it was blown at and its
   // order; the crossings already judged this leg; and, for each whistle board,
   // the count of blows made before the train last came up to it — so only a blow
@@ -61,16 +69,19 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     bridge = null;
     line = { open: false, over: false, fromMp: 0 };
     arrived = new Set();
+    heldMinutes = 0;
     whistle = { blows: [], judged: new Set(), armed: {} };
     fresh = true;
   }
   reset();
 
   // One point event, paid at once.
-  function add(points, label) {
+  // `kind` sorts the event for the trip's summary: arrive, whistle, yard, line,
+  // bridge, couple, spot, or other.
+  function add(points, label, kind = "other") {
     seq += 1;
     score += points;
-    const e = { id: seq, points, label, mp: at.mp, clockMinutes: at.clockMinutes, total: score };
+    const e = { id: seq, points, label, kind, mp: at.mp, clockMinutes: at.clockMinutes, total: score };
     if (onEvent) onEvent(e);
     return e;
   }
@@ -81,13 +92,16 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   }
 
   // A stretch of line between two yards is settled as the next yard is entered.
-  function settleLine(mp) {
+  function settleLine(mp, toKey) {
     const seg = line;
+    const run = seg.fromKey && toKey ? `, ${nameOf(seg.fromKey)} to ${nameOf(toKey)}` : "";
     if (!seg.open) return;
     line = { open: false, over: false, fromMp: 0 };
     if (Math.abs(mp - seg.fromMp) < MIN_LINE_MP) return;
-    if (seg.over) add(-SPEED_POINTS, "Over 25 mph on the line");
-    else add(SPEED_POINTS, "Held 25 mph on the line");
+    if (seg.over) add(-SPEED_POINTS, `Over 25 mph on the line${run}`, "line");
+    else if (seg.shoveOver) add(-SPEED_POINTS, `Over 20 mph shoving${run}`, "line");
+    else if (seg.shoved) add(SPEED_POINTS, `Held 20 mph shoving${run}`, "line");
+    else add(SPEED_POINTS, `Held 25 mph on the line${run}`, "line");
   }
 
   // Passing a station's yard limit sign inward and back out: slow before it, then
@@ -96,16 +110,16 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     const prev = visit;
     if (prev && (!key || key !== prev.key)) {
       if (now() - prev.t > 2000) {
-        if (prev.over) add(-SPEED_POINTS, "Over 15 mph in yard limits");
-        else add(SPEED_POINTS, "Held 15 mph in yard limits");
+        if (prev.over) add(-SPEED_POINTS, `Over 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
+        else add(SPEED_POINTS, `Held 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
       }
       visit = null;
     }
     if (key && (!prev || key !== prev.key)) {
-      settleLine(mp);
+      settleLine(mp, key);
       visit = { key, over: Math.abs(mph) > STATION_SPEED_LIMIT, t: now() };
     }
-    if (!key && !visit && !line.open) line = { open: true, over: false, fromMp: mp };
+    if (!key && !visit && !line.open) line = { open: true, over: false, fromMp: mp, fromKey: prev?.key || null };
   }
 
   // The W signs at the highway crossings. A crossing is judged once each way a
@@ -138,8 +152,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const since = w.armed[`${dir}:${post.mp}`] || 0;
       const from = post.mp - dir * WHISTLE_GRACE_MP;
       const blown = w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -WHISTLE_GRACE_MP / 3);
-      if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`);
-      else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`);
+      if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
+      else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`, "whistle");
     });
   }
 
@@ -149,8 +163,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (on && !bridge) bridge = { over: false };
     if (on && Math.abs(mph) > BRIDGE_SPEED_LIMIT) bridge.over = true;
     if (!on && bridge) {
-      if (bridge.over) add(-SPEED_POINTS, "Over 10 mph on the covered bridge");
-      else add(SPEED_POINTS, "Held 10 mph on the covered bridge");
+      if (bridge.over) add(-SPEED_POINTS, "Over 10 mph on the covered bridge", "bridge");
+      else add(SPEED_POINTS, "Held 10 mph on the covered bridge", "bridge");
       bridge = null;
     }
   }
@@ -184,6 +198,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const v = Math.abs(mph);
       if (key && visit && v > STATION_SPEED_LIMIT) visit.over = true;
       if (!key && line.open && !onCoveredBridge(mp) && v > LINE_SPEED_LIMIT) line.over = true;
+      // Shoving cars ahead of the engine between yards: 20 mph.
+      const lead = lastEnds ? (lastDir > 0 ? lastEnds[1] - mp : mp - lastEnds[0]) * 5280 : 0;
+      if (!key && line.open && !onCoveredBridge(mp) && v > 1 && lead > SHOVE_LEAD_FT) {
+        line.shoved = true;
+        if (v > SHOVE_SPEED_LIMIT) line.shoveOver = true;
+      }
       coveredBridge(mp, mph);
     }
 
@@ -192,10 +212,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       arrived.add(atStation);
       const sched = scheduledMinutes(atStation, direction);
       if (sched != null) {
-        const effective = clockMinutes < sched ? sched : clockMinutes;
+        // Time held for the work extra is allowed: only lateness beyond it counts.
+        const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
         if (clockMinutes < sched) at = { ...at, clockMinutes: sched };
-        if (Math.abs(effective - sched) <= ON_TIME_MINUTES) add(5, "Arrived on time");
-        else add(-5, "Late arrival");
+        const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
+        const late = Math.round(effective - sched);
+        if (Math.abs(effective - sched) <= ON_TIME_MINUTES) add(5, `Arrived on time at ${nameOf(atStation)}${allowed}`, "arrive");
+        else add(-5, `Late at ${nameOf(atStation)}, ${late} min${allowed}`, "arrive");
       }
     }
 
@@ -224,16 +247,49 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     },
     // A drawbar closing, at the speed the move was making as it came up to the car.
     coupled(speedMph) {
-      if (Math.abs(speedMph) <= COUPLE_SPEED_LIMIT) add(SPEED_POINTS, "Coupled at 5 mph or less");
-      else add(-SPEED_POINTS, "Coupled over 5 mph");
+      const at = Math.max(1, Math.round(Math.abs(speedMph)));
+      if (Math.abs(speedMph) <= COUPLE_SPEED_LIMIT) add(SPEED_POINTS, `Coupled at ${at} mph`, "couple");
+      else add(-SPEED_POINTS, `Coupled too hard, ${at} mph`, "couple");
     },
     // A car set out at its industry, right on the spot or off it.
-    spotted(correct) {
-      if (correct) add(5, "Car spotted right");
-      else add(-5, "Car spotted wrong");
+    // `what` names the car and where it went: { car, industry, offFt, flying, cut }.
+    spotted(correct, what = {}) {
+      const car = what.car ? `${what.car} ` : "Car ";
+      const where = what.industry ? ` at ${what.industry}` : "";
+      const off = what.offFt != null && Number.isFinite(what.offFt) ? `, ${Math.round(what.offFt)} ft off` : "";
+      const how = what.flying ? " (flying switch)" : what.cut > 1 ? ` (cut of ${what.cut})` : "";
+      if (correct) add(5, `${car}spotted${where}${how}`, "spot");
+      else add(-5, `${car}misspotted${where}${off}${how}`, "spot");
+    },
+    // The train was held this many minutes for the work extra.
+    creditHeld(minutes) {
+      if (minutes > 0) heldMinutes += minutes;
+    },
+    get heldMinutes() {
+      return heldMinutes;
     },
     hasArrived(key) {
       return arrived.has(key);
     }
   };
+}
+
+// The trip in a few lines, for the top of the final scorecard: how each kind
+// of work went. `history` is the leg's point events.
+export function scoreSummary(history = []) {
+  const count = (kind, good) => history.filter((e) => e.kind === kind && (good ? e.points > 0 : e.points < 0)).length;
+  const part = (kind, yes, no) => {
+    const y = count(kind, true);
+    const n = count(kind, false);
+    return y + n ? `${y} ${yes}${n ? `, ${n} ${no}` : ""}` : null;
+  };
+  return [
+    ["Cars spotted", part("spot", "right", "wrong")],
+    ["Arrivals", part("arrive", "on time", "late")],
+    ["Crossings", part("whistle", "whistled", "missed")],
+    ["Couplings", part("couple", "gentle", "too hard")],
+    ["Yard limits", part("yard", "held", "over")],
+    ["Line speed", part("line", "held", "over")],
+    ["Covered bridge", part("bridge", "held", "over")]
+  ].filter(([, v]) => v);
 }

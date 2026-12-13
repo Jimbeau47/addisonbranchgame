@@ -141,8 +141,7 @@ export default function TimetablePanel({ open, onClose, minutes, fullScreen = fa
           <p className="mt-1.5 font-serif text-[10px] italic leading-relaxed">{tt.rules[0]}</p>
           <p className="mt-1 font-serif text-[10px] italic leading-relaxed">{tt.rules[1]}</p>
           <p className="mt-1.5 font-serif text-[10px] leading-relaxed text-[#4b3f2f]">
-            First-class mixed trains, Tuesdays only. Hough's Crossing lies beyond the printed stops and is
-            worked on signal. Trains terminate at Larrabees Point: there is no bridge over the lake and no
+            First-class mixed trains, Tuesdays only. Trains terminate at Larrabees Point: there is no bridge over the lake and no
             movement is made beyond the pier. The branch clock stands at 8:00 AM until No. 457 pulls out of
             Leicester Jct.
           </p>

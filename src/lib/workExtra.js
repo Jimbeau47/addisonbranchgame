@@ -525,7 +525,11 @@ export function createOrderWatch(plan) {
   const [lo, hi] = siding.switchMps;
   // The switch the regular leaves the meeting station by.
   const exitMp = legDir > 0 ? hi : lo;
-  const watch = { held: false, released: false, breaches: 0 };
+  // `credit` is the minutes the regular stood held for the extra: from coming
+  // into the clear at the meeting station to being released. The timetable
+  // allows it on every arrival after (the dispatcher held the train, not the
+  // crew). It is set once, as the order releases the train.
+  const watch = { held: false, released: false, breaches: 0, heldAt: null, credit: null };
 
   function inClear(regular) {
     const train = regular.units.filter((u) => u.attached !== false);
@@ -538,10 +542,14 @@ export function createOrderWatch(plan) {
   // now; `clock` the branch clock. Answers true on a breach.
   function step({ regular, prevMp, mp, clock, extra }) {
     if (watch.done) return false;
-    if (inClear(regular)) watch.held = true;
+    if (inClear(regular)) {
+      if (!watch.held) watch.heldAt = clock;
+      watch.held = true;
+    }
     if (!watch.released) {
       if (plan.until.minutes != null) watch.released = watch.held && clock >= plan.until.minutes;
       else watch.released = watch.held && !!extra?.state.cleared;
+      if (watch.released) watch.credit = Math.max(0, Math.round(clock - (watch.heldAt ?? clock)));
     }
     if (prevMp == null || !((prevMp - exitMp) * legDir < 0 && (mp - exitMp) * legDir >= 0)) return false;
     if (watch.released) {

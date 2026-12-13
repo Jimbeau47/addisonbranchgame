@@ -8,13 +8,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { Award, CalendarClock, ClipboardList, FileText, ScrollText, BookOpen } from "lucide-react";
+import { Award, CalendarClock, ClipboardList, FileText, ScrollText, BookOpen, Map } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 // The crew's paperwork, gathered under one tab: the printed time table, the
-// dispatcher's train orders, the waybills for the cars in the train, and the
-// operating manual that explains the work and the rules behind it.
-export default function DocumentsMenu({ onTimetable, onTrainOrders, onWaybills, onRulebook, onScorecard, orderCount = 0 }) {
+// dispatcher's train orders, the waybills for the cars in the train, the track
+// maps of the six stations, and the operating manual that explains the work and the rules behind it.
+export default function DocumentsMenu({ onTimetable, onTrainOrders, onWaybills, onRulebook, onScorecard, onStationMaps, orderCount = 0 }) {
   const navigate = useNavigate();
   return (
     <DropdownMenu>
@@ -47,6 +47,9 @@ export default function DocumentsMenu({ onTimetable, onTrainOrders, onWaybills, 
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onRulebook} className="cursor-pointer focus:bg-white/10 focus:text-white">
           <BookOpen className="mr-2 h-4 w-4" /> Rulebook
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onStationMaps} className="cursor-pointer focus:bg-white/10 focus:text-white">
+          <Map className="mr-2 h-4 w-4" /> Station maps
         </DropdownMenuItem>
         <DropdownMenuSeparator className="bg-white/10" />
         <DropdownMenuItem

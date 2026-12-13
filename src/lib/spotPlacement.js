@@ -1,7 +1,8 @@
 // Where the cars cut out at a station stand on its plan. Each car goes opposite
 // the industry it was loaded for, on the siding or spur that reaches that
 // industry; a car with no industry of its own waits in the middle of its track.
-import { STATIONS } from "@/data/branch";
+import { STATIONS, STATION_INDUSTRIES } from "@/data/branch";
+import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { MAIN_Y, SCHEMATIC_HALF_FT, FT_PER_MI, stationTracks, stationBuildings } from "@/data/stationSchematic";
 import { sidingPoints, centerAt } from "@/lib/planTrack";
 import { leadOf } from "@/lib/turnoutGeometry";
@@ -66,6 +67,25 @@ const mainLine = {
 // The industry a car is worked at: first the one its own waybill names — where
 // it is loaded when it is waiting at its origin, where it is bound otherwise —
 // then the station's own industry, then the sort of structure its type is worked at.
+// A spot with no building: stood beside the track that runs past it.
+function placeOf(stationKey, spot) {
+  const track = SIDE_TRACKS.find((t) => {
+    const mps = t.kind === "spur" ? [t.switchMp, t.endMp] : t.switchMps;
+    return spot.mp >= Math.min(...mps) && spot.mp <= Math.max(...mps);
+  });
+  const side = track ? track.side : "north";
+  return {
+    name: spot.name,
+    kind: "spot",
+    mp: spot.mp,
+    side,
+    x: (STATIONS[stationKey].mp - spot.mp) * FT_PER_MI,
+    y: side === "north" ? MAIN_Y - 40 : MAIN_Y + 40,
+    w: 0,
+    d: 0
+  };
+}
+
 function industryFor(stationKey, buildings, car) {
   const atOrigin = car.origin === stationKey && car.status !== "delivered";
   const billed = atOrigin ? car.originIndustry : car.destIndustry;
@@ -74,6 +94,10 @@ function industryFor(stationKey, buildings, car) {
     if (!name) continue;
     const hit = buildings.find((b) => b.name.toLowerCase() === name.toLowerCase());
     if (hit) return hit;
+    // An industry with no building of its own on the plan (the Rutland
+    // interchange, the pier) is still a place on the rails: its milepost.
+    const spot = (STATION_INDUSTRIES[stationKey] || []).find((i) => i.name.toLowerCase() === name.toLowerCase());
+    if (spot) return placeOf(stationKey, spot);
   }
   const kinds = SPOT_FOR[car.type] || [];
   return buildings.find((b) => kinds.includes(b.kind)) || null;

@@ -28,6 +28,7 @@ import {
 } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
 import { judgeSetOuts } from "@/lib/setOuts";
+import { carName } from "@/lib/waybills";
 
 const MOVING_MPH = 0.3;
 
@@ -226,7 +227,13 @@ export function createYard({ events = () => {} } = {}) {
     found.forEach((j) => {
       if (judged.has(j.id)) return;
       judged.add(j.id);
-      events({ kind: "setOut", id: j.id, correct: j.correct });
+      const c = cars.find((x) => x.id === j.id);
+      events({
+        kind: "setOut",
+        id: j.id,
+        correct: j.correct,
+        what: { car: c ? carName(c) : null, industry: c?.destIndustry || null, offFt: j.offFt, flying: j.flying, cut: j.cut }
+      });
     });
     if (done.size) {
       cars = cars.map((c) => (done.has(c.id) ? { ...c, status: "delivered", location: c.dest } : c));
@@ -335,7 +342,9 @@ export function createYard({ events = () => {} } = {}) {
         const where = placed.find((p) => p.id === id);
         if (!where) return;
         const at = cutAway(where, underWay ? 0 : CUT_GAP_FT, turnouts);
-        cut[id] = { mp: at.mp, track: at.track, ...(underWay ? { v: sim.v, pol: (sim.pol || 1) * (where.flip || 1) } : {}) };
+        // A cut made under way rolls on by itself: a flying switch, if the crew
+        // throws the points behind the engine and lets it run in.
+        cut[id] = { mp: at.mp, track: at.track, ...(underWay ? { v: sim.v, pol: (sim.pol || 1) * (where.flip || 1), flying: true } : {}) };
       });
       const ids = Object.keys(cut);
       if (!ids.length) return false;

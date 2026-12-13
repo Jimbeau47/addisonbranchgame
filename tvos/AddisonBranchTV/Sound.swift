@@ -1,4 +1,5 @@
 import AVFoundation
+import UIKit
 
 // The run's sounds: the same recordings the web game plays, fetched from the same
 // addresses when the app starts. A clip is never layered on itself: the whistle
@@ -11,27 +12,96 @@ final class Sound {
     private let queue = DispatchQueue(label: "sound")
     private var players: [String: AVAudioPlayer] = [:]
     private var lastRung: [String: Date] = [:]
+    /// Every recording as it was fetched, so the players can be made afresh.
+    private var recordings: [String: Data] = [:]
+    private var lastRevive = Date.distantPast
+    private var observers: [NSObjectProtocol] = []
 
     init(urls: [String: String]) {
-        try? AVAudioSession.sharedInstance().setCategory(.ambient)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        Sound.activate()
         for (name, address) in urls {
             guard let url = URL(string: address) else { continue }
             URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-                if name == "working", let data {
-                    self?.queue.async { self?.startEngineAudio(recording: data) }
-                    return
-                }
-                guard let data, let p = try? AVAudioPlayer(data: data) else {
+                guard let data else {
                     NSLog("Sound %@ could not be loaded", name)
                     return
                 }
-                p.enableRate = true
-                p.prepareToPlay()
-                if name == "extraWorking" { p.numberOfLoops = -1 }
-                self?.queue.async { self?.players[name] = p }
+                self?.queue.async {
+                    self?.recordings[name] = data
+                    self?.make(name, from: data)
+                }
             }.resume()
         }
+        // The Apple TV can take the sound away from the app: the TV going to
+        // sleep, another app or Siri taking the speakers, a long while idle, or
+        // the system's audio service starting over. Each time, the sound is
+        // brought back, and the players made afresh when the old ones are dead.
+        let nc = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers = [
+            nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] n in
+                let ended = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.ended.rawValue
+                if ended { self?.revive(rebuild: false) }
+            },
+            nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: nil) { [weak self] _ in
+                self?.revive(rebuild: true)
+            },
+            nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) { [weak self] _ in
+                self?.revive(rebuild: false)
+            },
+            nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+                self?.revive(rebuild: false)
+            },
+        ]
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private static func activate() {
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    /// One player from its recording (on the sound queue).
+    private func make(_ name: String, from data: Data) {
+        if name == "working" {
+            startEngineAudio(recording: data)
+            return
+        }
+        guard let p = try? AVAudioPlayer(data: data) else {
+            NSLog("Sound %@ could not be loaded", name)
+            return
+        }
+        p.enableRate = true
+        p.prepareToPlay()
+        if name == "extraWorking" { p.numberOfLoops = -1 }
+        players[name] = p
+    }
+
+    /// Brings the sound back: the audio session made active again, and with
+    /// `rebuild` every player made afresh from its recording.
+    func revive(rebuild: Bool) {
+        queue.async { [self] in
+            Sound.activate()
+            guard rebuild else { return }
+            lastRevive = Date()
+            ticker?.cancel()
+            ticker = nil
+            yardPlayer = nil
+            beatPlayers = []
+            clackPlayers = []
+            beatStarted = [:]
+            players = [:]
+            for (name, data) in recordings { make(name, from: data) }
+        }
+    }
+
+    /// A player that will not start means the sound was taken away: bring it
+    /// back, making the players afresh, at most once every few seconds.
+    private func started(_ ok: Bool) {
+        guard !ok, Date().timeIntervalSince(lastRevive) > 5 else { return }
+        lastRevive = Date()
+        revive(rebuild: true)
     }
 
     /// The whistle, from the top, at the rate the branch is being walked.
@@ -41,7 +111,7 @@ final class Sound {
             p.stop()
             p.currentTime = 0
             p.rate = rate
-            p.play()
+            started(p.play())
         }
     }
 
@@ -54,7 +124,7 @@ final class Sound {
             guard let p = players[name] else { return }
             p.stop()
             p.currentTime = 0
-            p.play()
+            started(p.play())
         }
     }
 
@@ -180,7 +250,7 @@ final class Sound {
             yard.volume = yardLevel
             if !yard.isPlaying {
                 yard.currentTime = 0
-                yard.play()
+                started(yard.play())
             }
         } else if yard.isPlaying {
             yard.stop()

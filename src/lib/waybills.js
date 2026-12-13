@@ -27,6 +27,8 @@ export const nameOf = (key) => STATIONS[key]?.name || key || "";
 
 // What the car is loaded with, as the agent pencils it across the bill.
 export function ladingFor(car) {
+  // The traffic table names the lading on every bill it writes.
+  if (car.lading) return car.lading;
   // Billed to the consignee: what the receiving industry takes in.
   const at = (car.destIndustry || car.originIndustry || "").toLowerCase();
   switch (car.type) {

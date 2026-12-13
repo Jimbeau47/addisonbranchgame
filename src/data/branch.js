@@ -2,6 +2,7 @@
 import { STATION_COORDS, BRANCH_END_MP } from "@/data/routeCoords";
 import { drawCars, freightCarCount } from "@/data/freightCars";
 import { CAR_ROSTER } from "@/data/carRoster";
+import { TRAFFIC } from "@/data/traffic";
 const IMG = "https://base44.com";
 
 export const BRANCH_LENGTH = BRANCH_END_MP;
@@ -41,59 +42,50 @@ export function nearestStation(mp) {
 // Consignable industries by station and their exact mileposts on the branch.
 export const STATION_INDUSTRIES = {
   leicester: [
-    { name: "Leicester Junction interchange", mp: 0.0, types: ["boxcar", "milk", "tank", "hopper", "gondola", "flat"] },
-    { name: "Coal shed", mp: 0.05, types: ["hopper", "gondola", "tank"] }
+    { name: "Leicester Junction interchange", mp: 0.0 },
+    { name: "Coal shed", mp: 0.05 }
   ],
   whiting: [
-    { name: "Crosby Feed", mp: 2.828, types: ["boxcar", "flat"] },
-    { name: "Whiting Creamery", mp: 2.888, types: ["milk", "boxcar", "tank"] },
-    { name: "Freight house", mp: 2.97, types: ["boxcar", "flat"] }
+    { name: "Crosby Feed", mp: 2.828 },
+    { name: "Whiting Creamery", mp: 2.888 },
+    { name: "Freight house", mp: 2.97 }
   ],
   shoreham: [
-    { name: "Shoreham creamery", mp: 5.75, types: ["milk", "boxcar", "tank"] },
-    { name: "Freight house", mp: 5.83, types: ["boxcar", "flat"] }
+    { name: "Shoreham creamery", mp: 5.75 },
+    { name: "Freight house", mp: 5.83 }
   ],
   orwell: [
-    { name: "Orwell Feed", mp: 8.03, types: ["boxcar", "flat"] },
-    { name: "Orwell creamery", mp: 8.10, types: ["milk", "boxcar", "tank"] },
-    { name: "Freight house", mp: 8.16, types: ["boxcar", "flat"] }
+    { name: "Orwell Feed", mp: 8.03 },
+    { name: "Orwell creamery", mp: 8.10 },
+    { name: "Freight house", mp: 8.16 }
   ],
   houghs: [
-    { name: "Coal shed", mp: 10.13, types: ["hopper", "gondola", "tank"] },
-    { name: "Huff's Crossing Creamery", mp: 10.18, types: ["milk", "boxcar", "tank"] }
+    { name: "Coal shed", mp: 10.13 },
+    { name: "Huff's Crossing Creamery", mp: 10.18 }
   ],
   larrabee: [
-    { name: "Lake Champlain Fuels", mp: 13.325, types: ["hopper", "gondola", "tank", "boxcar"] },
-    { name: "Lakeshore creamery", mp: 13.365, types: ["milk", "boxcar"] },
-    { name: "Larrabee's Point pier", mp: 13.49, types: ["boxcar", "flat", "hopper", "gondola", "tank", "milk"] }
+    { name: "Lake Champlain Fuels", mp: 13.325 },
+    { name: "Lakeshore creamery", mp: 13.365 },
+    { name: "Larrabee's Point pier", mp: 13.49 }
   ]
 };
 
-function spotsForCarType(type) {
-  const all = [];
-  ORDER_STATIONS.forEach((stationKey) => {
-    (STATION_INDUSTRIES[stationKey] || []).forEach((ind) => {
-      if (ind.types.includes(type)) {
-        all.push({ stationKey, industry: ind.name, mp: ind.mp });
-      }
-    });
-  });
-  return all;
+// The milepost of an industry, by its station and name.
+function industryAt(stationKey, name) {
+  return (STATION_INDUSTRIES[stationKey] || []).find((i) => i.name === name) || null;
 }
+
+const legOf = (move) => (STATIONS[move.to].mp > STATIONS[move.from].mp ? "west" : "east");
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function makeOnboardWaybill(car, direction) {
-  const isWest = direction !== "east";
-  const originKey = isWest ? "leicester" : "larrabee";
-  const originInd = STATION_INDUSTRIES[originKey].at(0);
-  const candidates = spotsForCarType(car.type).filter((s) =>
-    isWest ? s.stationKey !== "leicester" && s.mp > originInd.mp + 0.1 : s.stationKey !== "larrabee" && s.mp < originInd.mp - 0.1
-  );
-  const fallback = spotsForCarType(car.type).filter((s) => s.stationKey !== originKey);
-  const target = pickRandom(candidates.length ? candidates : fallback);
+// One waybill, from a move of the traffic table. `onboard` cars ride in the
+// train from its starting station; the others wait at their shipper's door.
+function billFor(car, move, direction, onboard) {
+  const from = industryAt(move.from, move.shipper);
+  const to = industryAt(move.to, move.receiver);
   return {
     id: car.number,
     number: car.number,
@@ -101,69 +93,52 @@ function makeOnboardWaybill(car, direction) {
     type: car.type,
     color: car.color,
     ink: car.ink,
-    direction: isWest ? "west" : "east",
-    origin: originKey,
-    originIndustry: originInd.name,
-    originMp: originInd.mp,
-    dest: target.stationKey,
-    destIndustry: target.industry,
-    destMp: target.mp,
-    status: "onboard",
-    location: null
+    direction,
+    origin: move.from,
+    originIndustry: move.shipper,
+    originMp: from ? from.mp : STATIONS[move.from].mp,
+    dest: move.to,
+    destIndustry: move.receiver,
+    destMp: to ? to.mp : STATIONS[move.to].mp,
+    lading: move.lading,
+    status: onboard ? "onboard" : "waiting",
+    location: onboard ? null : move.from
   };
 }
 
-function makePickupWaybill(car, direction) {
-  const isWest = direction !== "east";
-  const spots = spotsForCarType(car.type);
-  const validPairs = [];
-  for (const o of spots) {
-    for (const d of spots) {
-      if (o.stationKey === d.stationKey) continue;
-      if (isWest && o.stationKey !== "leicester" && d.mp > o.mp + 0.2) {
-        validPairs.push({ o, d });
-      } else if (!isWest && o.stationKey !== "larrabee" && d.mp < o.mp - 0.2) {
-        validPairs.push({ o, d });
-      }
-    }
+// The moves a car of this type can make on this leg: riding from the starting
+// station, or lifted at a station along the way and carried on in the train's
+// direction (to the far end, or to a station short of it).
+function movesFor(type, direction, onboard) {
+  const start = direction === "east" ? "larrabee" : "leicester";
+  return TRAFFIC.filter((m) => m.type === type && legOf(m) === direction && (onboard ? m.from === start : m.from !== start));
+}
+
+// Draws cars that have work on this leg, as many as asked, from the roster.
+function drawWorking(count, used, direction, onboard) {
+  const out = [];
+  for (const car of drawCars(CAR_ROSTER.length, used)) {
+    if (out.length >= count) break;
+    const moves = movesFor(car.type, direction, onboard);
+    if (!moves.length) continue;
+    used.add(car.number);
+    out.push(billFor(car, pickRandom(moves), direction, onboard));
   }
-  const pair = validPairs.length ? pickRandom(validPairs) : { o: spots.at(0), d: spots.at(-1) };
-  return {
-    id: car.number,
-    number: car.number,
-    road: car.road,
-    type: car.type,
-    color: car.color,
-    ink: car.ink,
-    direction: isWest ? "west" : "east",
-    origin: pair.o.stationKey,
-    originIndustry: pair.o.industry,
-    originMp: pair.o.mp,
-    dest: pair.d.stationKey,
-    destIndustry: pair.d.industry,
-    destMp: pair.d.mp,
-    status: "waiting",
-    location: pair.o.stationKey
-  };
+  return out;
 }
 
 // Redefine all branch line traffic on every Westbound or Eastbound start:
-// - 5 to 7 randomly selected freight cars ride onboard the starting consist
+// - 5 to 7 freight cars ride onboard the starting consist
 //   (behind Loco #145, ahead of Combine #260 and Caboose #45).
-// - 1 to 4 additional cars are spotted at industries along the line for pickups.
+// - 1 to 4 additional cars wait at industries along the line for pickups.
+// Every car is one of the moves of the traffic table, so each one goes from a
+// shipper that really loads it to a receiver that really takes it.
 export function initCars(direction = "west") {
   const dir = direction === "east" ? "east" : "west";
-  const onboardCount = freightCarCount(); // 5 to 7 cars
-  const onboardDraw = drawCars(onboardCount);
-  const used = new Set(onboardDraw.map((c) => c.number));
-  const remainingCount = Math.min(CAR_ROSTER.length - used.size, 1 + Math.floor(Math.random() * 4));
-  const pickupDraw = drawCars(remainingCount, used);
-
-  const onboardBlocked = onboardDraw
-    .map((c) => makeOnboardWaybill(c, dir))
-    .sort((a, b) => (dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp));
-  return [
-    ...onboardBlocked,
-    ...pickupDraw.map((c) => makePickupWaybill(c, dir))
-  ];
+  const used = new Set();
+  const onboard = drawWorking(freightCarCount(), used, dir, true).sort((a, b) =>
+    dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp
+  );
+  const pickups = drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
+  return [...onboard, ...pickups];
 }

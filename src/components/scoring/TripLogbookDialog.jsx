@@ -1,5 +1,7 @@
 import React from "react";
 import { legEnds, legName } from "@/data/scoring";
+import { scoreSummary } from "@/lib/scoreKeeper";
+import { printScorecard } from "@/lib/printScorecard";
 
 const dateOf = (d) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 const timeOf = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -7,9 +9,10 @@ const timeOf = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "
 // The crew's page of the station logbook, opened when a trip is complete. The
 // run is held while it stands open: the page is posted to the logbook, the crew
 // reads the score, and the next leg begins when they close it.
-export default function TripLogbookDialog({ report, name, position, onClose }) {
+export default function TripLogbookDialog({ report, name, position, history = [], onClose }) {
   if (!report) return null;
   const ends = legEnds(report.dir);
+  const summary = scoreSummary(history);
 
   return (
     <div data-pad-paper className="fixed inset-0 z-[60] flex bg-[#0f110e]/95 p-3">
@@ -53,7 +56,38 @@ export default function TripLogbookDialog({ report, name, position, onClose }) {
             Signed on the station logbook as <span className="font-bold">{name || "Crew member"}</span>.
           </p>
 
-          <div className="mt-5 flex justify-center">
+          {summary.length > 0 && (
+            <dl className="mx-auto mt-4 grid w-fit grid-cols-[auto_auto] gap-x-5 font-serif text-[12px]">
+              {summary.map(([k, v]) => (
+                <React.Fragment key={k}>
+                  <dt className="font-bold">{k}</dt>
+                  <dd>{v}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          )}
+          {history.length > 0 && (
+            <div className="mt-3 max-h-48 overflow-y-auto border-y border-[#4a4a4a]/50 font-serif text-[11px]">
+              {history.map((e) => (
+                <div key={e.id} className="flex gap-2 border-b border-[#4a4a4a]/15 py-0.5">
+                  <span className="w-12 shrink-0 tabular-nums">{Number(e.mp).toFixed(2)}</span>
+                  <span className="min-w-0 flex-1 truncate" title={e.label}>{e.label}</span>
+                  <span className={`w-8 shrink-0 text-right font-bold ${e.points > 0 ? "text-[#1e4d2b]" : "text-[#8a1c1c]"}`}>
+                    {e.points > 0 ? `+${e.points}` : e.points}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-5 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => printScorecard({ direction: report.dir, score: report.score, history, name, at: report.at, finished: true })}
+              className="rounded-sm border border-[#1a3d5c] px-4 py-2 font-serif text-xs font-bold uppercase tracking-[0.16em] text-[#1a3d5c] hover:bg-[#1a3d5c]/10"
+            >
+              Print or save
+            </button>
             <button
               type="button"
               onClick={onClose}

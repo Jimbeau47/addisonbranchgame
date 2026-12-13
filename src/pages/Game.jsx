@@ -44,6 +44,7 @@ import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
 import RulebookDocument from "@/components/documents/RulebookDocument";
+import StationMapsDocument from "@/components/documents/StationMapsDocument";
 import ScorecardDocument from "@/components/documents/ScorecardDocument";
 import { trainEnds } from "@/lib/scoreKeeper";
 import { ArrowLeft } from "lucide-react";
@@ -56,6 +57,15 @@ const SPEED_RATES = [1, 3];
 const TURN_MP = 13.49;
 // The eastbound departure the branch clock is set to at the turn.
 const RETURN_MINUTES = 9 * 60 + 25;
+// The leg the next game opens on: the other way from the last trip finished.
+const NEXT_LEG_KEY = "addison_branch_next_leg";
+function savedNextLeg() {
+  try {
+    return localStorage.getItem(NEXT_LEG_KEY) === "east" ? "east" : "west";
+  } catch {
+    return "west";
+  }
+}
 
 export default function Game() {
   const [params] = useSearchParams();
@@ -65,7 +75,7 @@ export default function Game() {
   const facing = startKey === "ticonderoga" ? -1 : 1;
 
   const [throttle, setThrottle] = useState(0);
-  const [reverser, setReverser] = useState(startKey === "ticonderoga" ? -1 : 1);
+  const [reverser, setReverser] = useState(() => (startKey === "ticonderoga" || savedNextLeg() === "east" && !params.get("scene") ? -1 : 1));
   const [brake, setBrake] = useState(0);
   const [view, setView] = useState("cab");
   // The station plan is drawn enlarged and panned about; Fit lays the whole sheet
@@ -79,7 +89,14 @@ export default function Game() {
   // with M: it is held by the two units it joins.
   const [couplerKey, setCouplerKey] = useState(null);
   const [condition] = useState("day");
-  const initialDir = startKey === "larrabee" || startKey === "ticonderoga" ? "east" : "west";
+  // Games run end to end in turn: after a westbound trip the next game opens
+  // eastbound at Larrabee's Point, and the other way round. A scene named in the
+  // address still opens where it says.
+  const initialDir = params.get("scene")
+    ? startKey === "larrabee" || startKey === "ticonderoga"
+      ? "east"
+      : "west"
+    : savedNextLeg();
   const [legDir, setLegDir] = useState(initialDir);
   const [runReset, setRunReset] = useState(0);
   // The cars on the branch and everything the engine does with them — coupling,
@@ -264,7 +281,7 @@ export default function Game() {
   const clockMinutes = useGameClock({
     running: departed && !paused,
     timeScale,
-    startMinutes: OPENING_MINUTES,
+    startMinutes: initialDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
     resetToken: clockReset,
     resetMinutes: RETURN_MINUTES,
     jumpToken: clockJump.n,
@@ -422,6 +439,11 @@ export default function Game() {
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
     },
+    onHeld: (minutes, plan) => {
+      if (!minutes) return;
+      scoringRef.current?.creditHeld?.(minutes);
+      toast({ title: `Held ${minutes} min for the work extra`, description: `The time is allowed on your arrivals from ${plan.stationName} on.` });
+    },
     onNote: (text) => toast({ title: text }),
     // The extra's whistle, quieter while it is still a way off.
     onSound: (name) => {
@@ -501,7 +523,7 @@ export default function Game() {
     } else if (e.kind === "impact") {
       fireImpact();
     } else if (e.kind === "setOut") {
-      scoringRef.current?.spotted?.(e.correct);
+      scoringRef.current?.spotted?.(e.correct, e.what);
       setOutPoints.current += e.correct ? 5 : -5;
     } else if (e.kind === "cut") {
       const where = e.station ? `at ${e.where}` : `on the line at ${e.where}`;
@@ -580,6 +602,9 @@ export default function Game() {
     const at = new Date();
     setPaused(true);
     setTripReport({ dir, score: final, at });
+    try {
+      localStorage.setItem(NEXT_LEG_KEY, dir === "west" ? "east" : "west");
+    } catch {}
     try {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
@@ -704,19 +729,23 @@ export default function Game() {
     [fouled, toast]
   );
 
-  // View and Menu work the points from the cab: the nearest stand on the rails
-  // under the train, ahead in the way it is going. The direction is the train's
-  // real motion, and the reverser stands in for it while the wheels are stopped.
-  // Left and right are the crew's own hands, so a command reads the same running
-  // forward or backing down.
+  // The pad's D-pad works the points in view from the cab: ahead of the engine
+  // in the Cab and Head views, behind it in the Back view, whichever way the
+  // train is going. The front of the engine is the way it runs with the reverser
+  // forward. Left and right are the crew's own hands as they face the way they
+  // are looking. In the other views the stands are worked on the station plan.
   const lineSwitch = useCallback(
     (hand) => {
-      const way = Math.abs(telemetry.v) > 0.3 ? Math.sign(telemetry.v) : reverser || 1;
-      const dir = way * (telemetry.pol || 1);
+      const look = view === "cab" || view === "ahead" ? 1 : view === "rear" ? -1 : 0;
+      if (!look) {
+        toast({ title: "Switches are worked from the cab", description: "Use the Cab, Head or Back view, or tap a stand on the station plan." });
+        return;
+      }
+      const dir = look * (telemetry.pol || 1);
       const next = nextTurnout({ track: telemetry.track, mp: telemetry.mp, dir });
       if (next) throwTurnout(next.id, next.courses[hand]);
     },
-    [telemetry.v, telemetry.pol, telemetry.track, telemetry.mp, reverser, throwTurnout]
+    [view, telemetry.pol, telemetry.track, telemetry.mp, throwTurnout, toast]
   );
 
   // Cutting at a coupler sets free the piece away from the engine — everything
@@ -823,7 +852,7 @@ export default function Game() {
   // drawbars, and opens the branch documents from its own buttons.
   // The pad opens the papers full size, and LB / RB walk from one to the next
   // while one is open.
-  const PAD_DOCS = ["orders", "waybills", "timetable", "rulebook", "scorecard"];
+  const PAD_DOCS = ["orders", "waybills", "timetable", "rulebook", "maps", "scorecard"];
   const openPaper = () =>
     PAD_DOCS.includes(docView) ? docView : ordersOpen ? "orders" : waybillsOpen ? "waybills" : timetableOpen ? "timetable" : null;
   const showPaper = (id) => {
@@ -888,6 +917,7 @@ export default function Game() {
             onWaybills={() => setWaybillsOpen(true)}
             onRulebook={() => setDocView("rulebook")}
             onScorecard={() => setDocView("scorecard")}
+            onStationMaps={() => setDocView("maps")}
             orderCount={orders.length}
           />
         </div>
@@ -1023,14 +1053,24 @@ export default function Game() {
         <RulebookDocument />
       </PlanDocumentViewer>
 
+      <PlanDocumentViewer
+        open={docView === "maps"}
+        title="Station maps"
+        subtitle="Track layouts of the six stations · Addison Branch"
+        onClose={() => setDocView(null)}
+      >
+        <StationMapsDocument />
+      </PlanDocumentViewer>
+
       <PlanDocumentViewer open={docView === "scorecard"} title="Scorecard" subtitle="Running score & event log · Addison Branch" onClose={() => setDocView(null)}>
-        <ScorecardDocument score={score} history={scoring.history} direction={legDir} />
+        <ScorecardDocument score={score} history={scoring.history} direction={legDir} name={crewName} />
       </PlanDocumentViewer>
 
       <TripLogbookDialog
         report={tripReport}
         name={crewName}
         position={crewPosition}
+        history={scoring.history}
         onClose={closeTripReport}
       />
 

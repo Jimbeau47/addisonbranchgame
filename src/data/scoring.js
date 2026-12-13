@@ -14,6 +14,11 @@ export const START_SCORE = 100;
 // coupling. Each one kept earns SPEED_POINTS; each one broken loses them.
 export const STATION_SPEED_LIMIT = 15;
 export const LINE_SPEED_LIMIT = 25;
+// Shoving cars ahead of the engine out on the line, the limit is 20 mph. The
+// train is shoving when its leading end is more than SHOVE_LEAD_FT ahead of the
+// middle of the engine (half the engine, and a car's worth more).
+export const SHOVE_SPEED_LIMIT = 20;
+export const SHOVE_LEAD_FT = 50;
 export const BRIDGE_SPEED_LIMIT = 10;
 export const COUPLE_SPEED_LIMIT = 5;
 export const SPEED_POINTS = 10;
@@ -21,6 +26,9 @@ export const SPEED_POINTS = 10;
 export const WHISTLE_POINTS = 10;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
+// A car let roll in by itself (a flying switch) is spotted if it comes to rest
+// within 50 feet of its industry.
+export const FLYING_SPOT_FT = 50;
 // An arrival within five minutes of the timetable is on time.
 export const ON_TIME_MINUTES = 5;
 // A whistle counts for a highway crossing if it is blown anywhere from 150 ft
@@ -38,8 +46,7 @@ export const MIN_LINE_MP = 0.25;
 export { WHISTLE_POSTS, ROAD_CROSSINGS, whistlePostFor };
 
 // Westbound (rising milepost) is the timetable's northward train 457; eastbound
-// is the southward 458. A station with no scheduled time — Hough's Crossing, a
-// flag stop — is simply not judged for time.
+// is the southward 458. A station with no scheduled time is not judged for time.
 export function scheduledMinutes(stationKey, direction) {
   const stop = BRANCH_TIMETABLE.stops.find((s) => s.key === stationKey);
   if (!stop) return null;

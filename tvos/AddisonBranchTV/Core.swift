@@ -54,7 +54,9 @@ final class Core {
         ab = context.objectForKeyedSubscript("AB")
         // A test run can start further down the line: AB_START_MP=5.9
         let startMp = Double(ProcessInfo.processInfo.environment["AB_START_MP"] ?? "") ?? 0
-        ab.invokeMethod("init", withArguments: [startMp])
+        // Games run end to end in turn: the leg after the last trip finished.
+        let leg = ProcessInfo.processInfo.environment["AB_LEG"] ?? UserDefaults.standard.string(forKey: Core.nextLegKey) ?? "west"
+        ab.invokeMethod("init", withArguments: [startMp, leg])
         // ...and with the work extra drawn from a fixed seed, under way at once: AB_EXTRA=4
         if let seed = Int(ProcessInfo.processInfo.environment["AB_EXTRA"] ?? "") {
             print("work extra:", ab.invokeMethod("testWork", withArguments: [seed])?.toString() ?? "")
@@ -105,6 +107,7 @@ final class Core {
     // The paperwork, as the web game has it.
     func timetable() -> [String: Any] { object("timetable") }
     func rulebook() -> [String: Any] { object("rulebook") }
+    func stationMaps() -> [String: Any] { object("stationMaps") }
     func scorecard() -> [String: Any] { object("scorecard") }
     func orderSheet() -> [String: Any] { object("orderSheet") }
     func orderBook() -> [[String: Any]] {
@@ -128,6 +131,8 @@ final class Core {
         return (n["station"] as? String ?? "", n["industry"] as? String ?? "", n["lines"] as? [String] ?? [])
     }
     /// Closes the finished trip and opens the next leg; returns "west" or "east".
+    static let nextLegKey = "nextLeg"
+    func currentLeg() -> String { ab.invokeMethod("currentLeg", withArguments: [])?.toString() ?? "west" }
     func nextLeg() -> String { ab.invokeMethod("nextLeg", withArguments: [])?.toString() ?? "west" }
 
     /// The crew pulls the whistle cord; the score's watch reads where.
@@ -226,30 +231,43 @@ final class Core {
         let feet: Double
         let lined: String
         let side: String
+        /// What it will do with the train as lined: straight, diverge, out, against.
+        let passage: String
+        /// The track the train is on, and the one it will be on past the points.
+        let on: String
+        let to: String
+        let other: String
+        let fouled: Bool
         let stand: SIMD2<Float>
         /// The rails at the points, and the way back along them toward the train.
         let rails: SIMD2<Float>
         let back: SIMD2<Float>
     }
 
-    func switchAhead(reverser: Int) -> SwitchAhead? {
-        guard let r = ab.invokeMethod("switchAhead", withArguments: [reverser]), r.isObject else { return nil }
+    /// The switch in view: `look` is front, back, tail (the caboose) or travel.
+    func switchAhead(look: String, reverser: Int) -> SwitchAhead? {
+        guard let r = ab.invokeMethod("switchAhead", withArguments: [look, reverser]), r.isObject else { return nil }
         func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
-        return SwitchAhead(id: r.forProperty("id").toString(), name: r.forProperty("name").toString(),
-                           feet: r.forProperty("ft").toDouble(), lined: r.forProperty("lined").toString(),
-                           side: r.forProperty("side").toString(), stand: SIMD2(f("x"), f("z")),
+        func s(_ k: String) -> String { r.forProperty(k).toString() }
+        return SwitchAhead(id: s("id"), name: s("name"),
+                           feet: r.forProperty("ft").toDouble(), lined: s("lined"),
+                           side: s("side"), passage: s("passage"), on: s("on"), to: s("to"), other: s("other"),
+                           fouled: r.forProperty("fouled").toBool(), stand: SIMD2(f("x"), f("z")),
                            rails: SIMD2(f("cx"), f("cz")), back: SIMD2(f("bx"), f("bz")))
     }
 
-    /// Throws the next switch ahead; returns its id and how it is now lined.
-    func throwAhead(reverser: Int) -> (id: String, lined: String)? {
-        guard let r = ab.invokeMethod("throwAhead", withArguments: [reverser]), r.isObject else { return nil }
+    /// Throws the switch in view; returns its id and how it is now lined, or
+    /// lined "fouled" when equipment stands on its points.
+    func throwAhead(look: String, reverser: Int) -> (id: String, lined: String)? {
+        guard let r = ab.invokeMethod("throwAhead", withArguments: [look, reverser]), r.isObject else { return nil }
+        if r.forProperty("fouled").toBool() { return (r.forProperty("id").toString(), "fouled") }
         return (r.forProperty("id").toString(), r.forProperty("lined").toString())
     }
 
-    /// Lines the next switch ahead for the crew's "left" or "right" hand.
-    func lineAhead(reverser: Int, hand: String) -> (id: String, lined: String)? {
-        guard let r = ab.invokeMethod("lineAhead", withArguments: [reverser, hand]), r.isObject else { return nil }
+    /// Lines the switch in view for the crew's "left" or "right" hand.
+    func lineAhead(look: String, reverser: Int, hand: String) -> (id: String, lined: String)? {
+        guard let r = ab.invokeMethod("lineAhead", withArguments: [look, reverser, hand]), r.isObject else { return nil }
+        if r.forProperty("fouled").toBool() { return (r.forProperty("id").toString(), "fouled") }
         return (r.forProperty("id").toString(), r.forProperty("lined").toString())
     }
 

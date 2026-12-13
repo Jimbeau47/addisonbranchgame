@@ -12,10 +12,10 @@ import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt } from "@/li
 // Returns the extra's units on the rails, the stations whose hooks carry the
 // order still, and — once the order is in the book — `status`, a line saying
 // where the extra is, with `nearFt`, how far it is from the regular's engine.
-export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, mph, others, mp, onPickup, onBreach, onNote, onSound }) {
+export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, mph, others, mp, onPickup, onBreach, onHeld, onNote, onSound }) {
   const stateRef = useRef(null);
   const live = useRef({});
-  live.current = { clock, running, timeScale, train, mph, others, onPickup, onBreach, onNote, onSound };
+  live.current = { clock, running, timeScale, train, mph, others, onPickup, onBreach, onHeld, onNote, onSound };
   const [snap, setSnap] = useState({ units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0 });
 
   const publish = () => {
@@ -87,7 +87,13 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
       s.lastMp = place.mp;
       c.onBreach?.(place, s.plan);
     }
-  }, [mp]);
+    if (s.watch.credit != null && !s.credited) {
+      s.credited = true;
+      c.onHeld?.(s.watch.credit, s.plan);
+    }
+    // Looked at as the clock runs too, so a train standing held is seen held and
+    // released while its wheels are still.
+  }, [mp, clock]);
 
   return snap;
 }

@@ -55,8 +55,44 @@ export function nextTurnout({ track, mp, dir }) {
   return {
     id: best.link.id,
     mp: best.near.mp,
+    near: best.near,
+    far: best.far,
+    dir,
     courses: leavesLeft
       ? { left: "siding", right: "main" }
       : { left: "main", right: "siding" }
   };
+}
+
+// What a track is called on the switch card.
+export function trackWord(trackId) {
+  const id = trackKey(trackId);
+  if (id == null) return "main";
+  if (JUNCTION_TRACK_BY_ID[id]) return "wye";
+  if (id.endsWith("lead")) return "lead";
+  const t = SIDE_TRACKS.find((x) => x.id === id);
+  return t?.kind === "spur" ? "spur" : "siding";
+}
+
+// What a switch the train is coming to will do with it, as it is lined now:
+//   "straight"  carry on along the track it is on
+//   "diverge"   take it off onto the other track (a facing move lined over)
+//   "out"       carry it off the end of the track it is on, onto the other
+//   "against"   the points are set against the move: the train will stop short
+//               of them with a bump, and lose points.
+// `on` names the track the train is on; `to` the track it will be on after.
+export function passage(next, lined) {
+  if (!next) return null;
+  const { near, far, dir } = next;
+  const over = lined === "siding";
+  const dA = [dir * near.tangent[0], dir * near.tangent[1]];
+  const inward = far.end === "lo" ? far.tangent : far.end === "hi" ? [-far.tangent[0], -far.tangent[1]] : null;
+  const canEnter = !inward || dA[0] * inward[0] + dA[1] * inward[1] > 0;
+  const on = trackWord(near.track);
+  const other = trackWord(far.track);
+  let kind;
+  if (near.end) kind = over && canEnter ? "out" : "against";
+  else if (canEnter) kind = over ? "diverge" : "straight";
+  else kind = over ? "against" : "straight";
+  return { kind, on, to: kind === "diverge" || kind === "out" ? other : on, other, facing: !near.end && canEnter };
 }

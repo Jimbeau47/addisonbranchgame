@@ -1,5 +1,7 @@
 import React from "react";
 import { START_SCORE } from "@/data/scoring";
+import { scoreSummary } from "@/lib/scoreKeeper";
+import { printScorecard } from "@/lib/printScorecard";
 
 function formatClock(minutes) {
   if (minutes == null || Number.isNaN(minutes)) return "--:--";
@@ -9,9 +11,10 @@ function formatClock(minutes) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west" }) {
+export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "" }) {
   const isWest = direction !== "east";
   const rows = [...history].reverse();
+  const summary = scoreSummary(history);
 
   return (
     <div className="space-y-4 text-neutral-100">
@@ -28,6 +31,26 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
           <div className="text-[10px] uppercase tracking-widest text-neutral-400">Current Score</div>
           <div className="font-serif text-3xl font-black tabular-nums text-amber-300">{score}</div>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        {summary.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+            {summary.map(([k, v]) => (
+              <React.Fragment key={k}>
+                <dt className="text-neutral-400">{k}</dt>
+                <dd className="text-neutral-100">{v}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        )}
+        <button
+          type="button"
+          onClick={() => printScorecard({ direction, score, history, name })}
+          className="rounded border border-amber-500/40 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/10"
+        >
+          Print or save as PDF
+        </button>
       </div>
 
       {rows.length === 0 ? (
@@ -55,7 +78,7 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
                     <td className="px-3 py-2 font-mono text-[11px] text-neutral-300">
                       {item.mp != null ? Number(item.mp).toFixed(2) : "—"}
                     </td>
-                    <td className="px-3 py-2 font-medium text-neutral-100">{item.label}</td>
+                    <td className="max-w-0 truncate px-3 py-2 font-medium text-neutral-100" title={item.label}>{item.label}</td>
                     <td className="px-3 py-2 text-right font-mono font-bold">
                       <span
                         className={`inline-block rounded px-1.5 py-0.5 text-[11px] ${

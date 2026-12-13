@@ -2,7 +2,8 @@
 // file in JavaScriptCore and draws the result with SceneKit: the physics, the
 // switches and the route are exactly the web game's, imported from src/.
 import { stepSim } from "@/lib/trainSim";
-import { nextTurnout } from "@/lib/switchLine";
+import { nextTurnout, passage } from "@/lib/switchLine";
+import { switchFouled } from "@/lib/switchFouling";
 import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
 import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
@@ -13,13 +14,14 @@ import { createClatter } from "@/lib/switchClatter";
 import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
-import { createScoreKeeper, trainEnds } from "@/lib/scoreKeeper";
+import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt, limitsForExtra } from "@/lib/workExtra";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
+import { stationMaps as buildStationMaps, MAP_INTRO } from "@/lib/stationMaps";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { inYardLimits } from "@/data/branchLandmarks";
 
@@ -49,7 +51,7 @@ const keeper = createScoreKeeper({
 const yard = createYard({
   events: (e) => {
     if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
-    if (e.kind === "setOut") keeper.spotted(e.correct);
+    if (e.kind === "setOut") keeper.spotted(e.correct, e.what);
     happened.push(e);
   }
 });
@@ -94,18 +96,21 @@ let lastCard = null;
 const jumped = new Set();
 // The station whose yard the train is in, for the note of the work there.
 let atSt = null;
+// Eastbound No. 458 leaves Larrabee's Point at the time the timetable prints.
+const RETURN_MINUTES = BRANCH_TIMETABLE.stops.find((s) => s.key === "larrabee").south.time;
 
-export function init(startMp) {
+// `startLeg` is the leg the game opens on: games run end to end in turn, so
+// after a westbound trip the next game opens eastbound at Larrabee's Point.
+export function init(startMp, startLeg = "west") {
   turnouts = initTurnouts();
-  leg = "west";
+  leg = startLeg === "east" ? "east" : "west";
   makeUp(startMp);
   keeper.reset();
   fresh = [];
   history = [];
-  leg = "west";
   trip = null;
   lastMp = null;
-  clock = OPENING_MINUTES;
+  clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
   departed = false;
   jumped.clear();
   rate = 1;
@@ -324,6 +329,13 @@ function watchOrder(prev, mp) {
     setBack = true;
     notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
   }
+  if (work.watch.credit != null && !work.credited) {
+    work.credited = true;
+    if (work.watch.credit > 0) {
+      keeper.creditHeld(work.watch.credit);
+      notes.push(`Held ${work.watch.credit} min for the work extra: the time is allowed on your arrivals from ${work.plan.stationName} on.`);
+    }
+  }
 }
 
 // The crew sets the rate of time: 1 or 3.
@@ -349,6 +361,11 @@ function finish() {
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
   trip.card = scorecard();
+}
+
+// The leg being run: "west" or "east".
+export function currentLeg() {
+  return leg;
 }
 
 export function tripReport() {
@@ -379,6 +396,7 @@ export function scorecard() {
     route: leg === "west" ? "LJ to LP" : "LP to LJ",
     start: START_SCORE,
     score: keeper.score,
+    summary: scoreSummary(history),
     rows: history
       .slice()
       .reverse()
@@ -412,6 +430,12 @@ export function rulebook() {
     added: RULE_ADDED,
     subtracted: RULE_SUBTRACTED
   };
+}
+
+// The six station track maps, as the web game's Station maps document draws
+// them: each a list of plain shapes the TV app paints, and the notes under it.
+export function stationMaps() {
+  return { intro: MAP_INTRO, maps: buildStationMaps() };
 }
 
 // The latest order picked up, as its sheet reads, and the book of every order
@@ -454,32 +478,71 @@ function travelDir(reverser) {
   return s * sim.pol;
 }
 
-// Throw the next switch ahead of the engine. Returns its id and new setting.
-export function throwAhead(reverser) {
-  const t = nextTurnout({ track: sim.track, mp: sim.mp, dir: travelDir(reverser) });
+// Where the crew is looking from, for the switch they can work: the cab looking
+// ahead ("front") or back ("back") from the engine, the caboose looking on past
+// the far end of the train ("tail"), or the way the train is going ("travel",
+// for the Switch camera, which shows but does not throw). The front of the
+// engine is the way it runs with the reverser forward. Returns { track, mp, dir }.
+function lookFrom(look, reverser) {
+  if (look === "front") return { track: sim.track, mp: sim.mp, dir: sim.pol || 1 };
+  if (look === "back") return { track: sim.track, mp: sim.mp, dir: -(sim.pol || 1) };
+  if (look === "tail") {
+    const train = yard.placed.filter((u) => u.attached);
+    const loco = train.find((u) => u.id === "loco");
+    if (!loco || train.length < 2) return { track: sim.track, mp: sim.mp, dir: -(sim.pol || 1) };
+    const lw = onTrack(loco.track, loco.mp);
+    const far = [...train]
+      .map((u) => ({ u, d: Math.hypot(onTrack(u.track, u.mp).x - lw.x, onTrack(u.track, u.mp).z - lw.z) }))
+      .sort((a, b) => b.d - a.d);
+    const tail = far[0].u;
+    const inner = far[1].u;
+    let dir = (inner.track || null) === (tail.track || null) ? Math.sign(tail.mp - inner.mp) : 0;
+    if (!dir) dir = -(sim.pol || 1);
+    return { track: tail.track, mp: tail.mp + dir * ((tail.len || 40) / 2 / 5280), dir };
+  }
+  return { track: sim.track, mp: sim.mp, dir: travelDir(reverser) };
+}
+
+const turnoutFor = (look, reverser) => {
+  const at = lookFrom(look, reverser);
+  return { at, t: nextTurnout({ track: at.track, mp: at.mp, dir: at.dir }) };
+};
+
+// Equipment on the points: the switch cannot be thrown under it.
+function fouledSwitch(id) {
+  return switchFouled(id, yard.placed, sim.track);
+}
+
+// Throw the switch in view. Returns its id and new setting, or { fouled }.
+export function throwAhead(look, reverser) {
+  const { t } = turnoutFor(look, reverser);
   if (!t) return null;
+  if (fouledSwitch(t.id)) return { id: t.id, fouled: true };
   turnouts[t.id] = turnouts[t.id] === "siding" ? "main" : "siding";
   return { id: t.id, lined: turnouts[t.id] };
 }
 
-// Line the next switch ahead for the crew's left or right hand, as they face
-// the way the train is going (the gamepad's D-pad, as on the website).
-export function lineAhead(reverser, hand) {
-  const t = nextTurnout({ track: sim.track, mp: sim.mp, dir: travelDir(reverser) });
+// Line the switch in view for the crew's left or right hand, as they face the
+// way they are looking (the gamepad's D-pad, as on the website).
+export function lineAhead(look, reverser, hand) {
+  const { t } = turnoutFor(look, reverser);
   if (!t) return null;
+  if (fouledSwitch(t.id)) return { id: t.id, fouled: true };
   turnouts[t.id] = t.courses[hand] === "siding" ? "siding" : "main";
   return { id: t.id, lined: turnouts[t.id] };
 }
 
-// The next switch ahead of the engine, for the crew to see before they throw it:
-// its name, how far off it is, how it is lined, the hand the siding leaves on,
-// and where its stand is planted.
-export function switchAhead(reverser) {
-  const dir = travelDir(reverser);
-  const t = nextTurnout({ track: sim.track, mp: sim.mp, dir });
+// The switch in view, for the crew to see before they throw it: its name, how
+// far off it is, how it is lined, what it will do with the train as it is lined
+// (`passage`), the hand the other track leaves on, and where its stand is planted.
+export function switchAhead(look, reverser) {
+  const { at, t } = turnoutFor(look, reverser);
   if (!t) return null;
   const stand = standById(t.id);
   if (!stand) return null;
+  const dir = at.dir;
+  const lined = turnouts[t.id] === "siding" ? "siding" : "main";
+  const way = passage(t, lined);
   // The rails at the points, and the way back along them toward the train.
   const c = world(t.mp, 0);
   return {
@@ -489,9 +552,14 @@ export function switchAhead(reverser) {
     bz: -dir * c.tz,
     id: t.id,
     name: stand.name,
-    ft: Math.abs(t.mp - sim.mp) * 5280,
-    lined: turnouts[t.id] === "siding" ? "siding" : "main",
+    ft: Math.abs(t.mp - at.mp) * 5280,
+    lined,
+    passage: way.kind,
+    on: way.on,
+    to: way.to,
+    other: way.other,
     side: t.courses.left === "siding" ? "left" : "right",
+    fouled: fouledSwitch(t.id),
     x: stand.x,
     z: stand.z
   };
@@ -692,9 +760,10 @@ export function stationNote() {
   const { pulls, spots } = stationWork(legCars(yard.cars, yard.direction), atSt);
   const lines = [
     ...spots.map((c) => `Set out ${carName(c)} at ${c.destIndustry || st.industry}` + (c.destMp != null ? `, MP ${c.destMp.toFixed(3)}` : "")),
-    ...pulls.map((c) => `Pick up ${carName(c)}: couple on to it, billed to ${nameOf(c.dest)}`)
+    ...pulls.map((c) => `Pick up ${carName(c)} at ${c.originIndustry || "the station"}: couple on to it, billed to ${c.destIndustry || nameOf(c.dest)}, ${nameOf(c.dest)}`)
   ];
-  return { station: st.name, industry: st.industry || "", lines };
+  // Each line names its own industry, so the heading is the station alone.
+  return { station: st.name, industry: "", lines };
 }
 
 // The crew ladder posted at Leicester Junction: the position a crew member signs

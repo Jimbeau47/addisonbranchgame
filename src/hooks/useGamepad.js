@@ -224,9 +224,9 @@ export default function useGamepad({
           fire(7, () => api.pickCoupler("right"));
           fire(12, () => api.setReverser(1));
           fire(13, () => api.setReverser(-1));
-          // The D-pad works the points the train is coming to: the stand ahead on
-          // its own rails, lined for the crew's left or right hand as they face the
-          // way they are going.
+          // The D-pad works the points in view from the cab (ahead in the Cab and
+          // Head views, behind in the Back view), lined for the crew's left or
+          // right hand as they face the way they are looking.
           fire(14, () => api.lineSwitch("left"));
           fire(15, () => api.lineSwitch("right"));
         }

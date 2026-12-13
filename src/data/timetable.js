@@ -23,6 +23,14 @@ export const BRANCH_TIMETABLE = {
       north: { time: 540, mark: "A" }
     },
     {
+      key: "houghs",
+      name: "Houghs Crossing",
+      miles: 3.4,
+      office: null,
+      south: { time: 575, mark: "s" },
+      north: { time: 528, mark: "s" }
+    },
+    {
       key: "orwell",
       name: "Orwell",
       miles: 5.2,

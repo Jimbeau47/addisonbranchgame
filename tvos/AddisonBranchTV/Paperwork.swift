@@ -2,14 +2,15 @@ import UIKit
 
 // The crew's paperwork, on a sheet of paper over the run: the time table, the
 // dispatcher's train orders and the order book, the running scorecard, the
-// rulebook, and the logbook page posted when a trip is complete. Everything on it
-// comes from the web game's own data through the core, so both print alike.
+// rulebook, the station track maps, and the logbook page posted when a trip is
+// complete. Everything on it comes from the web game's own data through the
+// core, so both print alike.
 //
 // Siri Remote: up/down picks a document or scrolls the page, a click of the
 // centre opens it (on an order, takes it into the book), Play/Pause turns from
 // the order sheet to the book and back, Menu goes back and then closes.
 final class Paperwork: UIView {
-    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, rulebook, controls, logbook }
+    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, pastCards, rulebook, maps, controls, logbook }
 
     private(set) var page: Page = .menu
     var isOpen: Bool { !isHidden }
@@ -28,7 +29,7 @@ final class Paperwork: UIView {
     private let hint = UILabel()
     private var menuIndex = 0
     private let menuItems: [(String, Page)] = [
-        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Rulebook", .rulebook), ("Controls", .controls)
+        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Past scorecards", .pastCards), ("Rulebook", .rulebook), ("Station maps", .maps), ("Controls", .controls)
     ]
     private var trip: [String: Any] = [:]
     /// The name picked on the sign-in page; one past the names is a new page.
@@ -36,6 +37,10 @@ final class Paperwork: UIView {
     private var signNames: [String] = []
     /// The bill on top of the stack.
     private var billIndex = 0
+    /// The station map showing: 0 is the page on reading them, then LJ to LP.
+    private var mapIndex = 0
+    /// The saved scorecard showing, newest first.
+    private var cardIndex = 0
 
     private static let paper = UIColor(red: 0.93, green: 0.89, blue: 0.80, alpha: 1)
     private static let ink = UIColor(red: 0.18, green: 0.15, blue: 0.12, alpha: 1)
@@ -120,6 +125,8 @@ final class Paperwork: UIView {
         let here = docs.firstIndex(of: page == .book ? .orders : page) ?? (d > 0 ? -1 : 0)
         let next = docs[(here + d + docs.count) % docs.count]
         if next == .waybills { billIndex = 0 }
+        if next == .maps { mapIndex = 0 }
+        if next == .pastCards { cardIndex = 0 }
         show(next)
     }
 
@@ -137,7 +144,8 @@ final class Paperwork: UIView {
     /// this Apple TV as it opens.
     func openLogbook(_ report: [String: Any]) {
         trip = report
-        Logbook.post(score: report["score"] as? Int ?? 0, direction: report["dir"] as? String ?? "west")
+        Logbook.post(score: report["score"] as? Int ?? 0, direction: report["dir"] as? String ?? "west",
+                     card: report["card"] as? [String: Any])
         open(.logbook)
     }
 
@@ -165,6 +173,8 @@ final class Paperwork: UIView {
                 if signIndex < signNames.count { sign(signNames[signIndex]) } else { onNewName?() }
             case .menu:
                 if menuItems[menuIndex].1 == .waybills { billIndex = 0 }
+                if menuItems[menuIndex].1 == .maps { mapIndex = 0 }
+                if menuItems[menuIndex].1 == .pastCards { cardIndex = 0 }
                 show(menuItems[menuIndex].1)
             case .orders: show(.book)
             case .logbook: closeLogbook()
@@ -174,6 +184,12 @@ final class Paperwork: UIView {
             if page == .waybills {
                 billIndex += type == .rightArrow ? 1 : -1
                 show(.waybills)
+            } else if page == .maps {
+                mapIndex += type == .rightArrow ? 1 : -1
+                show(.maps)
+            } else if page == .pastCards {
+                cardIndex += type == .rightArrow ? 1 : -1
+                show(.pastCards)
             }
         case .playPause:
             if page == .orders { show(.book) } else if page == .book { show(.orders) }
@@ -235,7 +251,9 @@ final class Paperwork: UIView {
         case .book: bookPage(text)
         case .waybills: waybillPage(text)
         case .scorecard: scorecardPage(text)
+        case .pastCards: pastCardsPage(text)
         case .rulebook: rulebookPage(text)
+        case .maps: mapsPage(text)
         case .controls: controlsPage(text)
         case .logbook: logbookPage(text)
         }
@@ -361,10 +379,39 @@ final class Paperwork: UIView {
         heading.text = "\(finished ? "Final Scorecard" : "Running Scorecard") · \(c["leg"] ?? "") (\(c["route"] ?? ""))"
         add(s, "Score  \(c["score"] ?? "")     opened at \(c["start"] ?? 100)\n", size: 36, bold: true, color: Paperwork.blue, align: .center, space: 20)
         if finished {
-            add(s, "The trip just finished. This card is kept until the next leg moves off.\n", size: 22, italic: true, align: .center, space: 16)
+            add(s, "The trip just finished. This card is kept until the next leg moves off, and saved under Past scorecards.\n", size: 22, italic: true, align: .center, space: 16)
+            summaryRows(s, c["summary"] as? [[Any]] ?? [])
         }
         scoreRows(s, c["rows"] as? [[String: Any]] ?? [])
         hint.text = "Up / down to scroll · Menu for the documents"
+    }
+
+    /// The trip in a few lines: how each kind of work went.
+    private func summaryRows(_ s: NSMutableAttributedString, _ rows: [[Any]]) {
+        guard !rows.isEmpty else { return }
+        for r in rows where r.count >= 2 {
+            add(s, "\(r[0])\t\(r[1])\n", size: 26, space: 4, tabs: [0, 300], indent: 300)
+        }
+        add(s, "\n", size: 10)
+    }
+
+    /// Every finished trip's scorecard, kept on the Apple TV: left / right to turn.
+    private func pastCardsPage(_ s: NSMutableAttributedString) {
+        let cards = Logbook.cards()
+        hint.text = "Left / right for older and newer cards · up / down to scroll · Menu for the documents"
+        guard !cards.isEmpty else {
+            heading.text = "Past Scorecards"
+            add(s, "No trips finished yet. Each finished trip's scorecard is kept here.\n", size: 28, italic: true, align: .center)
+            return
+        }
+        cardIndex = (cardIndex % cards.count + cards.count) % cards.count
+        let e = cards[cardIndex]
+        let c = e.card
+        heading.text = "Scorecard · \(c["leg"] ?? "") (\(c["route"] ?? ""))  ·  \(cardIndex + 1) of \(cards.count)"
+        add(s, "\(e.name)  ·  \(e.date)\n", size: 26, italic: true, align: .center, space: 6)
+        add(s, "Final score  \(c["score"] ?? "")\n", size: 36, bold: true, color: Paperwork.blue, align: .center, space: 16)
+        summaryRows(s, c["summary"] as? [[Any]] ?? [])
+        scoreRows(s, c["rows"] as? [[String: Any]] ?? [])
     }
 
     /// The point events, one line each: time, milepost, what, points and total.
@@ -372,14 +419,20 @@ final class Paperwork: UIView {
         if rows.isEmpty {
             add(s, "No point events yet on this leg. Whistle for highway crossings, hold the speed limits, and arrive on time.\n", italic: true, align: .center)
         } else {
-            let tabs: [CGFloat] = [0, 140, 260, 840, 940]
+            let tabs: [CGFloat] = [0, 130, 250, 1170, 1270]
             add(s, "Time\tMP\tEvent\tPts\tTotal\n", size: 22, bold: true, color: Paperwork.blue, space: 10, tabs: tabs)
             for r in rows {
                 let pts = (r["points"] as? NSNumber)?.intValue ?? 0
                 let line = NSMutableAttributedString()
-                add(line, "\(r["clock"] ?? "")\t\(r["mp"] ?? "")\t\(r["label"] ?? "")\t", size: 24, space: 8, tabs: tabs, indent: 260)
+                add(line, "\(r["clock"] ?? "")\t\(r["mp"] ?? "")\t\(r["label"] ?? "")\t", size: 24, space: 8, tabs: tabs, indent: 250)
                 add(line, (pts > 0 ? "+\(pts)" : "\(pts)") + "\t", size: 24, bold: true, color: pts > 0 ? Paperwork.green : Paperwork.red, space: 8, tabs: tabs)
                 add(line, "\(r["total"] ?? "")\n", size: 24, space: 8, tabs: tabs)
+                // One line to an entry, however long its words.
+                let one = NSMutableParagraphStyle()
+                one.paragraphSpacing = 8
+                one.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: $0) }
+                one.lineBreakMode = .byTruncatingMiddle
+                line.addAttribute(.paragraphStyle, value: one, range: NSRange(location: 0, length: line.length))
                 s.append(line)
             }
         }
@@ -398,7 +451,7 @@ final class Paperwork: UIView {
             ("Right stick", "Brake: each flick moves it 10%; hold to keep moving"),
             ("LB held + right stick", "Swing the view round, in or out"),
             ("D-pad up / down", "Reverser forward / reverse"),
-            ("D-pad left / right", "Line the next switch for the left / right track"),
+            ("D-pad left / right", "Line the switch in view for the left / right track"),
             ("A / Y", "Next / previous view"),
             ("RB", "Whistle (the bell rings by itself in yard limits)"),
             ("Left stick press", "Crew strip out / away"),
@@ -419,11 +472,12 @@ final class Paperwork: UIView {
         section("Siri Remote", [
             ("Click up / down", "Throttle 10% (down when shut is the brake, 10% a click)"),
             ("Click left / right", "Change view (hold for 1× / 3× time)"),
-            ("Click centre", "Whistle (hold to throw the switch ahead)"),
+            ("Click centre", "Whistle (hold to throw the switch in view)"),
             ("Play / Pause", "Reverser"),
             ("Swipe down / up", "Documents / crew strip"),
             ("Menu", "Pause; Menu again goes home"),
         ])
+        add(s, "Switches are worked from the Engineer, Fireman and Caboose views, and the one worked is the one in view: ahead of the engine looking forward, behind it looking back, past the end of the train from the caboose — whichever way the train is going. The switch card says what the points will do with your train as they are lined; red means set against you.\n\n", size: 28, space: 6)
         add(s, "The exhaust beats are cut from “Steam engine” by aradlaw (public domain) and the wheel clacks from a recording by Ural-66 (CC0), both on Wikimedia Commons.\n", size: 26, italic: true, space: 6)
         hint.text = "Up / down to scroll · Menu for the documents"
     }
@@ -447,6 +501,112 @@ final class Paperwork: UIView {
         hint.text = "Up / down to scroll · Menu for the documents"
     }
 
+    // MARK: Station maps
+
+    /// The station track maps, one station to a page, left / right to turn them.
+    /// The first page says how to read them and where the facing points are.
+    private func mapsPage(_ s: NSMutableAttributedString) {
+        let all = core.stationMaps()
+        let maps = all["maps"] as? [[String: Any]] ?? []
+        let count = maps.count + 1
+        mapIndex = (mapIndex % count + count) % count
+        hint.text = "Left / right for the next station · up / down to scroll · Menu for the documents"
+        if mapIndex == 0 {
+            heading.text = "Station Track Maps"
+            for p in all["intro"] as? [String] ?? [] { add(s, p + "\n", size: 32, space: 18) }
+            add(s, "\nFacing points\n", size: 34, bold: true, color: Paperwork.red, space: 8)
+            for m in maps {
+                for f in m["facing"] as? [[String: Any]] ?? [] {
+                    let dir = f["facing"] as? String ?? ""
+                    add(s, "\(m["code"] as? String ?? "")  \(m["name"] as? String ?? "")\tfacing for \(dir)bound trains\n", size: 32, space: 8, tabs: [0, 560], indent: 560)
+                }
+            }
+            add(s, "\nThe maps follow, Leicester Junction to Larrabee's Point: press right.\n", size: 30, italic: true, space: 6)
+            return
+        }
+        let m = maps[mapIndex - 1]
+        let mp = (m["mp"] as? NSNumber)?.doubleValue ?? 0
+        heading.text = "\(m["code"] as? String ?? "")  \(m["name"] as? String ?? "")  ·  MP \(String(format: "%.2f", mp))  ·  \(mapIndex) of \(maps.count)"
+        let image = Paperwork.drawMap(m, width: 1400)
+        let attach = NSTextAttachment()
+        attach.image = image
+        attach.bounds = CGRect(origin: .zero, size: image.size)
+        let pic = NSMutableAttributedString(attachment: attach)
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.paragraphSpacing = 18
+        pic.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: pic.length))
+        s.append(pic)
+        add(s, "\n", size: 10)
+        for n in m["notes"] as? [String] ?? [] { add(s, "•\t\(n)\n", size: 30, space: 10, tabs: [0, 40], indent: 40) }
+    }
+
+    private static func hex(_ h: Any?) -> UIColor? {
+        guard var str = h as? String, str.hasPrefix("#") else { return nil }
+        str.removeFirst()
+        guard let v = UInt32(str, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+
+    /// Paints one map's shapes, as the web page's SVG draws them.
+    private static func drawMap(_ m: [String: Any], width: CGFloat) -> UIImage {
+        let w = CGFloat((m["width"] as? NSNumber)?.doubleValue ?? 1000)
+        let h = CGFloat((m["height"] as? NSNumber)?.doubleValue ?? 440)
+        let k = width / w
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: h * k), format: format).image { ctx in
+            let g = ctx.cgContext
+            g.scaleBy(x: k, y: k)
+            UIColor(red: 0.937, green: 0.902, blue: 0.824, alpha: 1).setFill()
+            g.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            func num(_ d: [String: Any], _ key: String) -> CGFloat { CGFloat((d[key] as? NSNumber)?.doubleValue ?? 0) }
+            for sh in m["shapes"] as? [[String: Any]] ?? [] {
+                switch sh["type"] as? String {
+                case "line":
+                    let pts = (sh["pts"] as? [[NSNumber]] ?? []).map { CGPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) }
+                    guard let first = pts.first else { continue }
+                    let path = UIBezierPath()
+                    path.move(to: first)
+                    pts.dropFirst().forEach { path.addLine(to: $0) }
+                    path.lineWidth = num(sh, "width")
+                    path.lineCapStyle = .round
+                    path.lineJoinStyle = .round
+                    (hex(sh["color"]) ?? ink).setStroke()
+                    path.stroke()
+                case "rect", "circle":
+                    let x = num(sh, "x"), y = num(sh, "y")
+                    let path: UIBezierPath
+                    if sh["type"] as? String == "rect" {
+                        path = UIBezierPath(rect: CGRect(x: x, y: y, width: num(sh, "w"), height: num(sh, "h")))
+                        path.lineWidth = 2
+                    } else {
+                        let r = num(sh, "r")
+                        path = UIBezierPath(ovalIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+                        path.lineWidth = (sh["width"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 3
+                    }
+                    if let f = hex(sh["fill"]) { f.setFill(); path.fill() }
+                    if let c = hex(sh["stroke"]) { c.setStroke(); path.stroke() }
+                case "text":
+                    let str = sh["text"] as? String ?? ""
+                    let font = serif(num(sh, "size"), bold: sh["bold"] as? Bool ?? false, italic: sh["italic"] as? Bool ?? false)
+                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: hex(sh["color"]) ?? ink]
+                    let size = (str as NSString).size(withAttributes: attrs)
+                    var x = num(sh, "x")
+                    switch sh["anchor"] as? String {
+                    case "middle": x -= size.width / 2
+                    case "end": x -= size.width
+                    default: break
+                    }
+                    // The web places text by its baseline.
+                    (str as NSString).draw(at: CGPoint(x: x, y: num(sh, "y") - font.ascender), withAttributes: attrs)
+                default: break
+                }
+            }
+        }
+    }
+
+
     private func logbookPage(_ s: NSMutableAttributedString) {
         heading.text = "Rutland Railroad Company\nLeicester Junction Dispatch Station"
         add(s, "Trip Complete\n", size: 34, bold: true, color: Paperwork.blue, align: .center, space: 4)
@@ -455,6 +615,7 @@ final class Paperwork: UIView {
         add(s, "Branch clock \(trip["clock"] ?? "")\n\n", size: 24, italic: true, align: .center, space: 18)
         if let card = trip["card"] as? [String: Any] {
             add(s, "Scorecard\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
+            summaryRows(s, card["summary"] as? [[Any]] ?? [])
             scoreRows(s, card["rows"] as? [[String: Any]] ?? [])
             add(s, "\n", size: 12)
         }
@@ -490,10 +651,25 @@ enum Logbook {
         append(["at": Date().timeIntervalSince1970, "name": name, "position": position])
     }
 
-    static func post(score: Int, direction: String) {
+    static func post(score: Int, direction: String, card: [String: Any]? = nil) {
         var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction]
         if let crew { e["name"] = crew.name; e["position"] = crew.position }
+        // The trip's scorecard is kept with its page, so it can be read again.
+        if let card, let data = try? JSONSerialization.data(withJSONObject: card) { e["card"] = data }
         append(e)
+    }
+
+    /// The scorecards of the trips finished on this Apple TV, newest first.
+    static func cards() -> [(date: String, name: String, card: [String: Any])] {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return all().reversed().compactMap { e in
+            guard let data = e["card"] as? Data,
+                  let card = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+            let when = Date(timeIntervalSince1970: e["at"] as? Double ?? 0)
+            return (f.string(from: when), e["name"] as? String ?? "Crew", card)
+        }
     }
 
     /// How many pages carry this name, any way it is capitalised.
