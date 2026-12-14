@@ -834,7 +834,6 @@ var AB = (function(exports) {
 	}
 	// src/data/traffic.js
 	var LJ = "Leicester Junction interchange";
-	var PIER = "Larrabee's Point pier";
 	var TRAFFIC = [
 		[
 			"milk",
@@ -958,46 +957,6 @@ var AB = (function(exports) {
 		],
 		[
 			"boxcar",
-			"leicester",
-			LJ,
-			"larrabee",
-			PIER,
-			"Mdse."
-		],
-		[
-			"boxcar",
-			"larrabee",
-			PIER,
-			"orwell",
-			"Orwell Feed",
-			"Feed"
-		],
-		[
-			"boxcar",
-			"larrabee",
-			PIER,
-			"whiting",
-			"Crosby Feed",
-			"Feed"
-		],
-		[
-			"boxcar",
-			"larrabee",
-			PIER,
-			"shoreham",
-			"Freight house",
-			"Mdse."
-		],
-		[
-			"boxcar",
-			"larrabee",
-			PIER,
-			"whiting",
-			"Freight house",
-			"Mdse."
-		],
-		[
-			"boxcar",
 			"larrabee",
 			"Lakeshore creamery",
 			"leicester",
@@ -1046,7 +1005,7 @@ var AB = (function(exports) {
 		],
 		[
 			"boxcar",
-			"shoreham",
+			"orwell",
 			"Freight house",
 			"leicester",
 			LJ,
@@ -1054,27 +1013,19 @@ var AB = (function(exports) {
 		],
 		[
 			"boxcar",
-			"orwell",
-			"Freight house",
-			"larrabee",
-			PIER,
-			"Empty"
-		],
-		[
-			"boxcar",
 			"whiting",
 			"Crosby Feed",
-			"larrabee",
-			PIER,
+			"leicester",
+			LJ,
 			"Empty"
 		],
 		[
 			"boxcar",
 			"shoreham",
 			"Freight house",
-			"larrabee",
-			PIER,
-			"Mdse."
+			"leicester",
+			LJ,
+			"Empty"
 		],
 		[
 			"hopper",
@@ -1094,22 +1045,6 @@ var AB = (function(exports) {
 		],
 		[
 			"hopper",
-			"larrabee",
-			PIER,
-			"leicester",
-			"Coal shed",
-			"Coal"
-		],
-		[
-			"hopper",
-			"larrabee",
-			PIER,
-			"houghs",
-			"Coal shed",
-			"Coal"
-		],
-		[
-			"hopper",
 			"houghs",
 			"Coal shed",
 			"leicester",
@@ -1117,26 +1052,10 @@ var AB = (function(exports) {
 			"Empty"
 		],
 		[
-			"hopper",
-			"houghs",
-			"Coal shed",
-			"larrabee",
-			PIER,
-			"Empty"
-		],
-		[
 			"gondola",
 			"leicester",
 			LJ,
 			"houghs",
-			"Coal shed",
-			"Coal"
-		],
-		[
-			"gondola",
-			"larrabee",
-			PIER,
-			"leicester",
 			"Coal shed",
 			"Coal"
 		],
@@ -1152,8 +1071,8 @@ var AB = (function(exports) {
 			"gondola",
 			"whiting",
 			"Freight house",
-			"larrabee",
-			PIER,
+			"leicester",
+			LJ,
 			"Scrap"
 		],
 		[
@@ -1222,16 +1141,16 @@ var AB = (function(exports) {
 		],
 		[
 			"flat",
-			"larrabee",
-			PIER,
+			"leicester",
+			LJ,
 			"shoreham",
 			"Freight house",
 			"Lumber"
 		],
 		[
 			"flat",
-			"larrabee",
-			PIER,
+			"leicester",
+			LJ,
 			"orwell",
 			"Freight house",
 			"Lumber"
@@ -1240,8 +1159,8 @@ var AB = (function(exports) {
 			"flat",
 			"whiting",
 			"Freight house",
-			"larrabee",
-			PIER,
+			"leicester",
+			LJ,
 			"Empty"
 		],
 		[
@@ -1389,20 +1308,13 @@ var AB = (function(exports) {
 			name: "Huff's Crossing Creamery",
 			mp: 10.18
 		}],
-		larrabee: [
-			{
-				name: "Lake Champlain Fuels",
-				mp: 13.325
-			},
-			{
-				name: "Lakeshore creamery",
-				mp: 13.365
-			},
-			{
-				name: "Larrabee's Point pier",
-				mp: 13.49
-			}
-		]
+		larrabee: [{
+			name: "Lake Champlain Fuels",
+			mp: 13.325
+		}, {
+			name: "Lakeshore creamery",
+			mp: 13.365
+		}]
 	};
 	function industryAt(stationKey, name) {
 		return (STATION_INDUSTRIES[stationKey] || []).find((i) => i.name === name) || null;

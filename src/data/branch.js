@@ -65,8 +65,7 @@ export const STATION_INDUSTRIES = {
   ],
   larrabee: [
     { name: "Lake Champlain Fuels", mp: 13.325 },
-    { name: "Lakeshore creamery", mp: 13.365 },
-    { name: "Larrabee's Point pier", mp: 13.49 }
+    { name: "Lakeshore creamery", mp: 13.365 }
   ]
 };
 

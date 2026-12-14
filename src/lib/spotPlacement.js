@@ -95,7 +95,7 @@ function industryFor(stationKey, buildings, car) {
     const hit = buildings.find((b) => b.name.toLowerCase() === name.toLowerCase());
     if (hit) return hit;
     // An industry with no building of its own on the plan (the Rutland
-    // interchange, the pier) is still a place on the rails: its milepost.
+    // interchange at Leicester Junction) is still a place on the rails: its milepost.
     const spot = (STATION_INDUSTRIES[stationKey] || []).find((i) => i.name.toLowerCase() === name.toLowerCase());
     if (spot) return placeOf(stationKey, spot);
   }
