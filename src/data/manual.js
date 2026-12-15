@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.2";
-export const MANUAL_REVISED = "21 November 2026";
+export const MANUAL_RELEASE = "1.3";
+export const MANUAL_REVISED = "14 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.3",
+    date: "14 December 2026",
+    note:
+      "Brought up to date with the game: waybills drawn from the branch's real shippers and receivers, cuts and flying switches spotted, switches worked from the view that shows them, the 20 mph shoving limit, Hough's Crossing a timed stop, the order-wait allowance, alternating westbound and eastbound trips, X pulls the pin on a pad, and the detailed scorecard with print and save."
+  },
   {
     release: "1.2",
     date: "21 November 2026",
@@ -41,7 +47,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The Addison Branch is the Rutland Railroad's 16.8 miles of single track from Leicester Junction, Vermont, west to the pier at Larrabee's Point on Lake Champlain. The run is set in 1949. In that year there is no bridge across the water, so the branch ends at the pier: every car is billed, and every order written, between Leicester Junction and Larrabee's Point."
+              "The Addison Branch is the Rutland Railroad's single track from Leicester Junction, Vermont, west to the end of track at Larrabee's Point on Lake Champlain, MP 13.49. The run is set in 1949. In that year nothing crosses the water: every car comes on and off the branch at the Rutland interchange at Leicester Junction, and every order is written between Leicester Junction and Larrabee's Point."
           },
           {
             t: "p",
@@ -50,14 +56,14 @@ export const MANUAL_PARTS = [
           },
           {
             t: "table",
-            head: ["Station", "Industry", "Miles from Larrabee's Point"],
+            head: ["Station", "Milepost", "Industries"],
             rows: [
-              ["Larrabee's Point", "Lake Champlain Fuels", "0.0"],
-              ["Orwell", "Orwell Creamery", "5.2"],
-              ["Shoreham", "Shoreham team track", "7.4"],
-              ["Hough's Crossing", "Flag stop", "—"],
-              ["Whiting", "Whiting Creamery", "10.4"],
-              ["Leicester Junction", "Rutland main line interchange", "13.4"]
+              ["Leicester Junction (LJ)", "0.00", "Rutland interchange, coal shed"],
+              ["Whiting (WH)", "2.97", "Crosby Feed, Whiting Creamery, freight house"],
+              ["Shoreham (SH)", "5.83", "Shoreham creamery, freight house"],
+              ["Orwell (OR)", "8.13", "Orwell Feed, Orwell creamery, freight house"],
+              ["Hough's Crossing (HC)", "10.10", "Coal shed, Huff's Crossing Creamery"],
+              ["Larrabee's Point (LP)", "13.33", "Lake Champlain Fuels, Lakeshore creamery"]
             ]
           },
           {
@@ -109,7 +115,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The clock stands at 8:00 AM when the run opens, the hour No. 457 is called at Leicester Junction. It stays there until the wheels first turn, and from that moment it runs with the simulation at whatever rate the crew has set."
+              "Runs alternate direction: after a westbound trip the next run starts eastbound at Larrabee's Point, and after an eastbound trip the next starts westbound at Leicester Junction. The clock stands at 8:00 AM when a westbound run opens, the hour No. 457 is called at Leicester Junction, and at 9:25 AM when an eastbound run opens, the hour No. 458 leaves Larrabee's Point. It stays there until the wheels first turn, and from that moment it runs with the simulation at whatever rate the crew has set."
           },
           {
             t: "p",
@@ -197,7 +203,7 @@ export const MANUAL_PARTS = [
             items: [
               "Every station has a YARD LIMIT board 0.05 mile out beyond its first switch at each end. Between its two boards the limit is 15 mph.",
               "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
-              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard.",
+              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard. Shoving cars ahead of the engine, the limit on the line is 20 mph.",
               "The Shoreham covered bridge is 10 mph, with a 10 board on the engineer's side short of it each way.",
               "A coupling must be made at 5 mph or less.",
               "Each limit kept earns 10 points and each one broken loses 10: once for every pass through a yard, every run of line between yards, every crossing of the bridge and every coupling."
@@ -261,7 +267,7 @@ export const MANUAL_PARTS = [
               ["Space", "Reverser to neutral"],
               ["C", "Cab view"],
               ["R", "Back view"],
-              ["M", "Open the drawbar the triggers have picked"],
+              ["M", "Open the drawbar the triggers have picked (X on a pad)"],
               ["G", "Lay the pad's layout sheet over the window"],
               ["S", "Save a picture of the window"]
             ]
@@ -285,8 +291,9 @@ export const MANUAL_PARTS = [
               ["Right stick, up / down", "Brake apply / release"],
               ["D-pad up", "Reverser forward"],
               ["D-pad down", "Reverser reverse"],
-              ["D-pad left / right", "Line the next switch for the left or right hand"],
+              ["D-pad left / right", "Line the switch in view for the left or right hand (Cab and Head look ahead, Back looks behind)"],
               ["LT / RT", "Pick the next drawbar left or right"],
+              ["X", "Pull the pin: open the picked drawbar"],
               ["RB", "Whistle (the bell rings by itself in yard limits)"],
               ["A", "Cab, and again Head; in 3D, the next camera"],
               ["Y", "Back view, then Map, then 3D"],
@@ -341,30 +348,29 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Seven cars are billed for the day. Each carries a waybill naming what it is, where it was loaded and where it is consigned. Every train is made up at random: between two and five of the cars are already riding behind the combine when you take the engine, and the rest are standing at their loading point waiting to be pulled."
+              "Each run's cars are drawn from the branch's real traffic. Every car carries a waybill naming its shipper, its receiver and its lading. Some cars are already riding behind the combine when you take the engine; the rest stand at their shippers further along the line, waiting to be pulled."
           },
           {
             t: "table",
-            head: ["Car", "Type", "From", "To"],
+            head: ["Car", "What it moves"],
             rows: [
-              ["A", "Milk car", "Leicester Junction", "Whiting"],
-              ["B", "Boxcar", "Leicester Junction", "Orwell"],
-              ["C", "Milk car", "Whiting", "Larrabee's Point"],
-              ["D", "Milk car", "Orwell", "Larrabee's Point"],
-              ["E", "Boxcar", "Shoreham", "Larrabee's Point"],
-              ["F", "Tank car", "Larrabee's Point", "Leicester Junction"],
-              ["G", "Boxcar", "Larrabee's Point", "Shoreham"]
+              ["Milk car", "Milk from the creameries to the Leicester Junction interchange; empties back to the creameries"],
+              ["Boxcar", "Feed to Crosby Feed and Orwell Feed; merchandise to the freight houses; butter and empties out to Leicester Junction"],
+              ["Hopper", "Coal to the coal sheds and Lake Champlain Fuels; empties back"],
+              ["Gondola", "Coal in; scrap out to Leicester Junction"],
+              ["Tank car", "Fuel oil and kerosene to Lake Champlain Fuels and the coal sheds; empties back"],
+              ["Flat car", "Lumber and farm machinery to the freight houses; empties back"]
             ]
           },
           {
             t: "p",
             text:
-              "A car is onboard when it is coupled in your train, waiting when it stands at its loading point for you to pull, standing when it has been cut off and left on the rails, and delivered when it was left standing at its destination's industry as the train left that station. The day is worked when every car reads delivered."
+              "A car is onboard when it is coupled in your train, waiting when it stands at its loading point for you to pull, standing when it has been cut off and left on the rails, and delivered when it was left standing at its destination's industry as the train left that station."
           },
           {
             t: "note",
             text:
-              "Nothing is billed across the water. In 1949 the branch ends at the pier, so no waybill and no train order ever names Fort Ticonderoga."
+              "Nothing is billed across the water, and the pier at Larrabee's Point is not an industry. No waybill and no train order ever names Fort Ticonderoga."
           }
         ]
       },
@@ -383,6 +389,9 @@ export const MANUAL_PARTS = [
               "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
               "The work is judged when the train leaves the station: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −5 otherwise. Until then you can couple back on and move it.",
+              "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
+              "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost.",
+              "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
               "A car left at the wrong station is not delivered; it has to be picked up again."
             ]
           },
@@ -405,7 +414,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Cutting is deliberate. The triggers walk the drawbars along the train — LT toward the engine, RT toward the rear — and M opens the one that is picked. Whichever side of that coupler the engine is not on comes away and is left standing on the rails, eight feet clear of the train so the break reads on the plan."
+              "Cutting is deliberate. The triggers walk the drawbars along the train — LT toward the engine, RT toward the rear — and X on the pad, or M on the keyboard, opens the one that is picked. Whichever side of that coupler the engine is not on comes away and is left standing on the rails, eight feet clear of the train so the break reads on the plan."
           },
           {
             t: "ul",
@@ -442,9 +451,10 @@ export const MANUAL_PARTS = [
             t: "ul",
             items: [
               "On the station plan, tap a switch stand to throw it. The plan draws the route you have lined as the solid road, with the road you have not taken broken at the points.",
-              "From the cab, View lines the next switch on your route for the left-hand course and Menu for the right-hand course.",
-              "Left and right are the crew's own hands as they face the way they are travelling, so the same command lines the same hand running forward or backing down.",
-              "A trailing move through points set for the other road would spread them, so the train is held short of the switch instead.",
+              "From the cab, the D-pad's left and right line the switch in view on the screen: ahead of the engine in the Cab and Head views, behind it in the Back view, whichever way the train is moving and wherever the reverser stands. Other views work switches only on the station plan.",
+              "On the Apple TV, switches are worked from the Engineer and Fireman views (looking ahead or back) and the Caboose view. A card names the switch in view and says whether it is lined straight, lined for you, or set against you.",
+              "Left and right are the crew's own hands as they face the way they are looking.",
+              "Running into points set against the move, or off the end of a track, costs 10 points.",
               "A switch with equipment standing on its points cannot be thrown. Back the equipment clear first."
             ]
           },
@@ -511,7 +521,7 @@ export const MANUAL_PARTS = [
           {
             t: "note",
             text:
-              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says."
+              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says. The time you are held for the work extra is allowed on every later arrival of that trip, so waiting for it never makes you late."
           }
         ]
       },
@@ -522,14 +532,14 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the northward mixed train and No. 458 the southward; both run Tuesdays only. Miles are counted from Larrabee's Point and times are printed against the running branch clock."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:00 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:25 AM. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop, and each arrival within 5 minutes of the time printed scores +5."
           },
           {
             t: "ul",
             items: [
               "Southward trains are superior to northward trains of the same class, unless otherwise specified.",
               "No. 457 is superior to No. 458.",
-              "An A in the schedule means a train is due to arrive, L that it is due to leave, and a small s that it stops only when required."
+              "An A in the schedule means a train is due to arrive, L that it is due to leave, and a small s a regular stop."
             ]
           },
           {
@@ -546,12 +556,12 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The day is worked when all seven cars read delivered. Each car has been set out at its destination, and nothing is left standing on the branch unaccounted for."
+              "A westbound trip is complete when the train has arrived at Larrabee's Point and touched the end of track at MP 13.49; an eastbound trip when it has arrived at Leicester Junction. Completing a trip opens the crew logbook and pauses the game until it is closed."
           },
           {
             t: "p",
             text:
-              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see."
+              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top; its Print or save button prints it or saves it as a PDF."
           }
         ]
       }
@@ -578,7 +588,7 @@ export const MANUAL_PARTS = [
               ["Open or close the throttle", "T / Shift + T", "Left stick"],
               ["Apply or release the brake", "B / Shift + B", "Right stick"],
               ["Set the reverser", "> forward, < reverse, Space neutral", "D-pad up / down"],
-              ["Line the next switch", "—", "D-pad left / right"],
+              ["Line the switch in view", "Tap it on the station plan", "D-pad left / right"],
               ["Pick a drawbar", "—", "LT / RT"],
               ["Open the picked drawbar", "M", "X"],
               ["Whistle", "Console", "RB"],
