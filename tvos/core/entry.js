@@ -15,11 +15,12 @@ import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
-import { planForCars, createWorkExtra, createOrderWatch, pickedUpAt, limitsForExtra } from "@/lib/workExtra";
+import { limitsForExtra } from "@/lib/workExtra";
+import { createDispatcher } from "@/lib/dispatcher";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { stationMaps as buildStationMaps, MAP_INTRO } from "@/lib/stationMaps";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -52,6 +53,11 @@ const yard = createYard({
   events: (e) => {
     if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
     if (e.kind === "setOut") keeper.spotted(e.correct, e.what);
+    if (e.kind === "cut" && e.spots > 0) {
+      const where = STATIONS[e.stationKey]?.name || "";
+      if (e.towed) keeper.fine(SWITCHING_FINE, `Spotted at ${where} with the combine or caboose on the train`);
+      if (work && work.meetPending(e.stationKey)) keeper.fine(SWITCHING_FINE, `Spotted at ${where} before the meet: the order comes first`);
+    }
     happened.push(e);
   }
 });
@@ -123,8 +129,8 @@ function planWork() {
   book = [];
   orderDate = summerDate(testRng || Math.random);
   setBack = false;
-  const plan = planForCars({ leg, now: clock, regularMp: sim.mp, regularFt: yard.consistFt() + 60, rng: testRng || Math.random }, yard.cars);
-  work = plan ? { plan, extra: createWorkExtra(plan), watch: createOrderWatch(plan), picked: false, madeAt: formatClock(clock) } : null;
+  work = createDispatcher({ leg, now: clock, regularMp: sim.mp, regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
+  if (!work.extra) work = null;
 }
 
 // The work extra's equipment on the rails, drawn with the models the exporter
@@ -226,9 +232,9 @@ export function step(dt, throttle, brake, reverser) {
     clock += span / 60;
     if (work) {
       const train = yard.placed.filter((u) => u.attached);
-      work.extra.step(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) });
-      notes.push(...work.extra.state.notes);
-      extraSounds.push(...work.extra.state.sounds);
+      const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) });
+      notes.push(...said.notes);
+      extraSounds.push(...said.sounds);
     }
   }
   watchOrder(lastMp, sim.mp);
@@ -280,11 +286,11 @@ export function step(dt, throttle, brake, reverser) {
     notes: notes.splice(0),
     // Once the order is in the book: where the extra is, how near it is to the
     // engine in feet and how fast it is going, and its whistle this frame.
-    extra: work && work.picked ? work.extra.status(clock) || "" : "",
+    extra: work && work.orders.some((o) => o.picked) ? work.extra.status(clock) || "" : "",
     extraNear: work && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
     extraMph: work ? work.extra.state.mph : 0,
     extraSounds: extraSounds.splice(0),
-    hooks: work && !work.picked ? work.plan.order.hungAt : [],
+    hooks: work ? work.hooks : [],
     setBack: takeSetBack(),
     // trucks over the points this frame: seconds between their axles, and how loud
     clacks,
@@ -303,39 +309,49 @@ function takeSetBack() {
 // against it costs 25 points and sets the train back where it should stand.
 function watchOrder(prev, mp) {
   if (!work || prev == null || trip) return;
-  if (!work.picked) {
-    const at = pickedUpAt(work.plan.order.hungAt, prev, mp);
-    if (at) {
-      work.picked = true;
-      book.push(deliveredOrder({ plan: work.plan, no: book.length + 1, date: orderDate, madeAt: work.madeAt, pickedAt: formatClock(clock), pickedAtName: STATIONS[at].name }));
-      notes.push(`Train order picked up at ${STATIONS[at].name}: ${work.plan.order.lines.join(" ")}`);
-    }
-  }
   const train = yard.placed.filter((u) => u.attached);
-  if (work.watch.step({ regular: { units: train, mph: sim.v }, prevMp: prev, mp, clock, extra: work.extra })) {
-    const place = work.watch.placeFor();
-    keeper.add(-25, `Left ${work.plan.stationName} against train order`);
-    const pol = place.dir;
-    sim.mp = place.mp;
-    sim.v = 0;
-    sim.track = place.track;
-    sim.pol = pol;
-    sim.path = place.track
-      ? [{ track: null, from: place.from - pol * 0.35, to: place.from }, { track: place.track, from: place.from, to: place.mp }]
-      : [{ track: null, from: place.mp - pol * 0.35, to: place.mp }];
-    yard.prepare(sim, turnouts);
-    yard.settle(0, sim, turnouts);
-    lastMp = sim.mp;
-    setBack = true;
-    notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
-  }
-  if (work.watch.credit != null && !work.credited) {
-    work.credited = true;
-    if (work.watch.credit > 0) {
-      keeper.creditHeld(work.watch.credit);
-      notes.push(`Held ${work.watch.credit} min for the work extra: the time is allowed on your arrivals from ${work.plan.stationName} on.`);
+  const file = (o) =>
+    book.push(
+      deliveredOrder({
+        plan: { stationKey: o.stationKey, order: { lines: o.lines, regular: o.regular, direction: o.direction } },
+        no: o.no,
+        date: orderDate,
+        madeAt: o.madeAt,
+        pickedAt: o.pickedAt,
+        pickedAtName: o.pickedAtName
+      })
+    );
+  work.observe({ prevMp: prev, mp, clock, train, mph: sim.v, regularFt: yard.consistFt() + 60, cars: yard.cars }).forEach((e) => {
+    if (e.kind === "pickup") {
+      file(e.order);
+      notes.push(`Train order No. ${e.order.no} picked up at ${STATIONS[e.at].name}: ${e.order.lines.join(" ")}`);
+    } else if (e.kind === "issued") {
+      const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
+      notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
+    } else if (e.kind === "breach") {
+      const place = e.place;
+      keeper.add(-25, `Left ${work.plan.stationName} against train order`);
+      const pol = place.dir;
+      sim.mp = place.mp;
+      sim.v = 0;
+      sim.track = place.track;
+      sim.pol = pol;
+      sim.path = place.track
+        ? [{ track: null, from: place.from - pol * 0.35, to: place.from }, { track: place.track, from: place.from, to: place.mp }]
+        : [{ track: null, from: place.mp - pol * 0.35, to: place.mp }];
+      yard.prepare(sim, turnouts);
+      yard.settle(0, sim, turnouts);
+      lastMp = sim.mp;
+      setBack = true;
+      notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+    } else if (e.kind === "held" && e.minutes > 0) {
+      keeper.creditHeld(e.minutes);
+      if (e.order) {
+        file(e.order);
+        notes.push(`Train order No. ${e.order.no}: ${e.order.lines[0]} Your new times are in the order book.`);
+      }
     }
-  }
+  });
 }
 
 // The crew sets the rate of time: 1 or 3.
@@ -358,6 +374,7 @@ export function testWork(seed) {
 // of the line is a station too, so what was set out there counts first.
 function finish() {
   yard.lookOver(yard.stationKey);
+  yard.unfinished().forEach((u) => keeper.fine(UNDONE_POINTS, `${u.car} ${u.why}`, "undone"));
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
   trip.card = scorecard();

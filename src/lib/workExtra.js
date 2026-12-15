@@ -278,6 +278,83 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   };
 }
 
+// A fresh order for a meet that can no longer be kept as first ordered: the
+// regular has gone by the meeting station without the order, cannot reach it in
+// time, or no longer fits the track it names. The work extra (same equipment,
+// same direction) is sent to the nearest station that still works, from where
+// it stands now. `annuls` is the book number of the order this one replaces.
+// Answers a plan as planWorkExtra does, or null when no station will do.
+export function replanWorkExtra(old, { now, regularMp, regularFt, extraHead, extraWaiting, clearFt = sidingFt, annuls = null }) {
+  const leg = old.leg;
+  const legDir = leg === "east" ? -1 : 1;
+  const dir = old.dir;
+  const candidates = MEET_STATIONS.filter((key) => {
+    const st = STATIONS[key];
+    // Ahead of the regular, far enough to hang the order and be read.
+    if ((st.mp - regularMp) * legDir < 0.25) return false;
+    // A meet: the extra, coming the other way, must not be past the station yet.
+    // A pass: the extra, coming up behind, must not be past it either.
+    if (extraHead != null && (st.mp - extraHead) * dir < 0.1) return false;
+    return true;
+  }).sort((a, b) => Math.abs(STATIONS[a].mp - regularMp) - Math.abs(STATIONS[b].mp - regularMp));
+  for (const key of candidates) {
+    const st = STATIONS[key];
+    const room = clearFt(key);
+    const track = regularFt + CLEAR_FT <= room ? "siding" : old.extraFt + CLEAR_FT <= room ? "main" : null;
+    if (!track) continue;
+    const eta = now + travelMinutes(regularMp, st.mp);
+    const extraEta = extraHead == null ? old.target : now + travelMinutes(extraHead, st.mp);
+    const target = Math.max(eta, extraEta) + 4;
+    const reg = REGULAR[leg] || REGULAR.west;
+    const byTime = old.until.minutes != null;
+    const until = byTime ? { minutes: ceilFive(target + 8) } : { passed: true };
+    const expect = formatClock(Math.round(target));
+    const lines = [
+      ...(annuls != null ? [`Order No. ${annuls} is annulled.`] : []),
+      `No. ${reg.no} hold ${track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
+      byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} has passed.`,
+      ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
+    ];
+    return {
+      ...old,
+      stationKey: key,
+      stationName: st.name,
+      regularTrack: track,
+      extraTrack: track === "siding" ? "main" : "siding",
+      target,
+      until,
+      start: extraWaiting ? old.start : { mp: extraHead ?? old.start.mp, minutes: now, standing: false },
+      order: {
+        ...old.order,
+        stationKey: key,
+        stationName: st.name,
+        lines,
+        timeLabel: byTime ? formatClock(until.minutes) : undefined,
+        expect,
+        hungAt: hookStations(regularMp, legDir, key)
+      }
+    };
+  }
+  return null;
+}
+
+// Why a meet as ordered can no longer be kept, or null while it can. `picked` is
+// whether the regular holds the order; `held` whether it already stands in the
+// clear at the meeting station.
+export function meetTrouble(plan, { now, regularMp, regularFt, picked, held, clearFt = sidingFt }) {
+  if (held) return null;
+  const legDir = plan.leg === "east" ? -1 : 1;
+  const siding = SIDINGS[plan.stationKey];
+  const exitMp = legDir > 0 ? siding.switchMps[1] : siding.switchMps[0];
+  if (!picked && (regularMp - exitMp) * legDir > 0) return "passed";
+  const room = clearFt(plan.stationKey);
+  if (plan.regularTrack === "siding" && regularFt + CLEAR_FT > room) return "length";
+  const eta = now + travelMinutes(regularMp, STATIONS[plan.stationKey].mp);
+  const latest = plan.until.minutes != null ? plan.until.minutes : plan.target + 15;
+  if (eta > latest) return "late";
+  return null;
+}
+
 // The stations between the regular and the meeting station (both counted) whose
 // train order hooks carry the order until it is picked up.
 export function hookStations(regularMp, legDir, upTo) {

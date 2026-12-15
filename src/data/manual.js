@@ -388,7 +388,9 @@ export const MANUAL_PARTS = [
             items: [
               "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
-              "The work is judged when the train leaves the station: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −5 otherwise. Until then you can couple back on and move it.",
+              "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −5 otherwise. Until then you can couple back on and move it.",
+              "Switch with the combine and caboose left standing on the main: spotting a car while either is still on the engine's train costs 25 points.",
+              "At the end of the trip, every car whose work is not done (never picked up, still on the train, or left anywhere but its destination) costs 25 points.",
               "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
               "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost.",
               "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
@@ -519,9 +521,17 @@ export const MANUAL_PARTS = [
               "The work extra runs itself, at 15 mph inside yard limits and 20 mph on the line. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock."
           },
           {
+            t: "ul",
+            items: [
+              "Orders are picked up off the hook as the engine passes the station, on the main, a siding or a spur.",
+              "Orders are fluid. If the meet can no longer be kept as ordered (you have gone by the meeting station without the order, cannot get there by the time named, or your train is too long for the track named), the dispatcher annuls it and hangs a new order at the next station ahead.",
+              "Once the meet is made, the time you were held past the timetable is given to you as a run-late order, with your new time at every station still ahead. Arrivals are scored against those times."
+            ]
+          },
+          {
             t: "note",
             text:
-              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says. The time you are held for the work extra is allowed on every later arrival of that trip, so waiting for it never makes you late."
+              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says. The order comes before the waybills: spotting a car at the meeting station before the meet is complete costs 25 points."
           }
         ]
       },
@@ -532,7 +542,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:00 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:25 AM. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop, and each arrival within 5 minutes of the time printed scores +5."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop, and each arrival within 5 minutes of the time printed scores +5."
           },
           {
             t: "ul",

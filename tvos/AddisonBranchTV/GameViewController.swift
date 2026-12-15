@@ -14,6 +14,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let scene = SCNScene()
     /// The engine piece: the cameras ride on it.
     private var loco = SCNNode()
+    /// The engine's smoke, carried at the top of its stack.
+    private let smoke = Smoke()
     /// Each unit on the rails by its id, and the order the core lists them in.
     private var models: [String: UnitModel] = [:]
     private var drawn = ""
@@ -101,7 +103,16 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scnView.scene = scene
         scnView.delegate = self
         scnView.isPlaying = true
-        scnView.antialiasingMode = .multisampling4X
+        // Drawn at the TV's own resolution (4K on an Apple TV 4K), as the browser
+        // draws at the screen's; at that size 2× multisampling smooths the edges.
+        let native = UIScreen.main.nativeScale
+        if native > scnView.contentScaleFactor {
+            scnView.contentScaleFactor = native
+            scnView.antialiasingMode = .multisampling2X
+        } else {
+            scnView.antialiasingMode = .multisampling4X
+        }
+        scnView.preferredFramesPerSecond = 60
         scnView.backgroundColor = Palette.sky
         scnView.pointOfView = cameras[0].node
 
@@ -481,6 +492,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             loco = Loco.make()
             scene.rootNode.addChildNode(loco)
         }
+        scene.rootNode.addChildNode(smoke.node)
         scene.rootNode.addChildNode(overhead)
         scene.rootNode.addChildNode(brakeman)
         scene.rootNode.addChildNode(switchCam)
@@ -537,7 +549,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private func camera(fov: CGFloat = 50) -> SCNCamera {
         let c = SCNCamera()
         c.fieldOfView = fov
-        c.zNear = 0.5
+        // The near plane 1 ft out, not 6 in: depth is shared out from it, so the
+        // far ground and track stop fighting each other and shimmering.
+        c.zNear = 1.0
         c.zFar = 16000
         return c
     }
@@ -926,6 +940,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let clacks = p.clacks
         let open = throttle
         let score = p.score
+        // Smoke from the stack: a lazy wisp standing, harder working with speed
+        // and throttle. The exported engine's stack, or the stand-in's.
+        let stackAt = pieces.isEmpty ? SCNVector3(21.5, 15.4, 0) : SCNVector3(8.7, 16.2, 0)
+        smoke.update(at: loco.presentation.convertPosition(stackAt, to: nil), mph: abs(mph), throttle: Double(open), paused: paused)
         // The milepost the engine stands at; the rate shows for itself.
         let clock = p.clockText + String(format: " · MP %.2f", p.mp)
 

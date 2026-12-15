@@ -24,6 +24,11 @@ export const COUPLE_SPEED_LIMIT = 5;
 export const SPEED_POINTS = 10;
 // Whistling for a highway crossing, or failing to.
 export const WHISTLE_POINTS = 10;
+// Fines: a car whose work is left undone at the end of the trip, and switching
+// against the rules (spotting with the combine or caboose on the train, or at a
+// meeting station before the meet is complete).
+export const UNDONE_POINTS = 25;
+export const SWITCHING_FINE = 25;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // A car let roll in by itself (a flying switch) is spotted if it comes to rest

@@ -15,9 +15,12 @@ export const RULE_DEFINITIONS = [
   ["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
   ["Arrival on time", "+/- 5 minutes from timetable scheduled time at any station."],
   ["Spot", "Uncouple from a freight car on a siding or spur."],
+  ["Departure", "A train has left a station once its combine and caboose are both past the station's far yard limit in the direction of travel. Set-outs are judged then."],
   ["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
   ["Flying switch", "A car cut loose while moving, which rolls in on its own after the switch is thrown behind the engine. It is correctly spotted if it comes to rest +/- 50' of its industry MP."],
-  ["Shoving", "Running with cars ahead of the engine."]
+  ["Shoving", "Running with cars ahead of the engine."],
+  ["Train order", "A Form 19 from the dispatcher, picked up off a station's hook as the engine passes the station, on any track. It takes precedence over the waybills."],
+  ["Run-late order", "After a meet, the order giving the train's new times: the timetable plus the minutes held for the work extra. Arrivals are scored against it."]
 ];
 
 export const RULE_ADDED = [
@@ -38,7 +41,11 @@ export const RULE_SUBTRACTED = [
   [10, "Each time a car or string of cars is coupled at more than 5 mph."],
   [10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
   [10, "Failure to maintain speed of 25 mph or less on the line between yard limits (20 mph when shoving)."],
-  [10, "Exceed 10 mph on the Shoreham covered bridge."]
+  [10, "Exceed 10 mph on the Shoreham covered bridge."],
+  [25, "Leaving a meeting station before the train order releases the train."],
+  [25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first)."],
+  [25, "Spotting a car at a meeting station before the meet is complete: the order is fulfilled first."],
+  [25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."]
 ];
 
 export const RULE_SCORING = [
@@ -47,6 +54,7 @@ export const RULE_SCORING = [
   "A Westbound trip is complete when the train has Arrived at LP station, and has touched MP 13.49 to turn the train around. The player may immediately begin an Eastbound trip, which will receive a separate score. An Eastbound trip is complete when the train has Arrived at LJ station.",
   "Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
   "Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
-  "Time the train is held at a meeting station for the work extra is allowed on every later arrival of that leg.",
+  "Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
+  "After a meet, the time held past the timetable goes into a run-late order: every later arrival is scored against the timetable plus that time.",
   "Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:"
 ];

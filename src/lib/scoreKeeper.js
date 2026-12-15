@@ -252,6 +252,10 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       else add(-SPEED_POINTS, `Coupled too hard, ${at} mph`, "couple");
     },
     // A car set out at its industry, right on the spot or off it.
+    // A fine for a rule broken in the yard work: `kind` sorts it for the summary.
+    fine(points, label, kind = "rule") {
+      add(-Math.abs(points), label, kind);
+    },
     // `what` names the car and where it went: { car, industry, offFt, flying, cut }.
     spotted(correct, what = {}) {
       const car = what.car ? `${what.car} ` : "Car ";
@@ -290,6 +294,8 @@ export function scoreSummary(history = []) {
     ["Couplings", part("couple", "gentle", "too hard")],
     ["Yard limits", part("yard", "held", "over")],
     ["Line speed", part("line", "held", "over")],
-    ["Covered bridge", part("bridge", "held", "over")]
+    ["Covered bridge", part("bridge", "held", "over")],
+    ["Cars left undone", count("undone", false) ? String(count("undone", false)) : null],
+    ["Switching fines", count("rule", false) ? String(count("rule", false)) : null]
   ].filter(([, v]) => v);
 }

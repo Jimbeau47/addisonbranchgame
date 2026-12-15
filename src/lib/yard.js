@@ -28,6 +28,7 @@ import {
 } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
 import { judgeSetOuts } from "@/lib/setOuts";
+import { YARD_LIMIT_SPANS } from "@/data/branchLandmarks";
 import { carName } from "@/lib/waybills";
 
 const MOVING_MPH = 0.3;
@@ -220,6 +221,18 @@ export function createYard({ events = () => {} } = {}) {
     if (Object.keys(joins).length) events({ kind: "impact" });
   }
 
+  // True once the combine and the caboose, wherever they stand, are both beyond
+  // the station's far yard limit in the direction of the trip.
+  function pastFarLimit(key) {
+    const span = YARD_LIMIT_SPANS.find((y) => y.station === key);
+    if (!span) return stationKey !== key;
+    const legDir = direction === "east" ? -1 : 1;
+    const far = legDir > 0 ? span.hi : span.lo;
+    const tails = placed.filter((u) => u.id === "combine" || u.id === "caboose");
+    const ends = tails.length ? tails : placed.filter((u) => u.attached);
+    return ends.length > 0 && ends.every((u) => (u.mp - (legDir * (u.len || 0)) / 2 / 5280 - far) * legDir > 0);
+  }
+
   // The crew's work at a station is looked over as the train leaves it.
   function lookOver(key) {
     const found = judgeSetOuts(key, cars, placed);
@@ -242,8 +255,25 @@ export function createYard({ events = () => {} } = {}) {
     return found;
   }
 
+  // The trip's cars whose work is not done: never picked up, still on the train,
+  // or left standing somewhere other than where they are billed.
+  function unfinished() {
+    return cars
+      .filter((c) => (!c.direction || c.direction === direction) && c.status !== "delivered")
+      .map((c) => ({
+        car: carName(c),
+        why:
+          c.status === "waiting"
+            ? `never picked up at ${STATIONS[c.location]?.name || c.location}`
+            : c.status === "onboard"
+              ? `still on the train, billed to ${STATIONS[c.dest]?.name || c.dest}`
+              : `left at ${STATIONS[c.location]?.name || "the wrong place"}, billed to ${STATIONS[c.dest]?.name || c.dest}`
+      }));
+  }
+
   return {
     reset,
+    unfinished,
     // The sim reads these each frame: where each end of the train is held.
     get limits() {
       return limits;
@@ -314,9 +344,17 @@ export function createYard({ events = () => {} } = {}) {
         coupleUp(hit.unitId, hit.dir, hit.end, sim.pol);
         lay(sim, turnouts);
       }
-      const prev = lastStation;
-      lastStation = stationKey;
-      if (prev && prev !== stationKey) lookOver(prev);
+      // A train has left a station only once its combine and caboose are both
+      // past the far yard limit, the way it is running: until then the crew may
+      // still come back and move the cars it has set out.
+      if (stationKey && stationKey !== lastStation) {
+        if (lastStation) lookOver(lastStation);
+        lastStation = stationKey;
+      }
+      if (lastStation && pastFarLimit(lastStation)) {
+        lookOver(lastStation);
+        lastStation = null;
+      }
       return stationKey;
     },
     // The end of the line is a station too.
@@ -350,6 +388,11 @@ export function createYard({ events = () => {} } = {}) {
       if (!ids.length) return false;
       ids.forEach((id) => freshCut.add(id));
       const at = stationKey || nearestStation(cut[ids[0]].mp).key;
+      // Spotting: cars billed to this station cut off here. The combine and the
+      // caboose are to be left out of the switching, standing clear on the main:
+      // a car spotted with either of them still on the engine's train is noted.
+      const spots = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey)).length : 0;
+      const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
       Object.assign(standing, cut);
       trainOrder = trainOrder.filter((id) => !cut[id]);
       const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
@@ -361,6 +404,9 @@ export function createYard({ events = () => {} } = {}) {
         underWay,
         at,
         station: !!stationKey,
+        stationKey,
+        spots,
+        towed,
         where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}`
       });
       return true;

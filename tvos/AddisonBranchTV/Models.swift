@@ -120,6 +120,7 @@ private final class Asset {
             m.diffuse.wrapS = .repeat
             m.diffuse.wrapT = .repeat
             m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
             if let r = f.repeat_, r.count == 2 { m.diffuse.contentsTransform = SCNMatrix4MakeScale(r[0], r[1], 1) }
         }
         switch f.side {

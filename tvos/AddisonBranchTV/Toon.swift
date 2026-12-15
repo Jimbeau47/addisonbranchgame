@@ -64,6 +64,7 @@ enum Toon {
         let m = SCNMaterial()
         m.lightingModel = .constant
         m.diffuse.contents = image ?? UIColor.white
+        if image != nil { m.diffuse.maxAnisotropy = 8; m.diffuse.mipFilter = .linear }
         m.shaderModifiers = [.fragment: shader]
         let sunC = linear(0xfff0d8), sky = linear(0xe2f0ff), ground = linear(0x5f6b40)
         func v(_ x: SCNVector3, _ k: Float = 1) -> NSValue { NSValue(scnVector3: SCNVector3(x.x * k, x.y * k, x.z * k)) }

@@ -36,10 +36,9 @@ import useWorkExtra from "@/hooks/useWorkExtra";
 import { limitsForExtra } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
-import { formatClock } from "@/data/timetable";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
-import { SPOT_FT, scheduledMinutes } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -402,6 +401,22 @@ export default function Game() {
   // out of the meeting station before the order allows costs 25 points, and the
   // train is set back where it should be standing.
   const train = useMemo(() => placed.filter((u) => u.attached), [placed]);
+  // The dispatcher, for the yard's events to ask whether a meet is still to be made.
+  const workRef = useRef(null);
+  // An order into the book as delivered to the crew.
+  const fileOrder = (order) =>
+    setOrders((list) => [
+      ...list,
+      deliveredOrder({
+        plan: { stationKey: order.stationKey, order: { lines: order.lines, regular: order.regular, direction: order.direction } },
+        no: order.no,
+        date: orderDate,
+        madeAt: order.madeAt,
+        pickedAt: order.pickedAt,
+        pickedAtName: order.pickedAtName,
+        crew: crewName
+      })
+    ]);
   const work = useWorkExtra({
     runToken: runReset,
     leg: legDir,
@@ -416,22 +431,14 @@ export default function Game() {
     mph: telemetry.v,
     others: waiting,
     mp: telemetry.mp,
-    onPickup: (stationKey, plan) => {
-      const at = formatClock(clockMinutes);
-      setOrders((list) => [
-        ...list,
-        deliveredOrder({
-          plan,
-          no: list.length + 1,
-          date: orderDate,
-          madeAt: formatClock(legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES),
-          pickedAt: at,
-          pickedAtName: STATIONS[stationKey].name,
-          crew: crewName
-        })
-      ]);
-      toast({ title: `Train order picked up at ${STATIONS[stationKey].name}`, description: plan.order.lines.join(" ") });
-      base44.analytics.track({ eventName: "railroad_train_order", properties: { form: "work", station: plan.stationKey } });
+    onPickup: (stationKey, order) => {
+      fileOrder(order);
+      toast({ title: `Train order No. ${order.no} picked up at ${STATIONS[stationKey].name}`, description: order.lines.join(" ") });
+      base44.analytics.track({ eventName: "railroad_train_order", properties: { form: "work", station: order.stationKey } });
+    },
+    onIssued: (order) => {
+      const at = order.hungAt.map((k) => STATIONS[k].name).join(", ");
+      toast({ title: `New train order No. ${order.no}${at ? ` at ${at}` : ""}`, description: "The meet as first ordered can no longer be kept. Pick up the new order as you go by." });
     },
     onBreach: (place, plan) => {
       scoringRef.current?.add?.(-25, `Left ${plan.stationName} against train order`);
@@ -439,10 +446,11 @@ export default function Game() {
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
     },
-    onHeld: (minutes, plan) => {
+    onHeld: (minutes, plan, order) => {
       if (!minutes) return;
       scoringRef.current?.creditHeld?.(minutes);
-      toast({ title: `Held ${minutes} min for the work extra`, description: `The time is allowed on your arrivals from ${plan.stationName} on.` });
+      if (order) fileOrder(order);
+      toast({ title: `Train order${order ? ` No. ${order.no}` : ""}: run ${minutes} min late`, description: `Your times from ${plan.stationName} on are the timetable plus ${minutes} minutes. See the order book.` });
     },
     onNote: (text) => toast({ title: text }),
     // The extra's whistle, quieter while it is still a way off.
@@ -453,6 +461,8 @@ export default function Game() {
       restartClip(el, 0.92);
     }
   });
+  workRef.current = work;
+
 
   // The extra working by: its engine is heard louder the closer it comes, and
   // only a murmur while it stands.
@@ -526,6 +536,15 @@ export default function Game() {
       scoringRef.current?.spotted?.(e.correct, e.what);
       setOutPoints.current += e.correct ? 5 : -5;
     } else if (e.kind === "cut") {
+      if (e.spots > 0) {
+        const name = STATIONS[e.stationKey]?.name || "";
+        if (e.towed) {
+          scoringRef.current?.fine?.(SWITCHING_FINE, `Spotted at ${name} with the combine or caboose on the train`);
+        }
+        if (workRef.current?.meetPending?.(e.stationKey)) {
+          scoringRef.current?.fine?.(SWITCHING_FINE, `Spotted at ${name} before the meet: the order comes first`);
+        }
+      }
       const where = e.station ? `at ${e.where}` : `on the line at ${e.where}`;
       toast({
         title: "Cut made",
@@ -598,6 +617,10 @@ export default function Game() {
     // The end of the line is a station too: what was set out there counts.
     setOutPoints.current = 0;
     yard.lookOver(yard.stationKey);
+    yard.unfinished().forEach((u) => {
+      scoringRef.current?.fine?.(UNDONE_POINTS, `${u.car} ${u.why}`, "undone");
+      setOutPoints.current -= UNDONE_POINTS;
+    });
     const final = score + setOutPoints.current;
     const at = new Date();
     setPaused(true);

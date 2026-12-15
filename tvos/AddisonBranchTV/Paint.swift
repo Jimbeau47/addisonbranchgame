@@ -92,6 +92,8 @@ enum Paint {
         let m = SCNMaterial()
         m.lightingModel = lit ? .physicallyBased : .constant
         m.diffuse.contents = image ?? UIColor.white
+        // Ground, ballast and ties seen low and far stay sharp, as the browser's do.
+        if image != nil { m.diffuse.maxAnisotropy = 8; m.diffuse.mipFilter = .linear }
         m.roughness.contents = NSNumber(value: rough)
         m.metalness.contents = NSNumber(value: metal)
         var mods: [SCNShaderModifierEntryPoint: String] = [.surface: surface, .fragment: fragment]

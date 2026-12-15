@@ -20,46 +20,46 @@ export const BRANCH_TIMETABLE = {
       miles: 0.0,
       office: null,
       south: { time: 565, mark: "L" },
-      north: { time: 540, mark: "A" }
+      north: { time: 565, mark: "A" }
     },
     {
       key: "houghs",
       name: "Houghs Crossing",
       miles: 3.4,
       office: null,
-      south: { time: 575, mark: "s" },
-      north: { time: 528, mark: "s" }
+      south: { time: 580, mark: "s" },
+      north: { time: 548, mark: "s" }
     },
     {
       key: "orwell",
       name: "Orwell",
       miles: 5.2,
       office: "W",
-      south: { time: 580, mark: "s" },
-      north: { time: 521, mark: "s" }
+      south: { time: 590, mark: "s" },
+      north: { time: 536, mark: "s" }
     },
     {
       key: "shoreham",
       name: "Shoreham",
       miles: 7.4,
       office: null,
-      south: { time: 592, mark: "s" },
-      north: { time: 507, mark: "s" }
+      south: { time: 612, mark: "s" },
+      north: { time: 517, mark: "s" }
     },
     {
       key: "whiting",
       name: "Whiting",
       miles: 10.4,
       office: null,
-      south: { time: 605, mark: "s" },
-      north: { time: 495, mark: "s" }
+      south: { time: 630, mark: "s" },
+      north: { time: 500, mark: "s" }
     },
     {
       key: "leicester",
       name: "Leicester Jct.",
       miles: 13.4,
       office: "J N",
-      south: { time: 625, mark: "A" },
+      south: { time: 655, mark: "A" },
       north: { time: 480, mark: "L" }
     }
   ],
