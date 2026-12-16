@@ -17,13 +17,17 @@ export const BRANCH_EAST_MP = -BRANCH_EAST_X / FT_PER_MI;
 const WYE_N_BRANCH_X = -1412;
 export const WYE_N_BRANCH_MP = -WYE_N_BRANCH_X / FT_PER_MI;
 
-// T runs the full height of the sheet and off both edges; the usable rails stop
-// at the edge, where the drawn track carries on past it.
-const T_BOTTOM_DY = 306;
-const T_TOP_DY = -290;
-const T_MP_SOUTH = -0.28;
+// T and the Rutland main run 0.15 mile on past each of the wye's switches, south
+// and north; the drawn track carries on past the usable rails. The team track's
+// mileposts are kept where they were at the two switches, so the work along it
+// is measured as before.
 const T_SWITCH_SOUTH_DY = 112;
 const T_SWITCH_NORTH_DY = -250;
+const T_BEYOND_FT = 0.15 * FT_PER_MI;
+const T_BOTTOM_DY = T_SWITCH_SOUTH_DY + T_BEYOND_FT;
+const T_TOP_DY = T_SWITCH_NORTH_DY - T_BEYOND_FT;
+const T_MP_AT_SOUTH_SWITCH = -0.28 + (306 - T_SWITCH_SOUTH_DY) / FT_PER_MI;
+const T_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - (T_BOTTOM_DY - T_SWITCH_SOUTH_DY) / FT_PER_MI;
 
 // A: the south leg, leaving T just north of the station and straightening into
 // the branch main line. It comes off T on the tangent of the team track and eases
@@ -129,10 +133,10 @@ export const JUNCTION_TRACKS = [
 // sheet. They are drawn, so the crew can see the rails carry on, but they are not
 // track the train can use: the yard limit is the edge of the plan.
 export const JUNCTION_BLEED = [
-  { id: "lj-t-bleed-s", width: 5, points: [[T_X, 650], [T_X, T_BOTTOM_DY]] },
-  { id: "lj-t-bleed-n", width: 5, points: [[T_X, T_TOP_DY], [T_X, -620]] },
-  { id: "lj-ml-bleed-s", width: 6, points: [[ML_X, 650], [ML_X, T_BOTTOM_DY]] },
-  { id: "lj-ml-bleed-n", width: 6, points: [[ML_X, T_TOP_DY], [ML_X, -620]] }
+  { id: "lj-t-bleed-s", width: 5, points: [[T_X, T_BOTTOM_DY + 360], [T_X, T_BOTTOM_DY]] },
+  { id: "lj-t-bleed-n", width: 5, points: [[T_X, T_TOP_DY], [T_X, T_TOP_DY - 360]] },
+  { id: "lj-ml-bleed-s", width: 6, points: [[ML_X, T_BOTTOM_DY + 360], [ML_X, T_BOTTOM_DY]] },
+  { id: "lj-ml-bleed-n", width: 6, points: [[ML_X, T_TOP_DY], [ML_X, T_TOP_DY - 360]] }
 ];
 
 export const JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));

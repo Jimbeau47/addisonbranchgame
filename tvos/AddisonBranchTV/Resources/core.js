@@ -1360,12 +1360,63 @@ var AB = (function(exports) {
 		}
 		return out;
 	}
+	var ONE_CAR_SPOTS = [
+		{
+			station: "leicester",
+			industry: "Coal shed"
+		},
+		{
+			station: "orwell",
+			industry: "Orwell Feed"
+		},
+		{
+			station: "houghs",
+			industry: "Huff's Crossing Creamery"
+		},
+		{
+			station: "houghs",
+			industry: "Coal shed"
+		}
+	];
+	var INTERCHANGE = "Leicester Junction interchange";
+	var isOneCarSpot = (station, industry) => ONE_CAR_SPOTS.some((s) => s.station === station && s.industry === industry);
+	function displacedEmpties(working, used, direction) {
+		const out = [];
+		const taken = new Set(working.filter((c) => c.status === "waiting").map((c) => `${c.origin}|${c.originIndustry}`));
+		for (const c of working) {
+			const key = `${c.dest}|${c.destIndustry}`;
+			if (!isOneCarSpot(c.dest, c.destIndustry) || taken.has(key) || Math.random() < .5) continue;
+			const car = drawCars(CAR_ROSTER.length, used).find((r) => r.type === c.type);
+			if (!car) continue;
+			used.add(car.number);
+			taken.add(key);
+			const end = direction === "east" ? "leicester" : "larrabee";
+			const move = {
+				type: car.type,
+				from: c.dest,
+				shipper: c.destIndustry,
+				to: end,
+				receiver: end === "leicester" ? INTERCHANGE : "Hold for assignment",
+				lading: "Empty"
+			};
+			out.push({
+				...billFor(car, move, direction, false),
+				displaced: true
+			});
+		}
+		return out;
+	}
 	function initCars(direction = "west") {
 		const dir = direction === "east" ? "east" : "west";
 		const used = /* @__PURE__ */ new Set();
 		const onboard = drawWorking(freightCarCount(), used, dir, true).sort((a, b) => dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp);
 		const pickups = drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
-		return [...onboard, ...pickups];
+		const empties = displacedEmpties([...onboard, ...pickups], used, dir);
+		return [
+			...onboard,
+			...pickups,
+			...empties
+		];
 	}
 	var SIDE_TRACKS = [
 		{
@@ -1457,6 +1508,31 @@ var AB = (function(exports) {
 	// src/data/branchLandmarks.js
 	var CROSSINGS = [
 		{
+			mp: .85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 3.85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 6.85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 8.8,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 11.9,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
 			mp: 1.6,
 			name: "Leicester-Whiting Road"
 		},
@@ -1508,7 +1584,7 @@ var AB = (function(exports) {
 			mp: 13.321,
 			name: "Hanson Road"
 		}
-	];
+	].sort((a, b) => a.mp - b.mp);
 	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 	var WHISTLE_POST_OFFSET_MP = .15;
 	var YARD_LIMIT_OFFSET_MP = .05;
@@ -1684,11 +1760,11 @@ var AB = (function(exports) {
 	var BRANCH_EAST_MP = -300 / FT_PER_MI$3;
 	var WYE_N_BRANCH_X = -1412;
 	var WYE_N_BRANCH_MP = 1412 / FT_PER_MI$3;
-	var T_BOTTOM_DY = 306;
-	var T_TOP_DY = -290;
-	var T_MP_SOUTH = -.28;
 	var T_SWITCH_SOUTH_DY = 112;
 	var T_SWITCH_NORTH_DY = -250;
+	var T_BOTTOM_DY = 904;
+	var T_TOP_DY = -1042;
+	var T_MP_SOUTH = -.24325757575757578 - 792 / FT_PER_MI$3;
 	var WYE_S = [
 		[430, T_SWITCH_SOUTH_DY],
 		[428.6, 95.1],
@@ -1756,7 +1832,7 @@ var AB = (function(exports) {
 			label: "Rutland main line (ML)",
 			width: 6,
 			points: [[440, T_BOTTOM_DY], [440, T_TOP_DY]],
-			mpAtStart: -.29000000000000004,
+			mpAtStart: -.4032575757575758,
 			bleed: true,
 			labelAt: [458, -200],
 			rotate: true
@@ -1792,26 +1868,26 @@ var AB = (function(exports) {
 		{
 			id: "lj-t-bleed-s",
 			width: 5,
-			points: [[430, 650], [430, T_BOTTOM_DY]]
+			points: [[430, 1264], [430, T_BOTTOM_DY]]
 		},
 		{
 			id: "lj-t-bleed-n",
 			width: 5,
-			points: [[430, T_TOP_DY], [430, -620]]
+			points: [[430, T_TOP_DY], [430, -1402]]
 		},
 		{
 			id: "lj-ml-bleed-s",
 			width: 6,
-			points: [[440, 650], [440, T_BOTTOM_DY]]
+			points: [[440, 1264], [440, T_BOTTOM_DY]]
 		},
 		{
 			id: "lj-ml-bleed-n",
 			width: 6,
-			points: [[440, T_TOP_DY], [440, -620]]
+			points: [[440, T_TOP_DY], [440, -1402]]
 		}
 	];
 	var JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));
-	var tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / 596;
+	var tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / 1946;
 	function mpAtFraction(track, f) {
 		return track.mp0 + (track.mp1 - track.mp0) * f;
 	}
@@ -2382,10 +2458,11 @@ var AB = (function(exports) {
 		const out = offsetOf(other.track) - offsetOf(mine.track);
 		return out > 0 ? [0, 1] : out < 0 ? [0, -1] : null;
 	}
-	function nextTurnout({ track, mp, dir }) {
+	function nextTurnout({ track, mp, dir }, skip = null) {
 		const mine = trackKey(track);
 		let best = null;
 		SWITCHES$1.forEach((link) => {
+			if (skip && skip(link.id)) return;
 			[[link.a, link.b], [link.b, link.a]].forEach(([near, far]) => {
 				if (near.track !== mine) return;
 				const d = (near.mp - mp) * dir;
@@ -3859,15 +3936,33 @@ var AB = (function(exports) {
 		};
 	}
 	// src/lib/setOuts.js
+	var ON_T = "lj-t";
+	function judgedByTrack(c) {
+		if (c.destIndustry === "Leicester Junction interchange") return (u) => u.track === ON_T;
+		if (c.displaced) return (u) => !u.track && Math.abs(u.mp - STATIONS[c.dest].mp) < .4;
+		return null;
+	}
 	var AT_REST_FPS = .3;
 	function judgeSetOuts(stationKey, cars, units) {
 		if (!stationKey) return [];
 		const byId = new Map(units.map((u) => [u.id, u]));
 		const left = [];
+		const byTrackOut = [];
 		for (const c of cars) {
 			if (c.dest !== stationKey || c.status !== "standing") continue;
 			const u = byId.get(c.id);
 			if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
+			const byTrack = judgedByTrack(c);
+			if (byTrack) {
+				byTrackOut.push({
+					id: c.id,
+					correct: byTrack(u),
+					offFt: 0,
+					flying: !!u.flying,
+					cut: 1
+				});
+				continue;
+			}
 			const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);
 			const half = (u.len || 40) / 2 / 5280;
 			left.push({
@@ -3893,7 +3988,7 @@ var AB = (function(exports) {
 				items: [x]
 			});
 		});
-		const out = [];
+		const out = [...byTrackOut];
 		groups.forEach((g) => {
 			const allowance = g.items.every((x) => x.u.flying) ? 50 : 20;
 			const centre = g.items.length > 1 ? (g.lo + g.hi) / 2 : g.items[0].u.mp;
@@ -4284,14 +4379,57 @@ var AB = (function(exports) {
 			return found;
 		}
 		function unfinished() {
-			return cars.filter((c) => (!c.direction || c.direction === direction) && c.status !== "delivered").map((c) => ({
+			return cars.filter((c) => (!c.direction || c.direction === direction) && c.status !== "delivered").filter((c) => !(c.displaced && c.status === "onboard")).map((c) => ({
+				id: c.id,
 				car: carName(c),
 				why: c.status === "waiting" ? `never picked up at ${STATIONS[c.location]?.name || c.location}` : c.status === "onboard" ? `still on the train, billed to ${STATIONS[c.dest]?.name || c.dest}` : `left at ${STATIONS[c.location]?.name || "the wrong place"}, billed to ${STATIONS[c.dest]?.name || c.dest}`
 			}));
 		}
+		function leftAttached() {
+			const undone = new Set(unfinished().map((u) => u.id));
+			return placed.filter((u) => u.attached && ![
+				"loco",
+				"combine",
+				"caboose"
+			].includes(u.id) && !undone.has(u.id)).map((u) => {
+				const c = cars.find((x) => x.id === u.id);
+				return {
+					id: u.id,
+					car: c ? carName(c) : u.id
+				};
+			});
+		}
+		function eastboundDone(sim) {
+			if (direction !== "east" || Math.abs(sim.v || 0) > MOVING_MPH) return { done: false };
+			const train = placed.filter((u) => u.attached);
+			const ids = new Set(train.map((u) => u.id));
+			const onBranch = !sim.track && train.every((u) => !u.track);
+			const lo = Math.min(...train.map((u) => u.mp - u.len / 2 / 5280));
+			const hi = Math.max(...train.map((u) => u.mp + u.len / 2 / 5280));
+			if (!onBranch || !(lo <= 5e-4 && hi >= -5e-4)) return { done: false };
+			if ((sim.pol || 1) !== 1) return {
+				done: false,
+				why: "Turn the train on the wye: it must stand at MP 0.0 facing west."
+			};
+			if (!ids.has("combine") || !ids.has("caboose")) return {
+				done: false,
+				why: "Couple up the combine and caboose before tying up at MP 0.0."
+			};
+			const missing = cars.filter((c) => c.direction === direction && c.destIndustry === "Leicester Junction interchange").filter((c) => {
+				const u = placed.find((p) => p.id === c.id);
+				return !u || u.attached || u.track !== "lj-t";
+			});
+			if (missing.length) return {
+				done: false,
+				why: `Spot the interchange cars on the team track first: ${missing.map(carName).join(", ")}.`
+			};
+			return { done: true };
+		}
 		return {
 			reset,
 			unfinished,
+			leftAttached,
+			eastboundDone,
 			get limits() {
 				return limits;
 			},
@@ -4963,7 +5101,7 @@ var AB = (function(exports) {
 		}
 		return null;
 	}
-	var speedAt = (mp) => inYardLimits(mp) ? 15 : 20;
+	var speedAt = (mp) => inYardLimits(mp) ? 7 : onCoveredBridge(mp) ? 10 : 20;
 	function travelMinutes(from, to) {
 		const d = Math.sign(to - from);
 		let t = 0;
@@ -5125,15 +5263,14 @@ var AB = (function(exports) {
 		if (!options.length) return null;
 		const pick = options[Math.floor(rng() * options.length)];
 		const st = STATIONS[pick.key];
-		const byTime = rng() < .5;
-		const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
+		const until = { passed: true };
 		const reg = REGULAR[leg] || REGULAR.west;
 		const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
 		const expect = formatClock(Math.round(pick.target));
 		const lines = [
 			`No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
-			byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`,
-			...byTime ? [] : [`Dispatcher: expect it about ${expect}.`]
+			`until ${extraName} is clear.`,
+			...[`Dispatcher: expect it about ${expect}.`]
 		];
 		return {
 			leg,
@@ -5155,7 +5292,7 @@ var AB = (function(exports) {
 				stationName: st.name,
 				lines,
 				extraName,
-				timeLabel: byTime ? formatClock(until.minutes) : void 0,
+				timeLabel: void 0,
 				expect,
 				regular: reg.no,
 				direction: reg.word,
@@ -5188,7 +5325,7 @@ var AB = (function(exports) {
 			const lines = [
 				...annuls != null ? [`Order No. ${annuls} is annulled.`] : [],
 				`No. ${reg.no} hold ${track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
-				byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} has passed.`,
+				byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} is clear.`,
 				...byTime ? [] : [`Dispatcher: expect it about ${expect}.`]
 			];
 			return {
@@ -5408,12 +5545,26 @@ var AB = (function(exports) {
 			});
 			return out;
 		}
+		function hurry(realSeconds, scale, regular) {
+			if (state.phase === "gone" || state.phase === "done" || state.cleared) return false;
+			const reach = Math.max(.25, Math.max(0, realSeconds) * scale * 22.0005 / FT);
+			const to = st.mp - dir * reach;
+			if ((to - state.head) * dir <= .02) return false;
+			const engine = regular?.units?.find((u) => u.id === "loco");
+			if (engine && Math.abs(engine.mp - to) < .2) return false;
+			if (engine && (engine.mp - state.head) * dir > 0 && (engine.mp - to) * dir < 0) return false;
+			state.head = to;
+			if (state.phase === "waiting") state.phase = "running";
+			state.mph = Math.min(speedAt(to), 20);
+			return true;
+		}
 		return {
 			plan,
 			state,
 			step,
 			units,
-			status
+			status,
+			hurry
 		};
 	}
 	function createOrderWatch(plan) {
@@ -5488,6 +5639,7 @@ var AB = (function(exports) {
 		return out;
 	}
 	// src/lib/dispatcher.js
+	var MAX_HOLD_REAL_S = 360;
 	var legStops = (leg) => {
 		const stops = BRANCH_TIMETABLE.stops.map((s) => s.key);
 		return leg === "east" ? stops : [...stops].reverse();
@@ -5550,6 +5702,13 @@ var AB = (function(exports) {
 			});
 			return current;
 		}
+		let heldReal = 0;
+		function etaReal(scale) {
+			if (!extra?.state || !plan) return 0;
+			const st = STATIONS[plan.stationKey];
+			if (extra.state.phase === "waiting") return Infinity;
+			return travelMinutes(extra.state.head, st.mp) * 60 / Math.max(1e-6, scale);
+		}
 		function runLate(credit, clock) {
 			const stops = legStops(leg);
 			const from = stops.indexOf(plan.stationKey);
@@ -5588,11 +5747,17 @@ var AB = (function(exports) {
 			meetPending(key) {
 				return !!(current && current.picked && plan && plan.stationKey === key && watch && !watch.watch.released);
 			},
-			run(seconds, clock, regular) {
+			run(seconds, clock, regular, real = seconds) {
 				if (!extra) return {
 					notes: [],
 					sounds: []
 				};
+				if (watch?.watch?.held && !watch.watch.released) {
+					heldReal += real;
+					const scale = real > 0 ? seconds / real : 1;
+					const left = MAX_HOLD_REAL_S - heldReal - 60;
+					if (extra.hurry && left < etaReal(scale)) extra.hurry(Math.max(0, left), scale, regular);
+				} else if (!watch?.watch?.held) heldReal = 0;
 				extra.step(seconds, clock, regular);
 				return {
 					notes: extra.state.notes,
@@ -5698,7 +5863,7 @@ var AB = (function(exports) {
 	];
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
-		[10, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once each way per leg, backing up included)."],
+		[10, "Sound the whistle between the W sign on the right of the track and the road or farm crossing it guards (each crossing scored once each way per leg, backing up included)."],
 		[10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -5717,14 +5882,20 @@ var AB = (function(exports) {
 		[25, "Leaving a meeting station before the train order releases the train."],
 		[25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first)."],
 		[25, "Spotting a car at a meeting station before the meet is complete: the order is fulfilled first."],
-		[25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."]
+		[25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."],
+		[10, "At the end of the trip, each freight car still coupled to the train (only the engine, combine and caboose should finish), where not already counted above."]
 	];
 	var RULE_SCORING = [
 		"A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
 		"Every point event will trigger a brief graphic of the points awarded.",
-		"A Westbound trip is complete when the train has Arrived at LP station, and has touched MP 13.49 to turn the train around. The player may immediately begin an Eastbound trip, which will receive a separate score. An Eastbound trip is complete when the train has Arrived at LJ station.",
+		"A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
+		"An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T), and the engine, combine and caboose are standing at MP 0.0, turned on the wye to face west.",
+		"Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
+		"The LJ coal shed, OR Feed, and the HC creamery and coal shed have room for one car. If an empty stands on the spot when a load arrives (decided at random at the start of the game), the empty must be carried to the end of the trip: set out on any LP track westbound, or spotted on T eastbound.",
 		"Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
 		"Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
+		"A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
+		"If a car of the train stands on a switch, the next switch beyond it in the direction of travel is the one the crew works.",
 		"Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
 		"After a meet, the time held past the timetable goes into a run-late order: every later arrival is scored against the timetable plus that time.",
 		"Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:"
@@ -6121,6 +6292,8 @@ var AB = (function(exports) {
 	var book = [];
 	var orderDate = summerDate();
 	var notes = [];
+	var endHint = "";
+	var openOrders = false;
 	var extraSounds = [];
 	var setBack = false;
 	var testRng = null;
@@ -6170,6 +6343,7 @@ var AB = (function(exports) {
 		}));
 	}
 	function makeUp(startMp) {
+		endHint = "";
 		yard.reset(leg);
 		const pol = leg === "east" ? -1 : 1;
 		const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + pol * yard.consistFt() / 5280;
@@ -6267,7 +6441,7 @@ var AB = (function(exports) {
 					units: train,
 					mph: sim.v,
 					others: yard.everything().filter((u) => !u.attached)
-				});
+				}, dt);
 				notes.push(...said.notes);
 				extraSounds.push(...said.sounds);
 			}
@@ -6302,7 +6476,14 @@ var AB = (function(exports) {
 		lastMp = sim.mp;
 		if (!trip && prev != null) {
 			if (leg === "west" && prev < TURN_MP && sim.mp >= TURN_MP) finish();
-			else if (leg === "east" && prev > 0 && sim.mp <= 0) finish();
+			else if (leg === "east") {
+				const end = yard.eastboundDone(sim);
+				if (end.done) finish();
+				else if (end.why && end.why !== endHint) {
+					endHint = end.why;
+					notes.push(end.why);
+				}
+			}
 		}
 		return {
 			mp: sim.mp,
@@ -6325,6 +6506,11 @@ var AB = (function(exports) {
 			})),
 			happened: happened.splice(0).map((e) => e.kind),
 			notes: notes.splice(0),
+			openOrders: (() => {
+				const o = openOrders;
+				openOrders = false;
+				return o;
+			})(),
 			extra: work && work.orders.some((o) => o.picked) ? work.extra.status(clock) || "" : "",
 			extraNear: work && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
 			extraMph: work ? work.extra.state.mph : 0,
@@ -6369,6 +6555,7 @@ var AB = (function(exports) {
 		}).forEach((e) => {
 			if (e.kind === "pickup") {
 				file(e.order);
+				openOrders = true;
 				notes.push(`Train order No. ${e.order.no} picked up at ${STATIONS[e.at].name}: ${e.order.lines.join(" ")}`);
 			} else if (e.kind === "issued") {
 				const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
@@ -6422,6 +6609,7 @@ var AB = (function(exports) {
 	function finish() {
 		yard.lookOver(yard.stationKey);
 		yard.unfinished().forEach((u) => keeper.fine(25, `${u.car} ${u.why}`, "undone"));
+		yard.leftAttached().forEach((u) => keeper.fine(10, `${u.car} still coupled to the train at the end of the trip`, "undone"));
 		const ends = legEnds(leg);
 		trip = {
 			dir: leg,
@@ -6580,7 +6768,7 @@ var AB = (function(exports) {
 				track: at.track,
 				mp: at.mp,
 				dir: at.dir
-			})
+			}, (id) => fouledSwitch(id))
 		};
 	};
 	function fouledSwitch(id) {

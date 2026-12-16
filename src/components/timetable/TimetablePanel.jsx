@@ -35,7 +35,7 @@ export default function TimetablePanel({ open, onClose, minutes, fullScreen = fa
       data-pad-paper
       className={
         fullScreen
-          ? "fixed inset-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-4"
+          ? "fixed inset-x-0 bottom-14 top-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-4"
           : "fixed inset-y-0 right-0 z-40 w-full max-w-[470px] bg-[#0f110e]/95 p-2 shadow-[-30px_0_60px_rgba(0,0,0,0.6)] sm:p-3"
       }
     >

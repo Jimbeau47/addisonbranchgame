@@ -6,6 +6,17 @@
 // crew may couple back on and move a car without it counting against them.
 import { SPOT_FT, FLYING_SPOT_FT } from "@/data/scoring";
 import { industryMp } from "@/lib/spotPlacement";
+import { INTERCHANGE, STATIONS } from "@/data/branch";
+
+// Cars for the Rutland interchange are spotted anywhere on the team track (T);
+// an empty pulled from a one-car spot westbound is set out on any track at the
+// end of the line. Neither is judged by a milepost.
+const ON_T = "lj-t";
+function judgedByTrack(c) {
+  if (c.destIndustry === INTERCHANGE) return (u) => u.track === ON_T;
+  if (c.displaced) return (u) => !u.track && Math.abs(u.mp - STATIONS[c.dest].mp) < 0.4;
+  return null;
+}
 
 const AT_REST_FPS = 0.3;
 
@@ -19,11 +30,17 @@ export function judgeSetOuts(stationKey, cars, units) {
   const byId = new Map(units.map((u) => [u.id, u]));
   // The cars left at rest here, each with the spot its bill calls for.
   const left = [];
+  const byTrackOut = [];
   for (const c of cars) {
     if (c.dest !== stationKey || c.status !== "standing") continue;
     const u = byId.get(c.id);
     // Still on the train, or still rolling free: not left yet.
     if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
+    const byTrack = judgedByTrack(c);
+    if (byTrack) {
+      byTrackOut.push({ id: c.id, correct: byTrack(u), offFt: 0, flying: !!u.flying, cut: 1 });
+      continue;
+    }
     const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);
     const half = (u.len || 40) / 2 / 5280;
     left.push({ c, u, target, lo: u.mp - half, hi: u.mp + half });
@@ -49,7 +66,7 @@ export function judgeSetOuts(stationKey, cars, units) {
       } else groups.push({ target: x.target, track: x.u.track, lo: x.lo, hi: x.hi, items: [x] });
     });
 
-  const out = [];
+  const out = [...byTrackOut];
   groups.forEach((g) => {
     const flying = g.items.every((x) => x.u.flying);
     const allowance = flying ? FLYING_SPOT_FT : SPOT_FT;

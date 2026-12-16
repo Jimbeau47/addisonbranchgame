@@ -177,6 +177,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             paperwork.topAnchor.constraint(equalTo: view.topAnchor),
             paperwork.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        // The crew strip rides above the papers.
+        view.bringSubviewToFront(strip)
         view.addSubview(pauseCard)
         NSLayoutConstraint.activate([
             pauseCard.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -894,6 +896,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         if p.happened.contains("couple") { flash("Drawbar closed") }
         if let n = p.notes.last { flash(n, for: 6) }
+        // A train order taken off the hook is opened at once.
+        if p.openOrders {
+            DispatchQueue.main.async {
+                if !self.paperwork.isOpen && !self.paused { self.paperwork.open(.orders) }
+            }
+        }
         // The work extra heard as it comes by: its whistle, and its engine louder
         // the nearer it is, a murmur while it stands.
         for s in p.extraSounds { sound.extraWhistle(volume: s == "whistle-near" ? 0.9 : 0.4) }
@@ -905,7 +913,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         sound.extraRumble(volume: extraLoud)
         let extraText = p.extra
         syncModels()
-        let stripOut = crewOpen
+        // The strip stays up under the papers too, so the crew can read a
+        // waybill with the train in front of them.
+        let paperUp = paperwork.isOpen && paperwork.page != .logbook && paperwork.page != .signIn
+        let stripOut = crewOpen || paperUp
         var crew: Crew? = stripOut ? core.crew() : nil
         if let c = crew {
             let sig = c.units.map(\.id).joined(separator: ",") + "|" + (c.picked ?? "")
@@ -1050,6 +1061,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             events.forEach { self.burst($0.points, $0.label) }
             self.sound.engine(on: engineOn, inYard: inYard, mph: mph, throttle: open, timeScale: rate)
             if engineOn { clacks.forEach { self.sound.clack(gap: $0.gap, gain: Float($0.gain)) } }
+            self.strip.isHidden = !stripOut
+            self.strip.showsHint = !paperUp
             if let crew { self.strip.show(crew) }
             if let workNote { self.showWork(workNote) }
             if let switchText {

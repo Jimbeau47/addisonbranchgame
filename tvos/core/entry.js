@@ -15,7 +15,7 @@ import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE, ATTACHED_POINTS } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
@@ -78,6 +78,8 @@ let work = null;
 let book = [];
 let orderDate = summerDate();
 let notes = [];
+let endHint = "";
+let openOrders = false;
 let extraSounds = [];
 // The train has just been set back at the meeting station, for the app to
 // close the throttle.
@@ -147,6 +149,7 @@ function workUnits() {
 // and the rear of the caboose at the end milepost it sets out from, the engine
 // the length of its train ahead of it. A test run may be started further on.
 function makeUp(startMp) {
+  endHint = "";
   yard.reset(leg);
   const pol = leg === "east" ? -1 : 1;
   const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
@@ -232,7 +235,7 @@ export function step(dt, throttle, brake, reverser) {
     clock += span / 60;
     if (work) {
       const train = yard.placed.filter((u) => u.attached);
-      const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) });
+      const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) }, dt);
       notes.push(...said.notes);
       extraSounds.push(...said.sounds);
     }
@@ -262,7 +265,14 @@ export function step(dt, throttle, brake, reverser) {
   lastMp = sim.mp;
   if (!trip && prev != null) {
     if (leg === "west" && prev < TURN_MP && sim.mp >= TURN_MP) finish();
-    else if (leg === "east" && prev > 0 && sim.mp <= 0) finish();
+    else if (leg === "east") {
+      const end = yard.eastboundDone(sim);
+      if (end.done) finish();
+      else if (end.why && end.why !== endHint) {
+        endHint = end.why;
+        notes.push(end.why);
+      }
+    }
   }
 
   return {
@@ -284,6 +294,12 @@ export function step(dt, throttle, brake, reverser) {
     events: events.map((e) => ({ points: e.points, label: e.label })),
     happened: happened.splice(0).map((e) => e.kind),
     notes: notes.splice(0),
+    // A train order just taken off the hook: the app opens the order book.
+    openOrders: (() => {
+      const o = openOrders;
+      openOrders = false;
+      return o;
+    })(),
     // Once the order is in the book: where the extra is, how near it is to the
     // engine in feet and how fast it is going, and its whistle this frame.
     extra: work && work.orders.some((o) => o.picked) ? work.extra.status(clock) || "" : "",
@@ -324,6 +340,7 @@ function watchOrder(prev, mp) {
   work.observe({ prevMp: prev, mp, clock, train, mph: sim.v, regularFt: yard.consistFt() + 60, cars: yard.cars }).forEach((e) => {
     if (e.kind === "pickup") {
       file(e.order);
+      openOrders = true;
       notes.push(`Train order No. ${e.order.no} picked up at ${STATIONS[e.at].name}: ${e.order.lines.join(" ")}`);
     } else if (e.kind === "issued") {
       const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
@@ -375,6 +392,7 @@ export function testWork(seed) {
 function finish() {
   yard.lookOver(yard.stationKey);
   yard.unfinished().forEach((u) => keeper.fine(UNDONE_POINTS, `${u.car} ${u.why}`, "undone"));
+  yard.leftAttached().forEach((u) => keeper.fine(ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
   trip.card = scorecard();
@@ -522,7 +540,8 @@ function lookFrom(look, reverser) {
 
 const turnoutFor = (look, reverser) => {
   const at = lookFrom(look, reverser);
-  return { at, t: nextTurnout({ track: at.track, mp: at.mp, dir: at.dir }) };
+  // A switch the train itself stands on is passed over for the next one beyond.
+  return { at, t: nextTurnout({ track: at.track, mp: at.mp, dir: at.dir }, (id) => fouledSwitch(id)) };
 };
 
 // Equipment on the points: the switch cannot be thrown under it.

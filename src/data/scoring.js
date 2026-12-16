@@ -29,6 +29,8 @@ export const WHISTLE_POINTS = 10;
 // meeting station before the meet is complete).
 export const UNDONE_POINTS = 25;
 export const SWITCHING_FINE = 25;
+// Each freight car still coupled to the train when the trip ends.
+export const ATTACHED_POINTS = 10;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // A car let roll in by itself (a flying switch) is spotted if it comes to rest

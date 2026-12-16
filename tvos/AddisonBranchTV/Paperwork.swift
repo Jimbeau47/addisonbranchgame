@@ -88,9 +88,11 @@ final class Paperwork: UIView {
 
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            // Shorter than the screen and high on it, so the crew strip stays
+            // in view beneath the papers.
+            card.topAnchor.constraint(equalTo: topAnchor, constant: 40),
             card.widthAnchor.constraint(equalToConstant: 1500),
-            card.heightAnchor.constraint(equalToConstant: 900),
+            card.heightAnchor.constraint(equalToConstant: 800),
             heading.topAnchor.constraint(equalTo: card.topAnchor, constant: 36),
             heading.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 60),
             heading.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -60),

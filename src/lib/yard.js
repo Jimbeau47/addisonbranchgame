@@ -8,7 +8,7 @@
 // Both games run these rules: the web game's train loop (src/hooks/useTrainSim.js)
 // and the Apple TV core (tvos/core/entry.js) each lay the yard out before the
 // engine moves and settle it after, every frame.
-import { initCars, STATIONS, nearestStation } from "@/data/branch";
+import { initCars, STATIONS, nearestStation, INTERCHANGE } from "@/data/branch";
 import { pickCaboose } from "@/data/freightCars";
 import { stepCoast } from "@/lib/trainSim";
 import { trackKey } from "@/lib/routing";
@@ -257,10 +257,14 @@ export function createYard({ events = () => {} } = {}) {
 
   // The trip's cars whose work is not done: never picked up, still on the train,
   // or left standing somewhere other than where they are billed.
+  // An empty pulled from a one-car spot and still on the train is not counted
+  // here: it pays as a car left coupled at the end (see leftAttached).
   function unfinished() {
     return cars
       .filter((c) => (!c.direction || c.direction === direction) && c.status !== "delivered")
+      .filter((c) => !(c.displaced && c.status === "onboard"))
       .map((c) => ({
+        id: c.id,
         car: carName(c),
         why:
           c.status === "waiting"
@@ -271,9 +275,47 @@ export function createYard({ events = () => {} } = {}) {
       }));
   }
 
+  // The freight cars still coupled to the engine as the trip ends, other than
+  // those already counted as work left undone. Only the engine, the combine and
+  // the caboose should finish the trip.
+  function leftAttached() {
+    const undone = new Set(unfinished().map((u) => u.id));
+    return placed
+      .filter((u) => u.attached && !["loco", "combine", "caboose"].includes(u.id) && !undone.has(u.id))
+      .map((u) => {
+        const c = cars.find((x) => x.id === u.id);
+        return { id: u.id, car: c ? carName(c) : u.id };
+      });
+  }
+
+  // The eastbound trip ends with the Rutland's cars spotted on the team track and
+  // the engine, combine and caboose standing at MP 0.0, turned on the wye to face
+  // west for the next trip. `sim` is the engine's state: { mp, v, track, pol }.
+  // Returns { done } or { done: false, why } once the train is standing there.
+  function eastboundDone(sim) {
+    if (direction !== "east" || Math.abs(sim.v || 0) > MOVING_MPH) return { done: false };
+    const train = placed.filter((u) => u.attached);
+    const ids = new Set(train.map((u) => u.id));
+    const onBranch = !sim.track && train.every((u) => !u.track);
+    const lo = Math.min(...train.map((u) => u.mp - u.len / 2 / 5280));
+    const hi = Math.max(...train.map((u) => u.mp + u.len / 2 / 5280));
+    if (!onBranch || !(lo <= 0.0005 && hi >= -0.0005)) return { done: false };
+    if ((sim.pol || 1) !== 1) return { done: false, why: "Turn the train on the wye: it must stand at MP 0.0 facing west." };
+    if (!ids.has("combine") || !ids.has("caboose")) return { done: false, why: "Couple up the combine and caboose before tying up at MP 0.0." };
+    const forT = cars.filter((c) => c.direction === direction && c.destIndustry === INTERCHANGE);
+    const missing = forT.filter((c) => {
+      const u = placed.find((p) => p.id === c.id);
+      return !u || u.attached || u.track !== "lj-t";
+    });
+    if (missing.length) return { done: false, why: `Spot the interchange cars on the team track first: ${missing.map(carName).join(", ")}.` };
+    return { done: true };
+  }
+
   return {
     reset,
     unfinished,
+    leftAttached,
+    eastboundDone,
     // The sim reads these each frame: where each end of the train is held.
     get limits() {
       return limits;

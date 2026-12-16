@@ -32,7 +32,7 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "",
       data-pad-paper
       className={
         fullScreen
-          ? "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-3 sm:p-6"
+          ? "fixed inset-x-0 bottom-14 top-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-3 sm:p-6"
           : "fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm sm:items-center"
       }
     >

@@ -26,13 +26,13 @@
 // meeting station, its head short of the switch it would leave by.
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { YARD_LIMITS, YARD_LIMIT_SPANS, LAKE_END_MP } from "@/data/branchLandmarks";
+import { YARD_LIMITS, YARD_LIMIT_SPANS, LAKE_END_MP, onCoveredBridge } from "@/data/branchLandmarks";
 import { TRACK_MIN_MP } from "@/data/routeCoords";
 import { scheduledMinutes } from "@/data/scoring";
 import { formatClock } from "@/data/timetable";
 import { unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
-import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_LINE_MPH } from "@/data/workTrain";
+import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_LINE_MPH, WORK_BRIDGE_MPH } from "@/data/workTrain";
 
 const FT = 5280;
 
@@ -97,7 +97,7 @@ export function blockLimit(head, dir, rearAhead) {
   return null;
 }
 
-export const speedAt = (mp) => (inYardLimits(mp) ? WORK_YARD_MPH : WORK_LINE_MPH);
+export const speedAt = (mp) => (inYardLimits(mp) ? WORK_YARD_MPH : onCoveredBridge(mp) ? WORK_BRIDGE_MPH : WORK_LINE_MPH);
 
 // Minutes for the extra to run from one milepost to another at its speeds.
 export function travelMinutes(from, to) {
@@ -236,8 +236,10 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   if (!options.length) return null;
   const pick = options[Math.floor(rng() * options.length)];
   const st = STATIONS[pick.key];
-  const byTime = rng() < 0.5;
-  const until = byTime ? { minutes: ceilFive(pick.target + 8) } : { passed: true };
+  // Every meet order names the station and the track, and holds the regular
+  // until the extra is clear.
+  const byTime = false;
+  const until = { passed: true };
   const reg = REGULAR[leg] || REGULAR.west;
   const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
   // An order to hold until the extra has passed names no time, so the dispatcher
@@ -245,7 +247,7 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   const expect = formatClock(Math.round(pick.target));
   const lines = [
     `No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
-    byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} has passed.`,
+    byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} is clear.`,
     ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
   ];
   return {
@@ -312,7 +314,7 @@ export function replanWorkExtra(old, { now, regularMp, regularFt, extraHead, ext
     const lines = [
       ...(annuls != null ? [`Order No. ${annuls} is annulled.`] : []),
       `No. ${reg.no} hold ${track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
-      byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} has passed.`,
+      byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} is clear.`,
       ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
     ];
     return {
@@ -589,7 +591,28 @@ export function createWorkExtra(plan) {
     return out;
   }
 
-  return { plan, state, step, units, status };
+  // Brings the extra up the line, out of the crew's sight, so that it reaches the
+  // meeting station within `realSeconds` of real time: an extra must never hold
+  // the regular more than six real minutes. Only moves it forward, and never
+  // nearer than a quarter mile short of the station; `scale` is game seconds per
+  // real second.
+  function hurry(realSeconds, scale, regular) {
+    if (state.phase === "gone" || state.phase === "done" || state.cleared) return false;
+    const fps = 15 * 1.4667;
+    const reach = Math.max(0.25, (Math.max(0, realSeconds) * scale * fps) / FT);
+    const to = st.mp - dir * reach;
+    if ((to - state.head) * dir <= 0.02) return false;
+    // Never brought up within sight of the regular's engine.
+    const engine = regular?.units?.find((u) => u.id === "loco");
+    if (engine && Math.abs(engine.mp - to) < 0.2) return false;
+    if (engine && (engine.mp - state.head) * dir > 0 && (engine.mp - to) * dir < 0) return false;
+    state.head = to;
+    if (state.phase === "waiting") state.phase = "running";
+    state.mph = Math.min(speedAt(to), WORK_LINE_MPH);
+    return true;
+  }
+
+  return { plan, state, step, units, status, hurry };
 }
 
 // Keeps the regular to the order once it is in the book. step() answers with a

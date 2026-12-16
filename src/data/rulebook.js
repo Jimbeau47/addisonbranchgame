@@ -25,7 +25,7 @@ export const RULE_DEFINITIONS = [
 
 export const RULE_ADDED = [
   [5, "Arrival on time at any station."],
-  [10, "Sound the whistle between the W sign on the right of the track and the road crossing it guards (each crossing scored once each way per leg, backing up included)."],
+  [10, "Sound the whistle between the W sign on the right of the track and the road or farm crossing it guards (each crossing scored once each way per leg, backing up included)."],
   [10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
   [5, "Each car that is correctly spotted per Waybill instructions."],
   [10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -45,15 +45,21 @@ export const RULE_SUBTRACTED = [
   [25, "Leaving a meeting station before the train order releases the train."],
   [25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first)."],
   [25, "Spotting a car at a meeting station before the meet is complete: the order is fulfilled first."],
-  [25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."]
+  [25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."],
+  [10, "At the end of the trip, each freight car still coupled to the train (only the engine, combine and caboose should finish), where not already counted above."]
 ];
 
 export const RULE_SCORING = [
   "A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
   "Every point event will trigger a brief graphic of the points awarded.",
-  "A Westbound trip is complete when the train has Arrived at LP station, and has touched MP 13.49 to turn the train around. The player may immediately begin an Eastbound trip, which will receive a separate score. An Eastbound trip is complete when the train has Arrived at LJ station.",
+  "A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
+  "An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T), and the engine, combine and caboose are standing at MP 0.0, turned on the wye to face west.",
+  "Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
+  "The LJ coal shed, OR Feed, and the HC creamery and coal shed have room for one car. If an empty stands on the spot when a load arrives (decided at random at the start of the game), the empty must be carried to the end of the trip: set out on any LP track westbound, or spotted on T eastbound.",
   "Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
   "Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
+  "A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
+  "If a car of the train stands on a switch, the next switch beyond it in the direction of travel is the one the crew works.",
   "Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
   "After a meet, the time held past the timetable goes into a run-late order: every later arrival is scored against the timetable plus that time.",
   "Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:"

@@ -49,6 +49,9 @@ final class CrewStrip: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The strip's own instructions, left off while the papers have the controls.
+    var showsHint = true { didSet { hint.isHidden = !showsHint } }
+
     /// The number a unit is known by: the last word of its name.
     private static func number(_ label: String) -> String {
         label.split(separator: " ").last.map(String.init) ?? label

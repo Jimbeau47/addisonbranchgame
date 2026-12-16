@@ -32,10 +32,13 @@ function diverging(mine, other) {
 
 // The nearest stand ahead of the train on the rails it is riding, with the course
 // each hand takes. `dir` is the way along the mileposts the train is going.
-export function nextTurnout({ track, mp, dir }) {
+// `skip(id)` passes over a switch: one the train itself stands on cannot be
+// thrown, so the crew works the next one beyond it, however close they stand.
+export function nextTurnout({ track, mp, dir }, skip = null) {
   const mine = trackKey(track);
   let best = null;
   SWITCHES.forEach((link) => {
+    if (skip && skip(link.id)) return;
     [[link.a, link.b], [link.b, link.a]].forEach(([near, far]) => {
       if (near.track !== mine) return;
       const d = (near.mp - mp) * dir;

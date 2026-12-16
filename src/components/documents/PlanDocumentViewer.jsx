@@ -16,7 +16,7 @@ export default function PlanDocumentViewer({ open, title, subtitle, onClose, chi
 
   if (!open) return null;
   return (
-    <div data-pad-paper className="fixed inset-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-3">
+    <div data-pad-paper className="fixed inset-x-0 bottom-14 top-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-3">
       <div
         className="mx-auto flex h-full w-full max-w-[1100px] flex-col overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
         style={{

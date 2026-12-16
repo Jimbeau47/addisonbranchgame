@@ -23,5 +23,7 @@ export const WORK_CARS = [
 ];
 
 // Running speeds: yard speed inside yard limits, road speed on the line.
-export const WORK_YARD_MPH = 15;
+export const WORK_YARD_MPH = 7;
+// The Shoreham covered bridge holds the extra to 10 mph, as it does the regular.
+export const WORK_BRIDGE_MPH = 10;
 export const WORK_LINE_MPH = 20;

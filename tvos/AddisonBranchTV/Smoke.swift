@@ -52,8 +52,12 @@ final class Smoke {
             return
         }
         let open = max(0, min(1, throttle))
-        system.birthRate = CGFloat(2.5 + mph * (0.4 + 0.9 * open))
+        // Standing with the throttle shut the stack only wisps: a thick plume
+        // with nothing to carry it away piles up into a cloud over the engine.
+        let idle = mph < 1 && open < 0.05
+        system.birthRate = idle ? 0.6 : CGFloat(2.5 + mph * (0.4 + 0.9 * open))
         system.particleVelocity = CGFloat(3 + 4 * open + mph * 0.1)
+        system.particleColor = UIColor(white: 0.40, alpha: idle ? 0.45 : 0.9)
     }
 
     /// A soft round puff, white so the system's colour tints it.

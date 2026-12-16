@@ -38,7 +38,7 @@ import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
-import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS, ATTACHED_POINTS } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -47,6 +47,7 @@ import StationMapsDocument from "@/components/documents/StationMapsDocument";
 import ScorecardDocument from "@/components/documents/ScorecardDocument";
 import { trainEnds } from "@/lib/scoreKeeper";
 import { ArrowLeft } from "lucide-react";
+import CrewStrip from "@/components/ops/CrewStrip";
 
 // The rates the pad's right stick steps the branch clock through: real time in a
 // yard, 3× out on the line.
@@ -384,12 +385,22 @@ export default function Game() {
       completedRunRef.current = true;
       setThrottle(0);
       completeLeg("west");
-    } else if (legDir === "east" && prev > 0.0 && curr <= 0.0 && telemetry.v <= 0) {
-      completedRunRef.current = true;
-      setThrottle(0);
-      completeLeg("east");
+    } else if (legDir === "east") {
+      // Eastbound ends with the interchange spotted on T and the engine, combine
+      // and caboose tied up at MP 0.0, turned to face west.
+      const end = yard.eastboundDone(telemetry);
+      if (end.done) {
+        completedRunRef.current = true;
+        setThrottle(0);
+        completeLeg("east");
+      } else if (end.why && end.why !== endHint.current) {
+        endHint.current = end.why;
+        toast({ title: "Not tied up yet", description: end.why });
+      }
     }
-  }, [telemetry.mp, telemetry.v, legDir, signedIn, tripReport]);
+  }, [telemetry.mp, telemetry.v, telemetry.pol, telemetry.track, legDir, signedIn, tripReport]);
+  const endHint = useRef("");
+  const showPaperRef = useRef(null);
 
   // Cars standing at their industries are equipment on the rails as well: each
   // stands at a milepost on its own track, so the train is held at them and
@@ -433,6 +444,8 @@ export default function Game() {
     mp: telemetry.mp,
     onPickup: (stationKey, order) => {
       fileOrder(order);
+      // The order is opened as soon as it is taken off the hook.
+      showPaperRef.current?.("orders");
       toast({ title: `Train order No. ${order.no} picked up at ${STATIONS[stationKey].name}`, description: order.lines.join(" ") });
       base44.analytics.track({ eventName: "railroad_train_order", properties: { form: "work", station: order.stationKey } });
     },
@@ -621,6 +634,10 @@ export default function Game() {
       scoringRef.current?.fine?.(UNDONE_POINTS, `${u.car} ${u.why}`, "undone");
       setOutPoints.current -= UNDONE_POINTS;
     });
+    yard.leftAttached().forEach((u) => {
+      scoringRef.current?.fine?.(ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone");
+      setOutPoints.current -= ATTACHED_POINTS;
+    });
     const final = score + setOutPoints.current;
     const at = new Date();
     setPaused(true);
@@ -765,10 +782,11 @@ export default function Game() {
         return;
       }
       const dir = look * (telemetry.pol || 1);
-      const next = nextTurnout({ track: telemetry.track, mp: telemetry.mp, dir });
+      // A switch the train is standing on is passed over for the next one beyond.
+      const next = nextTurnout({ track: telemetry.track, mp: telemetry.mp, dir }, (id) => fouled.has(id));
       if (next) throwTurnout(next.id, next.courses[hand]);
     },
-    [view, telemetry.pol, telemetry.track, telemetry.mp, throwTurnout, toast]
+    [view, telemetry.pol, telemetry.track, telemetry.mp, throwTurnout, toast, fouled]
   );
 
   // Cutting at a coupler sets free the piece away from the engine — everything
@@ -885,6 +903,7 @@ export default function Game() {
     setDocView(id);
   };
   const togglePaper = (id) => showPaper(openPaper() === id ? null : id);
+  showPaperRef.current = showPaper;
   const cycleDocument = (d) => {
     const at = PAD_DOCS.indexOf(openPaper());
     if (at < 0) return;
@@ -1041,6 +1060,11 @@ export default function Game() {
         orders={orders}
         crewName={crewName}
       />
+
+      {/* The crew strip stays in view under any full-size paper. */}
+      {PAD_DOCS.includes(docView) && (
+        <CrewStrip units={placed.filter((u) => u.attached)} picked={drawbars.find((d) => d.key === couplerKey)?.pair} />
+      )}
 
       {/* The papers opened from the foot of the plan, laid over the whole stage. */}
       <PlanDocumentViewer

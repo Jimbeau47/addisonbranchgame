@@ -18,9 +18,13 @@ import {
   createWorkExtra,
   createOrderWatch,
   pickedUpAt,
-  clearRoom
+  clearRoom,
+  travelMinutes
 } from "@/lib/workExtra";
 import { STATIONS } from "@/data/branch";
+
+// The longest an extra may hold the regular, in real seconds.
+const MAX_HOLD_REAL_S = 6 * 60;
 import { scheduledMinutes } from "@/data/scoring";
 import { BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 
@@ -74,6 +78,16 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
   }
 
   // The regular's schedule after the meet: the timetable plus the time held.
+  // How long the extra still needs to reach the meeting station, in real seconds.
+  let heldReal = 0;
+  function etaReal(scale) {
+    if (!extra?.state || !plan) return 0;
+    const st = STATIONS[plan.stationKey];
+    if (extra.state.phase === "waiting") return Infinity;
+    const minutes = travelMinutes(extra.state.head, st.mp);
+    return (minutes * 60) / Math.max(1e-6, scale);
+  }
+
   function runLate(credit, clock) {
     const stops = legStops(leg);
     const from = stops.indexOf(plan.stationKey);
@@ -110,8 +124,17 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
       return !!(current && current.picked && plan && plan.stationKey === key && watch && !watch.watch.released);
     },
     // The extra runs with the clock.
-    run(seconds, clock, regular) {
+    // `real` is the real seconds this step took (seconds / the rate of time).
+    run(seconds, clock, regular, real = seconds) {
       if (!extra) return { notes: [], sounds: [] };
+      // While the regular stands held for the extra, the extra is brought up so
+      // the hold never runs past six real minutes.
+      if (watch?.watch?.held && !watch.watch.released) {
+        heldReal += real;
+        const scale = real > 0 ? seconds / real : 1;
+        const left = MAX_HOLD_REAL_S - heldReal - 60;
+        if (extra.hurry && left < etaReal(scale)) extra.hurry(Math.max(0, left), scale, regular);
+      } else if (!watch?.watch?.held) heldReal = 0;
       extra.step(seconds, clock, regular);
       return { notes: extra.state.notes, sounds: extra.state.sounds };
     },

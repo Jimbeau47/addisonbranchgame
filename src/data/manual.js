@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.3";
-export const MANUAL_REVISED = "14 December 2026";
+export const MANUAL_RELEASE = "1.4";
+export const MANUAL_REVISED = "15 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.4",
+    date: "15 December 2026",
+    note:
+      "New trip endings: westbound, only the engine, combine and caboose go to the end of track; eastbound, the interchange cars are spotted on the team track and the train ties up at MP 0.0 turned to face west. One-car spots and the empties in the way, cars still coupled at the end, the longer Rutland main and team track at Leicester Junction, a farm crossing between each pair of stations, meet orders that hold until the extra is clear and open themselves when picked up, the extra's 7 mph yard and 10 mph bridge limits and its six-minute hold, switches beyond the one the train stands on, and the crew strip kept in view under the papers."
+  },
   {
     release: "1.3",
     date: "14 December 2026",
@@ -394,7 +400,8 @@ export const MANUAL_PARTS = [
               "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
               "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost.",
               "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
-              "A car left at the wrong station is not delivered; it has to be picked up again."
+              "A car left at the wrong station is not delivered; it has to be picked up again.",
+              "The Leicester Junction coal shed, Orwell Feed, and the Hough's Crossing creamery and coal shed each have room to unload just one car. If an empty is standing on the spot when a car arrives for it (the draw at the start of the trip decides), the empty must be pulled out of the way and carried to the end of the trip: set out on any track at Larrabee's Point westbound, or spotted on the team track with the interchange cars eastbound."
             ]
           },
           {
@@ -510,20 +517,19 @@ export const MANUAL_PARTS = [
             t: "table",
             head: ["The order says", "What you do"],
             rows: [
-              ["Hold on main track at a station until a time", "Stand wholly on the main between the passing track's switches, and do not leave before the hour named."],
-              ["Hold on siding at a station until a time", "Head in and stand wholly on the passing track, and do not leave before the hour named."],
-              ["Hold on main track or siding until Work Extra 74 has passed", "Stand on the track named until the whole work extra has gone by you."]
+              ["No. 457 hold on main track at Orwell until Work Extra 74 South is clear.", "Stand wholly on the main between the passing track's switches until the whole work extra has gone by you."],
+              ["No. 457 hold on siding at Orwell until Work Extra 74 South is clear.", "Head in and stand wholly on the passing track until the whole work extra has gone by you."]
             ]
           },
           {
             t: "p",
             text:
-              "The work extra runs itself, at 15 mph inside yard limits and 20 mph on the line. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock."
+              "Every meet order names the station, the track, and holds you until the extra is clear. The work extra runs itself, at 7 mph inside yard limits, 10 mph over the Shoreham covered bridge and 20 mph on the line. It never holds you more than six real minutes: the dispatcher brings it up the line, out of your sight, to keep to that. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock."
           },
           {
             t: "ul",
             items: [
-              "Orders are picked up off the hook as the engine passes the station, on the main, a siding or a spur.",
+              "Orders are picked up off the hook as the engine passes a station where one is in effect, on the main, a siding or a spur, and the order book opens by itself to show it.",
               "Orders are fluid. If the meet can no longer be kept as ordered (you have gone by the meeting station without the order, cannot get there by the time named, or your train is too long for the track named), the dispatcher annuls it and hangs a new order at the next station ahead.",
               "Once the meet is made, the time you were held past the timetable is given to you as a run-late order, with your new time at every station still ahead. Arrivals are scored against those times."
             ]
@@ -566,7 +572,17 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "A westbound trip is complete when the train has arrived at Larrabee's Point and touched the end of track at MP 13.49; an eastbound trip when it has arrived at Leicester Junction. Completing a trip opens the crew logbook and pauses the game until it is closed."
+              "A westbound trip is complete when the engine, combine and caboose go to the end of track at MP 13.49 at Larrabee's Point. Every car should have been set out by then: each freight car still coupled to the train there costs 10 points.",
+              },
+              {
+                t: "p",
+                text:
+              "An eastbound trip is complete when the cars for the Rutland interchange have been spotted on the team track (T) and the engine, combine and caboose stand at MP 0.0, turned on the wye to face west for the next trip. Any other car still coupled there costs 10 points. Until then, stopping at MP 0.0 tells you what is still to be done.",
+              },
+              {
+                t: "p",
+                text:
+              "Completing a trip opens the crew logbook and pauses the game until it is closed. A new trip always starts afresh: a new draw of cars, with nothing left over from the last one."
           },
           {
             t: "p",

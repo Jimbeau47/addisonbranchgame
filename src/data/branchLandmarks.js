@@ -12,7 +12,15 @@ import { SIDE_TRACKS } from "@/data/branchSideTracks";
 // the same trace (December 2026); farm tracks and private drives are left out.
 // This one list is the only place a crossing is set: the line view, the station
 // views, the track schematic and the whistle scoring all read it.
+// The public roads, and one farm crossing between each pair of stations: a dirt
+// lane over the line for the trucks and tractors of the farm beside it, with its
+// whistle posts like any other crossing.
 export const CROSSINGS = [
+  { mp: 0.85, name: "Farm crossing", farm: true },
+  { mp: 3.85, name: "Farm crossing", farm: true },
+  { mp: 6.85, name: "Farm crossing", farm: true },
+  { mp: 8.8, name: "Farm crossing", farm: true },
+  { mp: 11.9, name: "Farm crossing", farm: true },
   { mp: 1.6, name: "Leicester-Whiting Road" },
   { mp: 2.124, name: "Walker Road" },
   { mp: 2.941, name: "South Main Street" },
@@ -26,7 +34,7 @@ export const CROSSINGS = [
   { mp: 10.564, name: "Vermont Route 73" },
   { mp: 13.24, name: "Vermont Route 73" },
   { mp: 13.321, name: "Hanson Road" }
-];
+].sort((a, b) => a.mp - b.mp);
 
 // The mileposts alone, for whatever only needs to know where a road crosses.
 export const ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);

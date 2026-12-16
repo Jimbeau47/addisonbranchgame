@@ -57,7 +57,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
       const s = stateRef.current;
       const c = live.current;
       if (s && s.d.extra && c.running) {
-        const said = s.d.run(dt * c.timeScale, c.clock, { units: c.train, mph: c.mph, others: c.others });
+        const said = s.d.run(dt * c.timeScale, c.clock, { units: c.train, mph: c.mph, others: c.others }, dt);
         said.notes.forEach((n) => c.onNote?.(n));
         said.sounds.forEach((n) => c.onSound?.(n));
         acc += dt;

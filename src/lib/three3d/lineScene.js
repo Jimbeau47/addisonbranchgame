@@ -13,7 +13,17 @@ import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
 import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP } from "@/data/junctionYard";
+import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP, ML_X } from "@/data/junctionYard";
+
+// Where the Rutland main line crosses the branch's milepost axis at Leicester
+// Junction, and points along it (and the team track beside it) out past both
+// ends of their rails, for keeping the ground level and the woods clear.
+const RUTLAND_MP = STATIONS.leicester.mp - ML_X / 5280;
+function rutlandLine() {
+  const out = [];
+  for (let dy = -1450; dy <= 1300; dy += 150) out.push(world(RUTLAND_MP, dy, false));
+  return out;
+}
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
 import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
@@ -611,6 +621,7 @@ function treeSpots(mp0, mp1) {
     if (Math.abs(lat) < 34) return false;
     if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) return false;
     if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) return false;
+    if (Math.abs(mp - RUTLAND_MP) < 70 / FT && Math.abs(lat) < 1900) return false;
     return !CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.007);
   };
   const add = (r, mp, lat, tall, firShare = 0.1, brush = 0) => {
@@ -667,6 +678,8 @@ function plantTrees(chunk, mp0, mp1) {
       if (mp < LINE_START - 0.2 || mp > LINE_END - 0.02) continue;
       if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) continue;
       if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) continue;
+      // the Rutland main and the team track, running north and south off the junction
+      if (Math.abs(mp - RUTLAND_MP) < 70 / FT && Math.abs(lat) < 1900) continue;
       if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.012)) continue;
       const p = world(mp, lat, false);
       if (kind < 0.62) {
@@ -1053,7 +1066,9 @@ export function buildLine() {
     const pts = [];
     for (let lat = -900; lat <= 900; lat += 30) pts.push(world(c.mp, lat, false));
     level.push(...pts);
-    const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), mat(0xb7a98a));
+    // a farm crossing is a narrow dirt lane, a public road a wider gravel one
+    const half = c.farm ? 6 : 10;
+    const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-half, GROUND_Y + 0.12], [half, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), mat(c.farm ? 0x8d7652 : 0xb7a98a));
     // the sweep's across-direction is square to the road, which runs across the line
     road.receiveShadow = true;
     fixed.add(road);
@@ -1119,13 +1134,16 @@ export function buildLine() {
       // the station grounds level with the rails, the junction's the widest
       flats: [
         ...Object.keys(STATIONS).map((k) => ({ ...world(STATIONS[k].mp, 0, false), r: k === "leicester" ? 520 : 360 })),
-        ...spurFlats()
+        ...spurFlats(),
+        ...rutlandLine().map((p) => ({ ...p, r: 110 }))
       ],
       bridge: { mp0: LEMON_FAIR.bridgeFrom, mp1: LEMON_FAIR.bridgeTo }
     });
     // stations and farmsteads stand in the open
     const open = Object.values(STATIONS).map((st) => ({ ...world(st.mp, 0, false), r: 650 }));
     farmsteads.forEach((f) => open.push({ x: f.x, z: f.z, r: 170 }));
+    // the Rutland main and the team track, out to the end of their rails
+    rutlandLine().forEach((p) => open.push({ ...p, r: 120 }));
     hills = paintedTerrain({ flatPts: flat, groundY: GROUND_Y, ground, strip: { mp0: LINE_START, mp1: LINE_END, at: CROSSINGS.map((c) => c.mp) }, open, nearLine });
     root.add(hills);
     groundAt = hills.userData.heightAt;
@@ -1358,10 +1376,11 @@ export function buildLine() {
   // up in its own lane a few lengths back from the rails.
   CROSSINGS.forEach((c, i) => {
     const r = seeded((i + 1) * 104729 + 118785);
-    if (r() > 0.5) return;
+    if (r() > (c.farm ? 0.7 : 0.5)) return;
     const side = r() < 0.5 ? 1 : -1;
     const pick = r();
-    const kind = pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
+    // the farm lanes see the farm's own trucks and tractors
+    const kind = c.farm ? (pick < 0.45 ? "pickup" : pick < 0.6 ? "milk" : "tractor") : pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
     const v =
       kind === "sedan"
         ? sedan(SEDAN_PAINTS[Math.floor(r() * SEDAN_PAINTS.length)])
