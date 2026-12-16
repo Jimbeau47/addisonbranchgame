@@ -432,6 +432,23 @@ export function createWorkExtra(plan) {
     return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
   }
 
+  // The meeting station's yard, and whether the regular's engine is in it.
+  const yardSpan = YARD_LIMIT_SPANS.find((y) => y.station === plan.stationKey);
+  function regularAtStation(regular) {
+    const engine = regular.units.find((u) => u.id === "loco");
+    return !!(engine && yardSpan && engine.mp > yardSpan.lo && engine.mp < yardSpan.hi);
+  }
+  // Nothing of the regular's (its train, or cars and cabin cars it has left
+  // standing) is on the rails the extra will use through the meeting station.
+  // Wherever else the crew has put it, on the passing track, a spur or the
+  // team track, the line is clear for the extra.
+  function routeClear(regular) {
+    if (!yardSpan) return false;
+    return ![...regular.units, ...(regular.others || [])].some(
+      (u) => (u.mp - state.head) * dir > 0 && u.mp > yardSpan.lo - 0.05 && u.mp < yardSpan.hi + 0.05 && (u.track || null) === trackAt(u.mp)
+    );
+  }
+
   // The meet is over once the regular has gone by the extra, or gone on past the
   // meeting station without holding there.
   function regularGoneBy(regular) {
@@ -451,8 +468,9 @@ export function createWorkExtra(plan) {
     if (!train.length) return null;
     const rear = Math.min(...train.map((u) => (u.mp - (dir * u.len) / 2 / FT) * dir)) * dir;
     if ((rear - state.head) * dir <= 0) return null;
-    // Standing in the clear at the meeting station for the extra to go by.
-    if (regularInClear(regular)) return null;
+    // Standing in the clear at the meeting station for the extra to go by, on
+    // the track named or anywhere else off the extra's line.
+    if (regularInClear(regular) || (regularAtStation(regular) && routeClear(regular))) return null;
     return rear;
   }
 
@@ -499,7 +517,7 @@ export function createWorkExtra(plan) {
       if (clockMinutes < plan.start.minutes) return state;
       state.phase = "running";
     }
-    if (!state.met && (regularInClear(regular) || regularGoneBy(regular))) state.met = true;
+    if (!state.met && (regularInClear(regular) || regularGoneBy(regular) || (regularAtStation(regular) && routeClear(regular)))) state.met = true;
 
     const room = roomFt(regular);
     const limit = speedAt(state.head);
@@ -516,6 +534,12 @@ export function createWorkExtra(plan) {
     const edge = st.mp - dir * 0.15;
     if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
     const standing = move < 0.01 && room < 5;
+    // The moment the extra comes up and has to stand for the regular, which is
+    // already at the meeting station and on the extra's line: waiting for it at
+    // the station, or held a block back from the station while following it.
+    state.fouledNow =
+      standing && !state.standing && state.phase === "running" && regularAtStation(regular) &&
+      ((!state.met && !state.block && Math.abs(state.head - holdAt) * FT < 30) || state.block?.waitingFor?.key === plan.stationKey);
     if (standing && !state.standing && state.phase === "running") {
       if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
       else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
@@ -523,6 +547,8 @@ export function createWorkExtra(plan) {
       else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
     }
     state.standing = standing;
+    // Standing at the meeting station waiting for the regular: it has arrived.
+    state.atMeet = standing && !state.met && !state.block && Math.abs(state.head - holdAt) * FT < 30;
     const tail = state.head - (dir * plan.extraFt) / FT;
     if (!state.cleared && (tail - (far + (dir * 0.02))) * dir > 0) {
       state.cleared = true;
@@ -615,10 +641,17 @@ export function createWorkExtra(plan) {
   return { plan, state, step, units, status, hurry };
 }
 
-// Keeps the regular to the order once it is in the book. step() answers with a
-// breach when the regular's engine goes past the meeting station's far switch
-// before it may: then the run takes the penalty and sets the train back at
-// placeFor(). `extra` is the running work extra, for when it has gone by.
+// Keeps the regular to the order once it is in the book. The order is broken
+// only two ways, and step() answers with which:
+//   "breach"  the engine, combine and caboose have all gone past the meeting
+//             station's yard limit on the side the extra comes from, before the
+//             order releases the train: the run takes the penalty and the train
+//             is set back at placeFor().
+//   "foul"    the extra comes up to the station and the regular, there ahead
+//             of it, is blocking the extra's line through the station.
+// Where the regular stands otherwise is the crew's business: past the passing
+// track's switch, on a spur, wherever, so long as the extra's line is clear.
+// `extra` is the running work extra.
 export function createOrderWatch(plan) {
   const legDir = plan.leg === "east" ? -1 : 1;
   const siding = SIDINGS[plan.stationKey];
@@ -629,35 +662,59 @@ export function createOrderWatch(plan) {
   // into the clear at the meeting station to being released. The timetable
   // allows it on every arrival after (the dispatcher held the train, not the
   // crew). It is set once, as the order releases the train.
-  const watch = { held: false, released: false, breaches: 0, heldAt: null, credit: null };
+  const watch = { held: false, released: false, breaches: 0, heldAt: null, credit: null, fouled: false };
+  // The yard limit on the side the extra comes from: the end of the station
+  // the regular leaves it by.
+  const span = YARD_LIMIT_SPANS.find((y) => y.station === plan.stationKey);
+  const limitMp = span ? (legDir > 0 ? span.hi : span.lo) : exitMp;
+  const crew = (units) => ["loco", "combine", "caboose"].map((id) => units.find((u) => u.id === id)).filter(Boolean);
+  // Every one of the engine, combine and caboose is beyond that yard limit.
+  const allBeyond = (units) => {
+    const c = crew(units);
+    return c.length > 0 && c.every((u) => (u.mp - limitMp) * legDir > 0);
+  };
+  let wasBeyond = false;
 
-  function inClear(regular) {
-    const train = regular.units.filter((u) => u.attached !== false);
-    if (!train.length || Math.abs(regular.mph) >= 1) return false;
-    if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
-    return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+  // Standing at the meeting station: the engine stopped inside its yard limits.
+  function standingAt(all, mph) {
+    const engine = all.find((u) => u.id === "loco");
+    return !!(engine && span && Math.abs(mph) < 1 && engine.mp > span.lo && engine.mp < span.hi);
   }
 
   // `regular`: { units, mph }; `prevMp`/`mp` the engine's milepost last frame and
-  // now; `clock` the branch clock. Answers true on a breach.
-  function step({ regular, prevMp, mp, clock, extra }) {
+  // now; `clock` the branch clock. Answers "breach", "foul" or false.
+  // `all` is every unit of the regular's, coupled or standing apart.
+  function step({ regular, all = regular.units, clock, extra }) {
     if (watch.done) return false;
-    if (inClear(regular)) {
+    if (standingAt(all, regular.mph)) {
       if (!watch.held) watch.heldAt = clock;
       watch.held = true;
     }
     if (!watch.released) {
       if (plan.until.minutes != null) watch.released = watch.held && clock >= plan.until.minutes;
-      else watch.released = watch.held && !!extra?.state.cleared;
+      else watch.released = !!extra?.state.cleared;
       if (watch.released) watch.credit = Math.max(0, Math.round(clock - (watch.heldAt ?? clock)));
     }
-    if (prevMp == null || !((prevMp - exitMp) * legDir < 0 && (mp - exitMp) * legDir >= 0)) return false;
+    const beyond = allBeyond(all);
+    const crossed = beyond && !wasBeyond;
+    wasBeyond = beyond;
     if (watch.released) {
-      watch.done = true;
+      if (beyond) watch.done = true;
       return false;
     }
-    watch.breaches += 1;
-    return true;
+    if (crossed) {
+      watch.breaches += 1;
+      return "breach";
+    }
+    // The moment the extra arrives, the regular is at the station and on the
+    // extra's line (the extra stands only for that: with its line clear it runs
+    // straight on). A regular still coming in when the extra is already
+    // standing has not fouled it. Once per order.
+    if (!watch.fouled && extra?.state.fouledNow) {
+      watch.fouled = true;
+      return "foul";
+    }
+    return false;
   }
 
   // Where the regular should be standing: its engine short of the exit switch,

@@ -66,6 +66,11 @@ final class Input {
         }
         GCController.controllers().forEach(attach)
         GCController.startWirelessControllerDiscovery {}
+        // Coming back to the game after time away, the controllers are taken up
+        // afresh, so none is left with its buttons unheard.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            GCController.controllers().forEach { self?.attach($0) }
+        }
         if let kb = GCKeyboard.coalesced { attachKeyboard(kb) }
         NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] note in
             if let kb = note.object as? GCKeyboard { self?.attachKeyboard(kb) }
@@ -115,21 +120,18 @@ final class Input {
     /// by tvOS? With a gamepad connected, a press counts as the Siri Remote's
     /// only if the remote itself was touched a moment before; anything else is
     /// the pad's echo, whichever stick or button made it.
+    ///
+    /// This holds even when the remote is not to be seen. After a long while
+    /// away (watching other programmes) the remote has gone to sleep and drops
+    /// out of the controller list, and the pad is the only thing in the crew's
+    /// hands. The game used to fall back then on guessing from the pad's sticks,
+    /// and every echo it missed (the brake stick, a quick flick, a stick that
+    /// had just come back to centre) was taken as the remote: a whistle, a new
+    /// view, a switch thrown, the throttle notched. Now nothing from the pad
+    /// gets through as the remote; the remote counts again once it is touched.
     func isEcho(_ type: UIPress.PressType) -> Bool {
         let hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
         if !hasPad { return false }
-        // Should the remote not show itself to the game, fall back on the pad:
-        // an echo is a press while any of its sticks or buttons is in use.
-        let hasRemote = GCController.controllers().contains { $0.extendedGamepad == nil && $0.microGamepad != nil }
-        if !hasRemote {
-            if gamepadEcho { return true }
-            return GCController.controllers().contains { c in
-                guard let g = c.extendedGamepad else { return false }
-                let sticks = [g.leftThumbstick, g.rightThumbstick, g.dpad]
-                return sticks.contains { abs($0.xAxis.value) > 0.2 || abs($0.yAxis.value) > 0.2 }
-                    || g.allButtons.contains { $0.isPressed }
-            }
-        }
         if Date().timeIntervalSince(remoteAt) <= 1.0 { return false }
         // Menu and Play/Pause need no touch first: a remote button held down now is real.
         let remoteDown = GCController.controllers().contains { c in
@@ -193,6 +195,7 @@ final class Input {
         // a gamepad's echoes.
         if c.extendedGamepad == nil, let m = c.microGamepad {
             m.valueChangedHandler = { [weak self] _, _ in self?.remoteAt = Date() }
+            c.physicalInputProfile.valueDidChangeHandler = { [weak self] _, _ in self?.remoteAt = Date() }
             return
         }
         guard let g = c.extendedGamepad else { return }
@@ -247,10 +250,14 @@ final class Input {
         g.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in
             if abs(x) > 0.3 || abs(y) > 0.3 { self?.padPressed = Date() }
         }
+        g.rightThumbstick.valueChangedHandler = { [weak self] _, x, y in
+            if abs(x) > 0.3 || abs(y) > 0.3 { self?.padPressed = Date() }
+        }
         // Any control the standard layout leaves out (the GameSir's M button) is
         // named in the console, so it can be given a job.
-        c.physicalInputProfile.valueDidChangeHandler = { profile, element in
+        c.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, element in
             guard let b = element as? GCControllerButtonInput, b.isPressed else { return }
+            self?.padPressed = Date()
             let known = Set([g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder,
                              g.leftTrigger, g.rightTrigger, g.buttonMenu, g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right]
                             .map { ObjectIdentifier($0) })

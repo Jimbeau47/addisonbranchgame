@@ -11,7 +11,9 @@ function formatClock(minutes) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "" }) {
+export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "", at = null }) {
+  // A card from Past scorecards carries the time its trip finished.
+  const finished = at != null;
   const isWest = direction !== "east";
   const rows = [...history].reverse();
   const summary = scoreSummary(history);
@@ -21,14 +23,15 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-neutral-900/90 p-4">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-            Active Run · {isWest ? "Westbound (LJ → LP)" : "Eastbound (LP → LJ)"}
+            {finished ? "Finished trip" : "Active Run"} · {isWest ? "Westbound (LJ → LP)" : "Eastbound (LP → LJ)"}
           </div>
           <div className="mt-0.5 text-xs text-neutral-400">
+            {finished && <>{name ? `${name} · ` : ""}{new Date(at).toLocaleString()} · </>}
             Opened at {START_SCORE} pts · {history.length} recorded {history.length === 1 ? "event" : "events"}
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[10px] uppercase tracking-widest text-neutral-400">Current Score</div>
+          <div className="text-[10px] uppercase tracking-widest text-neutral-400">{finished ? "Final Score" : "Current Score"}</div>
           <div className="font-serif text-3xl font-black tabular-nums text-amber-300">{score}</div>
         </div>
       </div>
@@ -38,16 +41,16 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
             {summary.map(([k, v]) => (
               <React.Fragment key={k}>
-                <dt className="text-neutral-400">{k}</dt>
-                <dd className="text-neutral-100">{v}</dd>
+                <dt className="text-[#6b5b45]">{k}</dt>
+                <dd className="font-semibold text-[#2e251e]">{v}</dd>
               </React.Fragment>
             ))}
           </dl>
         )}
         <button
           type="button"
-          onClick={() => printScorecard({ direction, score, history, name })}
-          className="rounded border border-amber-500/40 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/10"
+          onClick={() => printScorecard({ direction, score, history, name, ...(finished ? { at: new Date(at), finished: true } : {}) })}
+          className="rounded border border-[#7a4a10]/60 px-3 py-1.5 text-xs font-semibold text-[#7a4a10] hover:bg-[#7a4a10]/10"
         >
           Print or save as PDF
         </button>
@@ -55,7 +58,7 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
 
       {rows.length === 0 ? (
         <div className="rounded-lg border border-white/10 bg-neutral-900/50 p-6 text-center text-sm text-neutral-400">
-          No point events recorded yet on this run. Whistle for highway crossings, hold speed limits, couple at 5 mph or less, and spot the Combine or freight cars within ±20 ft.
+          {finished ? "No point events were recorded on this trip." : "No point events recorded yet on this run. Whistle for highway crossings, hold speed limits, couple at 5 mph or less, and spot the Combine or freight cars within ±20 ft."}
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-white/10 bg-neutral-900/70">

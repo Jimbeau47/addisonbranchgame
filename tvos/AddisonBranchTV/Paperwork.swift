@@ -10,12 +10,14 @@ import UIKit
 // centre opens it (on an order, takes it into the book), Play/Pause turns from
 // the order sheet to the book and back, Menu goes back and then closes.
 final class Paperwork: UIView {
-    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, pastCards, rulebook, maps, controls, logbook }
+    enum Page { case signIn, menu, timetable, orders, book, waybills, scorecard, pastCards, rulebook, maps, controls, logbook, abandon }
 
     private(set) var page: Page = .menu
     var isOpen: Bool { !isHidden }
     /// The crew closed the logbook: the next leg begins.
     var onLogbookClosed: (() -> Void)?
+    /// The crew has chosen to give up the run, unrecorded.
+    var onAbandon: (() -> Void)?
     /// The crew signed the page at Leicester Junction: the run may begin.
     var onSigned: (() -> Void)?
     /// The crew chose a new page: the game asks for their name.
@@ -29,7 +31,7 @@ final class Paperwork: UIView {
     private let hint = UILabel()
     private var menuIndex = 0
     private let menuItems: [(String, Page)] = [
-        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Past scorecards", .pastCards), ("Rulebook", .rulebook), ("Station maps", .maps), ("Controls", .controls)
+        ("Timetable", .timetable), ("Train orders", .orders), ("Waybills", .waybills), ("Scorecard", .scorecard), ("Past scorecards", .pastCards), ("Rulebook", .rulebook), ("Station maps", .maps), ("Controls", .controls), ("Abandon this run", .abandon)
     ]
     private var trip: [String: Any] = [:]
     /// The name picked on the sign-in page; one past the names is a new page.
@@ -180,6 +182,9 @@ final class Paperwork: UIView {
                 show(menuItems[menuIndex].1)
             case .orders: show(.book)
             case .logbook: closeLogbook()
+            case .abandon:
+                close()
+                onAbandon?()
             default: break
             }
         case .leftArrow, .rightArrow:
@@ -258,6 +263,13 @@ final class Paperwork: UIView {
         case .maps: mapsPage(text)
         case .controls: controlsPage(text)
         case .logbook: logbookPage(text)
+        case .abandon:
+            heading.text = "Abandon this run?"
+            let east = core.currentLeg() == "east"
+            add(text, "The run is given up and forgotten. Nothing is written in the logbook, and the score so far is thrown away.\n", size: 32, space: 24)
+            add(text, "A fresh \(east ? "eastbound run is made up at Larrabee's Point" : "westbound run is made up at Leicester Junction"), with a new draw of cars and new train orders, at the start of the timetable.\n", size: 32, space: 24)
+            add(text, "Click or A to abandon the run · Menu or B to go back", size: 30, bold: true, color: Paperwork.red, align: .center, space: 0)
+            hint.text = ""
         }
         body.attributedText = text
         scroll.setContentOffset(.zero, animated: false)

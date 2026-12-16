@@ -136,6 +136,8 @@ final class Core {
     static let nextLegKey = "nextLeg"
     func currentLeg() -> String { ab.invokeMethod("currentLeg", withArguments: [])?.toString() ?? "west" }
     func nextLeg() -> String { ab.invokeMethod("nextLeg", withArguments: [])?.toString() ?? "west" }
+    /// Gives up the run unrecorded and makes the same leg up afresh; returns "west" or "east".
+    func abandon() -> String { ab.invokeMethod("abandon", withArguments: [])?.toString() ?? "west" }
 
     /// The crew pulls the whistle cord; the score's watch reads where.
     func blowWhistle() { ab.invokeMethod("blowWhistle", withArguments: []) }

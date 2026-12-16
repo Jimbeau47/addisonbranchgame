@@ -30,6 +30,7 @@ import GameClock from "@/components/timetable/GameClock";
 import useGameClock from "@/hooks/useGameClock";
 import { OPENING_MINUTES } from "@/data/timetable";
 import DocumentsMenu from "@/components/orders/DocumentsMenu";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
 import useWorkExtra from "@/hooks/useWorkExtra";
@@ -45,6 +46,8 @@ import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
 import RulebookDocument from "@/components/documents/RulebookDocument";
 import StationMapsDocument from "@/components/documents/StationMapsDocument";
 import ScorecardDocument from "@/components/documents/ScorecardDocument";
+import PastScorecardsDocument from "@/components/documents/PastScorecardsDocument";
+import { keepScorecard } from "@/lib/pastScorecards";
 import { trainEnds } from "@/lib/scoreKeeper";
 import { ArrowLeft } from "lucide-react";
 import CrewStrip from "@/components/ops/CrewStrip";
@@ -99,6 +102,7 @@ export default function Game() {
     : savedNextLeg();
   const [legDir, setLegDir] = useState(initialDir);
   const [runReset, setRunReset] = useState(0);
+  const [abandonAsk, setAbandonAsk] = useState(false);
   // The cars on the branch and everything the engine does with them — coupling,
   // cutting, cuts left standing or rolling free, the set-outs judged — are worked
   // by the shared yard (src/lib/yard.js), the same rules the Apple TV runs. The
@@ -408,10 +412,13 @@ export default function Game() {
   const waiting = useMemo(() => equipment.slice(placed.length), [equipment, placed]);
 
   // The run's work extra and the train order that protects it. The order hangs
-  // on the hooks ahead until the train goes by one; the extra runs itself. Going
-  // out of the meeting station before the order allows costs 25 points, and the
-  // train is set back where it should be standing.
+  // on the hooks ahead until the train goes by one; the extra runs itself. The
+  // order is broken by blocking the extra's line when it arrives, or by running
+  // past the meeting station's yard limit toward it before the order allows.
   const train = useMemo(() => placed.filter((u) => u.attached), [placed]);
+  // Everything of the train's left standing, combine and caboose included, is
+  // in the extra's way as much as the cars at the industries.
+  const standing = useMemo(() => [...placed.filter((u) => !u.attached), ...waiting], [placed, waiting]);
   // The dispatcher, for the yard's events to ask whether a meet is still to be made.
   const workRef = useRef(null);
   // An order into the book as delivered to the crew.
@@ -439,8 +446,9 @@ export default function Game() {
     running: departed && !paused,
     timeScale,
     train,
+    placed,
     mph: telemetry.v,
-    others: waiting,
+    others: standing,
     mp: telemetry.mp,
     onPickup: (stationKey, order) => {
       fileOrder(order);
@@ -453,8 +461,12 @@ export default function Game() {
       const at = order.hungAt.map((k) => STATIONS[k].name).join(", ");
       toast({ title: `New train order No. ${order.no}${at ? ` at ${at}` : ""}`, description: "The meet as first ordered can no longer be kept. Pick up the new order as you go by." });
     },
+    onFoul: (station, extraName) => {
+      scoringRef.current?.add?.(-25, `Not in the clear at ${station} when ${extraName} arrived`);
+      toast({ title: `Not in the clear: −25`, description: `${extraName} has arrived at ${station}. Get into the clear on the track the order names.` });
+    },
     onBreach: (place, plan) => {
-      scoringRef.current?.add?.(-25, `Left ${plan.stationName} against train order`);
+      scoringRef.current?.add?.(-25, `Ran past the ${plan.stationName} yard limit against train order`);
       setThrottle(0);
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
@@ -663,6 +675,13 @@ export default function Game() {
     });
     base44.analytics.track({ eventName: "railroad_trip_complete", properties: { direction: dir, score: final } });
   };
+
+  // The finished trip's card is kept for Past scorecards once its last fines
+  // (cars left undone at the end of the line) are on the books.
+  useEffect(() => {
+    if (!tripReport) return;
+    keepScorecard({ at: tripReport.at, name: crewName, position: crewPosition, dir: tripReport.dir, score: tripReport.score, history: scoring.history });
+  }, [tripReport, scoring.history, crewName, crewPosition]);
 
   const closeTripReport = () => {
     const nextDir = tripReport?.dir === "west" ? "east" : "west";
@@ -959,9 +978,25 @@ export default function Game() {
             onWaybills={() => setWaybillsOpen(true)}
             onRulebook={() => setDocView("rulebook")}
             onScorecard={() => setDocView("scorecard")}
+            onPastScorecards={() => setDocView("pastCards")}
             onStationMaps={() => setDocView("maps")}
+            onAbandon={() => setAbandonAsk(true)}
             orderCount={orders.length}
           />
+          <AlertDialog open={abandonAsk} onOpenChange={setAbandonAsk}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Abandon this run?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The run is given up and forgotten: nothing is written in the logbook and the score so far is thrown away. A fresh {legDir === "east" ? "eastbound run is made up at Larrabee's Point" : "westbound run is made up at Leicester Junction"}, with a new draw of cars and new train orders.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep running</AlertDialogCancel>
+                <AlertDialogAction onClick={() => { completedRunRef.current = true; startNewRun(legDir); }}>Abandon the run</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </header>
 
@@ -1111,6 +1146,10 @@ export default function Game() {
 
       <PlanDocumentViewer open={docView === "scorecard"} title="Scorecard" subtitle="Running score & event log · Addison Branch" onClose={() => setDocView(null)}>
         <ScorecardDocument score={score} history={scoring.history} direction={legDir} name={crewName} />
+      </PlanDocumentViewer>
+
+      <PlanDocumentViewer open={docView === "pastCards"} title="Past scorecards" subtitle="Finished trips kept in this browser · Addison Branch" onClose={() => setDocView(null)}>
+        <PastScorecardsDocument />
       </PlanDocumentViewer>
 
       <TripLogbookDialog

@@ -193,6 +193,16 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.input.shut()
             self.flash(leg == "east" ? "Eastbound leg: LP to LJ" : "Westbound leg: LJ to LP")
         }
+        paperwork.onAbandon = { [weak self] in
+            guard let self else { return }
+            let leg = self.core.abandon()
+            self.rate = 1
+            self.input.setReverser(leg == "east" ? -1 : 1)
+            self.input.shut()
+            if self.crewOpen { self.toggleCrew() }
+            if self.paused { self.setPaused(false) }
+            self.flash(leg == "east" ? "Run abandoned · fresh eastbound run at LP" : "Run abandoned · fresh westbound run at LJ", for: 4)
+        }
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
         swipe.direction = .down
         view.addGestureRecognizer(swipe)
@@ -216,7 +226,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
         // A test run can open on a document: AB_DOCS=orders
         let pages: [String: Paperwork.Page] = ["menu": .menu, "timetable": .timetable, "orders": .orders,
-                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook, "maps": .maps, "controls": .controls]
+                                                 "book": .book, "waybills": .waybills, "scorecard": .scorecard, "rulebook": .rulebook, "maps": .maps, "controls": .controls, "abandon": .abandon]
         if let name = ProcessInfo.processInfo.environment["AB_DOCS"], let page = pages[name] {
             DispatchQueue.main.async { self.paperwork.open(page) }
         }

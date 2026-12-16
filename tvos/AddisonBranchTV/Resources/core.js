@@ -5408,6 +5408,15 @@ var AB = (function(exports) {
 			if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
 			return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
 		}
+		const yardSpan = YARD_LIMIT_SPANS.find((y) => y.station === plan.stationKey);
+		function regularAtStation(regular) {
+			const engine = regular.units.find((u) => u.id === "loco");
+			return !!(engine && yardSpan && engine.mp > yardSpan.lo && engine.mp < yardSpan.hi);
+		}
+		function routeClear(regular) {
+			if (!yardSpan) return false;
+			return ![...regular.units, ...regular.others || []].some((u) => (u.mp - state.head) * dir > 0 && u.mp > yardSpan.lo - .05 && u.mp < yardSpan.hi + .05 && (u.track || null) === trackAt(u.mp));
+		}
 		function regularGoneBy(regular) {
 			const engine = regular.units.find((u) => u.id === "loco") || regular.units[0];
 			if (!engine) return true;
@@ -5420,7 +5429,7 @@ var AB = (function(exports) {
 			if (!train.length) return null;
 			const rear = Math.min(...train.map((u) => (u.mp - dir * u.len / 2 / FT) * dir)) * dir;
 			if ((rear - state.head) * dir <= 0) return null;
-			if (regularInClear(regular)) return null;
+			if (regularInClear(regular) || regularAtStation(regular) && routeClear(regular)) return null;
 			return rear;
 		}
 		function roomFt(regular) {
@@ -5462,7 +5471,7 @@ var AB = (function(exports) {
 				if (clockMinutes < plan.start.minutes) return state;
 				state.phase = "running";
 			}
-			if (!state.met && (regularInClear(regular) || regularGoneBy(regular))) state.met = true;
+			if (!state.met && (regularInClear(regular) || regularGoneBy(regular) || regularAtStation(regular) && routeClear(regular))) state.met = true;
 			const room = roomFt(regular);
 			const limit = speedAt(state.head);
 			const fps = state.mph * 1.4667;
@@ -5477,6 +5486,7 @@ var AB = (function(exports) {
 			const edge = st.mp - dir * .15;
 			if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
 			const standing = move < .01 && room < 5;
+			state.fouledNow = standing && !state.standing && state.phase === "running" && regularAtStation(regular) && (!state.met && !state.block && Math.abs(state.head - holdAt) * FT < 30 || state.block?.waitingFor?.key === plan.stationKey);
 			if (standing && !state.standing && state.phase === "running") {
 				if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
 				else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
@@ -5484,6 +5494,7 @@ var AB = (function(exports) {
 				else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
 			}
 			state.standing = standing;
+			state.atMeet = standing && !state.met && !state.block && Math.abs(state.head - holdAt) * FT < 30;
 			const tail = state.head - dir * plan.extraFt / FT;
 			if (!state.cleared && (tail - (far + dir * .02)) * dir > 0) {
 				state.cleared = true;
@@ -5577,32 +5588,52 @@ var AB = (function(exports) {
 			released: false,
 			breaches: 0,
 			heldAt: null,
-			credit: null
+			credit: null,
+			fouled: false
 		};
-		function inClear(regular) {
-			const train = regular.units.filter((u) => u.attached !== false);
-			if (!train.length || Math.abs(regular.mph) >= 1) return false;
-			if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
-			return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+		const span = YARD_LIMIT_SPANS.find((y) => y.station === plan.stationKey);
+		const limitMp = span ? legDir > 0 ? span.hi : span.lo : exitMp;
+		const crew = (units) => [
+			"loco",
+			"combine",
+			"caboose"
+		].map((id) => units.find((u) => u.id === id)).filter(Boolean);
+		const allBeyond = (units) => {
+			const c = crew(units);
+			return c.length > 0 && c.every((u) => (u.mp - limitMp) * legDir > 0);
+		};
+		let wasBeyond = false;
+		function standingAt(all, mph) {
+			const engine = all.find((u) => u.id === "loco");
+			return !!(engine && span && Math.abs(mph) < 1 && engine.mp > span.lo && engine.mp < span.hi);
 		}
-		function step({ regular, prevMp, mp, clock, extra }) {
+		function step({ regular, all = regular.units, clock, extra }) {
 			if (watch.done) return false;
-			if (inClear(regular)) {
+			if (standingAt(all, regular.mph)) {
 				if (!watch.held) watch.heldAt = clock;
 				watch.held = true;
 			}
 			if (!watch.released) {
 				if (plan.until.minutes != null) watch.released = watch.held && clock >= plan.until.minutes;
-				else watch.released = watch.held && !!extra?.state.cleared;
+				else watch.released = !!extra?.state.cleared;
 				if (watch.released) watch.credit = Math.max(0, Math.round(clock - (watch.heldAt ?? clock)));
 			}
-			if (prevMp == null || !((prevMp - exitMp) * legDir < 0 && (mp - exitMp) * legDir >= 0)) return false;
+			const beyond = allBeyond(all);
+			const crossed = beyond && !wasBeyond;
+			wasBeyond = beyond;
 			if (watch.released) {
-				watch.done = true;
+				if (beyond) watch.done = true;
 				return false;
 			}
-			watch.breaches += 1;
-			return true;
+			if (crossed) {
+				watch.breaches += 1;
+				return "breach";
+			}
+			if (!watch.fouled && extra?.state.fouledNow) {
+				watch.fouled = true;
+				return "foul";
+			}
+			return false;
 		}
 		function placeFor() {
 			return {
@@ -5764,7 +5795,7 @@ var AB = (function(exports) {
 					sounds: extra.state.sounds
 				};
 			},
-			observe({ prevMp, mp, clock, train, mph, regularFt, cars: nowCars }) {
+			observe({ prevMp, mp, clock, train, all, mph, regularFt, cars: nowCars }) {
 				const out = [];
 				if (!extra || prevMp == null) return out;
 				orders.forEach((o) => {
@@ -5809,18 +5840,23 @@ var AB = (function(exports) {
 						});
 					}
 				}
-				if (current.picked && watch.step({
+				const broke = current.picked && watch.step({
 					regular: {
 						units: train,
 						mph
 					},
-					prevMp,
-					mp,
+					all: all || train,
 					clock,
 					extra
-				})) out.push({
+				});
+				if (broke === "breach") out.push({
 					kind: "breach",
 					place: watch.placeFor()
+				});
+				else if (broke === "foul") out.push({
+					kind: "foul",
+					place: plan.stationName,
+					extra: plan.extraName
 				});
 				if (watch.watch.credit != null && !credited) {
 					credited = true;
@@ -5879,7 +5915,7 @@ var AB = (function(exports) {
 		[10, "Each time the engine or the end of the train runs into a switch set against the move, or the end of a track."],
 		[10, "Failure to maintain speed of 25 mph or less on the line between yard limits (20 mph when shoving)."],
 		[10, "Exceed 10 mph on the Shoreham covered bridge."],
-		[25, "Leaving a meeting station before the train order releases the train."],
+		[25, "Breaking a train order: at the meeting station and blocking the Extra's line when the Extra arrives, or the engine, combine and caboose all running past that station's yard limit on the side the Extra comes from before the order releases the train. Standing anywhere else at the station off the Extra's line (past the siding, on a spur) is no breach."],
 		[25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first)."],
 		[25, "Spotting a car at a meeting station before the meet is complete: the order is fulfilled first."],
 		[25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."],
@@ -5893,6 +5929,7 @@ var AB = (function(exports) {
 		"Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
 		"The LJ coal shed, OR Feed, and the HC creamery and coal shed have room for one car. If an empty stands on the spot when a load arrives (decided at random at the start of the game), the empty must be carried to the end of the trip: set out on any LP track westbound, or spotted on T eastbound.",
 		"Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
+		"A run can be given up at any time with Abandon this run, at the foot of the Documents list. Nothing is recorded, and a fresh run in the same direction is made up.",
 		"Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
 		"A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
 		"If a car of the train stands on a switch, the next switch beyond it in the direction of travel is the one the crew works.",
@@ -6549,6 +6586,7 @@ var AB = (function(exports) {
 			mp,
 			clock,
 			train,
+			all: yard.placed,
 			mph: sim.v,
 			regularFt: yard.consistFt() + 60,
 			cars: yard.cars
@@ -6562,7 +6600,7 @@ var AB = (function(exports) {
 				notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
 			} else if (e.kind === "breach") {
 				const place = e.place;
-				keeper.add(-25, `Left ${work.plan.stationName} against train order`);
+				keeper.add(-25, `Ran past the ${work.plan.stationName} yard limit against train order`);
 				const pol = place.dir;
 				sim.mp = place.mp;
 				sim.v = 0;
@@ -6586,6 +6624,9 @@ var AB = (function(exports) {
 				lastMp = sim.mp;
 				setBack = true;
 				notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+			} else if (e.kind === "foul") {
+				keeper.add(-25, `Not in the clear at ${e.place} when ${e.extra} arrived`);
+				notes.push(`Not in the clear: −25. ${e.extra} has arrived at ${e.place}. Get into the clear on the track the order names.`);
 			} else if (e.kind === "held" && e.minutes > 0) {
 				keeper.creditHeld(e.minutes);
 				if (e.order) {
@@ -6640,6 +6681,10 @@ var AB = (function(exports) {
 		history = [];
 		jumped.clear();
 		planWork();
+		return leg;
+	}
+	function abandon() {
+		init(0, leg);
 		return leg;
 	}
 	function scorecard() {
@@ -7031,6 +7076,7 @@ var AB = (function(exports) {
 	function rank(plays) {
 		return rankForPlays(plays);
 	}
+	exports.abandon = abandon;
 	exports.blowWhistle = blowWhistle;
 	exports.brakemanAt = brakemanAt;
 	exports.crew = crew;

@@ -337,7 +337,7 @@ function watchOrder(prev, mp) {
         pickedAtName: o.pickedAtName
       })
     );
-  work.observe({ prevMp: prev, mp, clock, train, mph: sim.v, regularFt: yard.consistFt() + 60, cars: yard.cars }).forEach((e) => {
+  work.observe({ prevMp: prev, mp, clock, train, all: yard.placed, mph: sim.v, regularFt: yard.consistFt() + 60, cars: yard.cars }).forEach((e) => {
     if (e.kind === "pickup") {
       file(e.order);
       openOrders = true;
@@ -347,7 +347,7 @@ function watchOrder(prev, mp) {
       notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
     } else if (e.kind === "breach") {
       const place = e.place;
-      keeper.add(-25, `Left ${work.plan.stationName} against train order`);
+      keeper.add(-25, `Ran past the ${work.plan.stationName} yard limit against train order`);
       const pol = place.dir;
       sim.mp = place.mp;
       sim.v = 0;
@@ -361,6 +361,9 @@ function watchOrder(prev, mp) {
       lastMp = sim.mp;
       setBack = true;
       notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+    } else if (e.kind === "foul") {
+      keeper.add(-25, `Not in the clear at ${e.place} when ${e.extra} arrived`);
+      notes.push(`Not in the clear: −25. ${e.extra} has arrived at ${e.place}. Get into the clear on the track the order names.`);
     } else if (e.kind === "held" && e.minutes > 0) {
       keeper.creditHeld(e.minutes);
       if (e.order) {
@@ -420,6 +423,14 @@ export function nextLeg() {
   history = [];
   jumped.clear();
   planWork();
+  return leg;
+}
+
+// The crew gives up the run: nothing is recorded, and the same leg is made up
+// afresh from the end of the line, with a new draw of cars and a new dispatcher's
+// plan, as if the game had just been opened.
+export function abandon() {
+  init(0, leg);
   return leg;
 }
 

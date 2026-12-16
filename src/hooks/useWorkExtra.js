@@ -15,10 +15,10 @@ import { createDispatcher } from "@/lib/dispatcher";
 // order still, and — once an order is in the book — `status`, a line saying
 // where the extra is, with `nearFt`, how far it is from the regular's engine.
 // `meetPending(key)` says whether a meet ordered at `key` is still to be made.
-export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, mph, others, mp, onPickup, onIssued, onBreach, onHeld, onNote, onSound }) {
+export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, placed, mph, others, mp, onPickup, onIssued, onBreach, onFoul, onHeld, onNote, onSound }) {
   const stateRef = useRef(null);
   const live = useRef({});
-  live.current = { clock, running, timeScale, train, mph, others, cars, regularFt, onPickup, onIssued, onBreach, onHeld, onNote, onSound };
+  live.current = { clock, running, timeScale, train, placed, mph, others, cars, regularFt, onPickup, onIssued, onBreach, onFoul, onHeld, onNote, onSound };
   const empty = { units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0 };
   const [snap, setSnap] = useState(empty);
 
@@ -81,14 +81,15 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
     const prev = s.lastMp;
     s.lastMp = mp;
     const c = live.current;
-    const events = s.d.observe({ prevMp: prev, mp, clock: c.clock, train: c.train, mph: c.mph, regularFt: c.regularFt, cars: c.cars });
+    const events = s.d.observe({ prevMp: prev, mp, clock: c.clock, train: c.train, all: c.placed, mph: c.mph, regularFt: c.regularFt, cars: c.cars });
     events.forEach((e) => {
       if (e.kind === "pickup") c.onPickup?.(e.at, e.order);
       else if (e.kind === "issued") c.onIssued?.(e.order, e.why);
       else if (e.kind === "breach") {
         s.lastMp = e.place.mp;
         c.onBreach?.(e.place, s.d.plan);
-      } else if (e.kind === "held") c.onHeld?.(e.minutes, s.d.plan, e.order);
+      } else if (e.kind === "foul") c.onFoul?.(e.place, e.extra);
+      else if (e.kind === "held") c.onHeld?.(e.minutes, s.d.plan, e.order);
     });
     if (events.length) publish();
   }, [mp, clock]);

@@ -142,9 +142,10 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     // or broken, new orders put out. Answers a list of events:
     //   { kind: "pickup", order, at }       an order taken off the hook at `at`
     //   { kind: "issued", order, why }      a new order hung at the stations ahead
-    //   { kind: "breach", place }           left the meeting station against it
+    //   { kind: "breach", place }           ran past the meeting station's yard limit against it
+    //   { kind: "foul", place, extra }      not in the clear when the extra arrived
     //   { kind: "held", minutes, order }    the meet made; `order` the run-late order
-    observe({ prevMp, mp, clock, train, mph, regularFt, cars: nowCars }) {
+    observe({ prevMp, mp, clock, train, all, mph, regularFt, cars: nowCars }) {
       const out = [];
       if (!extra || prevMp == null) return out;
       orders.forEach((o) => {
@@ -174,9 +175,9 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
           if (next) out.push({ kind: "issued", order: retarget(next, clock), why: trouble });
         }
       }
-      if (current.picked && watch.step({ regular: { units: train, mph }, prevMp, mp, clock, extra })) {
-        out.push({ kind: "breach", place: watch.placeFor() });
-      }
+      const broke = current.picked && watch.step({ regular: { units: train, mph }, all: all || train, clock, extra });
+      if (broke === "breach") out.push({ kind: "breach", place: watch.placeFor() });
+      else if (broke === "foul") out.push({ kind: "foul", place: plan.stationName, extra: plan.extraName });
       if (watch.watch.credit != null && !credited) {
         credited = true;
         // Only the delay past the timetable counts: a train in early would have

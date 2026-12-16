@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.4";
+export const MANUAL_RELEASE = "1.5";
 export const MANUAL_REVISED = "15 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.5",
+    date: "15 December 2026",
+    note:
+      "A train order is broken only by blocking the extra's line at the meeting station when it arrives, or by running the engine, combine and caboose past the meeting station's yard limit on the extra's side; going by the passing track's switch to back in is allowed. Abandon this run, at the foot of the Documents list, gives up a run unrecorded. Past scorecards, in the Documents list, keeps every finished trip's full scorecard on the website as well as the Apple TV."
+  },
   {
     release: "1.4",
     date: "15 December 2026",
@@ -537,7 +543,7 @@ export const MANUAL_PARTS = [
           {
             t: "note",
             text:
-              "Running out of the meeting station before the order releases you costs 25 points, and the train is set back where it should be standing, on the track the order names, to hold as the order says. The order comes before the waybills: spotting a car at the meeting station before the meet is complete costs 25 points."
+              "The order is broken only two ways, each costing 25 points. One: the extra arrives at the meeting station and finds you there, with your engine, cars, combine or caboose on the line it uses through the station. Two: before the order releases you, the engine, combine and caboose all run past the station's yard limit on the side the extra comes from; then the train is also set back where it should be standing, to hold as the order says. Where you stand otherwise is up to you: past the passing track, on a spur, anywhere off the extra's line. If you are still coming into the station when the extra is already waiting, that is no breach either. The order comes before the waybills: spotting a car at the meeting station before the meet is complete costs 25 points."
           }
         ]
       },
@@ -582,12 +588,17 @@ export const MANUAL_PARTS = [
               {
                 t: "p",
                 text:
-              "Completing a trip opens the crew logbook and pauses the game until it is closed. A new trip always starts afresh: a new draw of cars, with nothing left over from the last one."
+              "Completing a trip opens the crew logbook and pauses the game until it is closed. A new trip always starts afresh: a new draw of cars, with nothing left over from the last one.",
+              },
+              {
+                t: "p",
+                text:
+              "A run you do not want to finish can be given up with Abandon this run, at the foot of the Documents list (the Documents button on the website, View on a pad on the Apple TV). It asks once to be sure; then nothing is written in the logbook and a fresh run in the same direction is made up at the end of the line."
           },
           {
             t: "p",
             text:
-              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top; its Print or save button prints it or saves it as a PDF."
+              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top; its Print or save button prints it or saves it as a PDF. Every finished trip's scorecard is kept under Past scorecards in the Documents list, newest first: on the website in that browser, on the Apple TV on that set. Pick a trip to read its card again, print it or save it."
           }
         ]
       }
