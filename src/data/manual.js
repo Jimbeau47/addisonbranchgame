@@ -19,7 +19,7 @@ export const MANUAL_CHANGELOG = [
     release: "1.5",
     date: "15 December 2026",
     note:
-      "A train order is broken only by blocking the extra's line at the meeting station when it arrives, or by running the engine, combine and caboose past the meeting station's yard limit on the extra's side; going by the passing track's switch to back in is allowed. Abandon this run, at the foot of the Documents list, gives up a run unrecorded. Past scorecards, in the Documents list, keeps every finished trip's full scorecard on the website as well as the Apple TV."
+      "A train order is broken only by blocking the extra's line at the meeting station when it arrives, or by running the engine, combine and caboose past the meeting station's yard limit on the extra's side; going by the passing track's switch to back in is allowed. Abandon this run, at the foot of the Documents list, gives up a run unrecorded. Past scorecards, in the Documents list, keeps every finished trip's full scorecard on the website as well as the Apple TV. Hough's Crossing's west yard limit now stands beyond the end of its spur. A work extra that ends its run at Larrabee's Point ties up on the passing track clear of the main, turns, and leaves for Leicester Junction as soon as your train is in and off the main behind it."
   },
   {
     release: "1.4",
@@ -213,7 +213,7 @@ export const MANUAL_PARTS = [
           {
             t: "ul",
             items: [
-              "Every station has a YARD LIMIT board 0.05 mile out beyond its first switch at each end. Between its two boards the limit is 15 mph.",
+              "Every station has a YARD LIMIT board 0.05 mile out beyond its outermost track at each end: its last switch, or the end of a spur that runs on past it (at Hough's Crossing the board stands beyond the end of the creamery spur). The whole yard lies between its two boards, and between them the limit is 15 mph.",
               "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
               "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard. Shoving cars ahead of the engine, the limit on the line is 20 mph.",
               "The Shoreham covered bridge is 10 mph, with a 10 board on the engineer's side short of it each way.",
@@ -530,7 +530,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Every meet order names the station, the track, and holds you until the extra is clear. The work extra runs itself, at 7 mph inside yard limits, 10 mph over the Shoreham covered bridge and 20 mph on the line. It never holds you more than six real minutes: the dispatcher brings it up the line, out of your sight, to keep to that. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until you are in the clear on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock."
+              "Every meet order names the station, the track, and holds you until the extra is clear. The work extra runs itself, at 7 mph inside yard limits, 10 mph over the Shoreham covered bridge and 20 mph on the line. It never holds you more than six real minutes: the dispatcher brings it up the line, out of your sight, to keep to that. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until nothing of yours stands on its line through the station, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock. An extra that runs to Larrabee's Point ties up on the passing track there, clear of the main, and its engine is turned on the turntable. It waits for your train to come in, and leaves for Leicester Junction as soon as nothing of yours is on the main between it and the yard limit, leaving the passing track free for your work."
           },
           {
             t: "ul",

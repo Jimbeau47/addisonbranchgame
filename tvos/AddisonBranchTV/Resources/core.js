@@ -1610,7 +1610,7 @@ var AB = (function(exports) {
 		} : null;
 	}).filter(Boolean);
 	var YARD_SPANS = STATION_KEYS$2.map((key) => {
-		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? t.offOf ? [t.switchMp] : [t.switchMp, t.endMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
 		return mps.length ? {
 			key,
 			lo: Math.min(...mps),
@@ -5063,6 +5063,7 @@ var AB = (function(exports) {
 	var OFF_BRANCH_MP = TRACK_MIN_MP;
 	var LP = SIDINGS.larrabee;
 	var CLEAR_FT = 60;
+	var TURN_MINUTES = 8;
 	var STAND_OFF_FT = 150;
 	var DECEL = 1.2;
 	var ACCEL = .6;
@@ -5377,16 +5378,18 @@ var AB = (function(exports) {
 		}) || null;
 	}
 	function createWorkExtra(plan) {
-		const dir = plan.dir;
+		let dir = plan.dir;
 		const st = STATIONS[plan.stationKey];
 		const siding = SIDINGS[plan.stationKey];
 		const [lo, hi] = siding.switchMps;
-		const near = dir > 0 ? lo : hi;
-		const far = dir > 0 ? hi : lo;
+		const near = plan.dir > 0 ? lo : hi;
+		const far = plan.dir > 0 ? hi : lo;
 		const viaSiding = plan.extraTrack === "siding";
-		const holdAt = viaSiding ? far - dir * 80 / FT : near - dir * 200 / FT;
-		const endsAtLP = dir > 0;
-		const stopAt = endsAtLP ? LP.switchMps[1] - 30 / FT : OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+		const holdAt = viaSiding ? far - plan.dir * 80 / FT : near - plan.dir * 200 / FT;
+		const endsAtLP = plan.dir > 0;
+		const offBranch = OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+		let stopAt = endsAtLP ? LP.switchMps[1] - 100 / FT : offBranch;
+		const lpSpan = YARD_LIMIT_SPANS.find((y) => y.station === "larrabee");
 		const lens = plan.units.map((u) => unitLen(u.type));
 		const state = {
 			head: plan.start.mp,
@@ -5424,7 +5427,7 @@ var AB = (function(exports) {
 			return (engine.mp - far) * dir > .05;
 		}
 		function regularRearAhead(regular) {
-			if (plan.kind !== "pass") return null;
+			if (plan.kind !== "pass" || state.phase === "returning") return null;
 			const train = regular.units.filter((u) => u.attached !== false);
 			if (!train.length) return null;
 			const rear = Math.min(...train.map((u) => (u.mp - dir * u.len / 2 / FT) * dir)) * dir;
@@ -5460,10 +5463,36 @@ var AB = (function(exports) {
 			if (engine.mp >= lo && engine.mp <= hi) return 0;
 			return Math.min(Math.abs(engine.mp - lo), Math.abs(engine.mp - hi)) * FT;
 		}
+		function readyToReturn(clockMinutes, regular) {
+			if (!endsAtLP || !lpSpan || clockMinutes - state.tiedAt < TURN_MINUTES) return false;
+			const engine = regular.units.find((u) => u.id === "loco");
+			if (!engine || engine.mp <= lpSpan.lo) return false;
+			const east = state.head - plan.extraFt / FT;
+			return ![...regular.units, ...regular.others || []].some((u) => u.mp < east && u.mp > lpSpan.lo - .05 && (u.track || null) === trackAt(u.mp));
+		}
+		function turnAround() {
+			state.head -= plan.extraFt / FT;
+			dir = -1;
+			stopAt = offBranch;
+			state.phase = "returning";
+			state.met = true;
+			state.cleared = true;
+			state.standing = false;
+			state.block = null;
+			state.whistledFar = state.whistledBy = false;
+			state.notes.push(`${plan.extraName.replace(/ North$/, "")} has turned at Larrabee's Point and is leaving for Leicester Junction.`);
+			state.sounds.push("whistle-far");
+		}
 		function step(seconds, clockMinutes, regular) {
 			state.notes = [];
 			state.sounds = [];
-			if (state.phase === "gone" || state.phase === "done") {
+			if (state.phase === "done") {
+				state.nearFt = Infinity;
+				if (state.tiedAt == null) state.tiedAt = clockMinutes;
+				if (!readyToReturn(clockMinutes, regular)) return state;
+				turnAround();
+			}
+			if (state.phase === "gone") {
 				state.nearFt = Infinity;
 				return state;
 			}
@@ -5484,7 +5513,7 @@ var AB = (function(exports) {
 			state.head += dir * move / FT;
 			const word = `${plan.extraName}`;
 			const edge = st.mp - dir * .15;
-			if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
+			if (state.phase === "running" && (was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
 			const standing = move < .01 && room < 5;
 			state.fouledNow = standing && !state.standing && state.phase === "running" && regularAtStation(regular) && (!state.met && !state.block && Math.abs(state.head - holdAt) * FT < 30 || state.block?.waitingFor?.key === plan.stationKey);
 			if (standing && !state.standing && state.phase === "running") {
@@ -5501,12 +5530,13 @@ var AB = (function(exports) {
 				state.notes.push(`${word} has passed ${st.name}.`);
 			}
 			if (Math.abs(stopAt - state.head) * FT < 2) {
-				state.phase = endsAtLP ? "done" : "gone";
+				state.phase = dir > 0 ? "done" : "gone";
 				state.mph = 0;
+				if (state.phase === "done") state.tiedAt = clockMinutes;
 			}
 			const near = distanceFrom(regular);
 			const closing = near < state.nearFt;
-			if (state.phase === "running" && state.mph > 2 && closing) {
+			if ((state.phase === "running" || state.phase === "returning") && state.mph > 2 && closing) {
 				if (!state.whistledFar && near < 1300) {
 					state.whistledFar = true;
 					state.sounds.push("whistle-far");
@@ -5520,7 +5550,7 @@ var AB = (function(exports) {
 		}
 		function status(clockMinutes) {
 			const name = plan.extraName;
-			if (state.phase === "gone" || state.phase === "done") return null;
+			if (state.phase === "gone" || state.phase === "done" || state.phase === "returning") return null;
 			if (state.cleared) return `${name} has passed ${st.name}.`;
 			if (state.phase === "waiting") {
 				const from = dir < 0 ? "Larrabee's Point" : "Leicester Junction";

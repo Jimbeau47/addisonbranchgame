@@ -51,6 +51,8 @@ const LP = SIDINGS.larrabee;
 
 // The clearance kept between a standing train and a switch, or anything ahead.
 const CLEAR_FT = 60;
+// Game minutes to turn the extra's engine at Larrabee's Point and run it around.
+const TURN_MINUTES = 8;
 const STAND_OFF_FT = 150;
 // How hard the extra brakes and pulls, in ft/s/s.
 const DECEL = 1.2;
@@ -386,20 +388,24 @@ export function pickedUpAt(hungAt, prevMp, mp) {
 // lays its equipment on the rails as the regular's train is laid ({ id, type,
 // number, mp, track, pol, len }); only what is on the branch's rails is listed.
 export function createWorkExtra(plan) {
-  const dir = plan.dir;
+  // The way it runs: it turns at Larrabee's Point and comes back (see step()).
+  let dir = plan.dir;
   const st = STATIONS[plan.stationKey];
   const siding = SIDINGS[plan.stationKey];
   const [lo, hi] = siding.switchMps;
-  const near = dir > 0 ? lo : hi;
-  const far = dir > 0 ? hi : lo;
+  const near = plan.dir > 0 ? lo : hi;
+  const far = plan.dir > 0 ? hi : lo;
   const viaSiding = plan.extraTrack === "siding";
   // Where the extra waits until the regular is in the clear: on the main short of
   // the passing track, or inside the passing track short of its far switch.
-  const holdAt = viaSiding ? far - (dir * (CLEAR_FT + 20)) / FT : near - (dir * (CLEAR_FT + 140)) / FT;
-  // Where it ends: tied up on the passing track at Larrabee's Point, or off the
-  // branch onto the Rutland at Leicester Junction.
-  const endsAtLP = dir > 0;
-  const stopAt = endsAtLP ? LP.switchMps[1] - 30 / FT : OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+  const holdAt = viaSiding ? far - (plan.dir * (CLEAR_FT + 20)) / FT : near - (plan.dir * (CLEAR_FT + 140)) / FT;
+  // Where it ends: on the passing track at Larrabee's Point, its engine stood
+  // back clear of the far switch so nothing fouls the main, or off the branch
+  // onto the Rutland at Leicester Junction.
+  const endsAtLP = plan.dir > 0;
+  const offBranch = OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
+  let stopAt = endsAtLP ? LP.switchMps[1] - (CLEAR_FT + 40) / FT : offBranch;
+  const lpSpan = YARD_LIMIT_SPANS.find((y) => y.station === "larrabee");
 
   const lens = plan.units.map((u) => unitLen(u.type));
   const state = {
@@ -463,7 +469,7 @@ export function createWorkExtra(plan) {
   // The regular's rear, when it is on ahead of the extra going the same way:
   // the extra then follows it station by station.
   function regularRearAhead(regular) {
-    if (plan.kind !== "pass") return null;
+    if (plan.kind !== "pass" || state.phase === "returning") return null;
     const train = regular.units.filter((u) => u.attached !== false);
     if (!train.length) return null;
     const rear = Math.min(...train.map((u) => (u.mp - (dir * u.len) / 2 / FT) * dir)) * dir;
@@ -506,10 +512,47 @@ export function createWorkExtra(plan) {
     return Math.min(Math.abs(engine.mp - lo), Math.abs(engine.mp - hi)) * FT;
   }
 
+  // At Larrabee's Point the extra's engine is turned on the turntable and run
+  // around its train, which takes TURN_MINUTES. It then heads back to
+  // Leicester Junction as soon as the regular has come into Larrabee's Point
+  // and nothing of the regular's stands on the main (or the passing track)
+  // between the extra and the far yard limit. Until the regular is there it
+  // stays put, so it never meets it out on the line without orders.
+  function readyToReturn(clockMinutes, regular) {
+    if (!endsAtLP || !lpSpan || clockMinutes - state.tiedAt < TURN_MINUTES) return false;
+    const engine = regular.units.find((u) => u.id === "loco");
+    if (!engine || engine.mp <= lpSpan.lo) return false;
+    const east = state.head - plan.extraFt / FT;
+    return ![...regular.units, ...(regular.others || [])].some(
+      (u) => u.mp < east && u.mp > lpSpan.lo - 0.05 && (u.track || null) === trackAt(u.mp)
+    );
+  }
+
+  // Engine to the other end, facing Leicester Junction.
+  function turnAround() {
+    state.head -= plan.extraFt / FT;
+    dir = -1;
+    stopAt = offBranch;
+    state.phase = "returning";
+    state.met = true;
+    state.cleared = true;
+    state.standing = false;
+    state.block = null;
+    state.whistledFar = state.whistledBy = false;
+    state.notes.push(`${plan.extraName.replace(/ North$/, "")} has turned at Larrabee's Point and is leaving for Leicester Junction.`);
+    state.sounds.push("whistle-far");
+  }
+
   function step(seconds, clockMinutes, regular) {
     state.notes = [];
     state.sounds = [];
-    if (state.phase === "gone" || state.phase === "done") {
+    if (state.phase === "done") {
+      state.nearFt = Infinity;
+      if (state.tiedAt == null) state.tiedAt = clockMinutes;
+      if (!readyToReturn(clockMinutes, regular)) return state;
+      turnAround();
+    }
+    if (state.phase === "gone") {
       state.nearFt = Infinity;
       return state;
     }
@@ -532,7 +575,7 @@ export function createWorkExtra(plan) {
 
     const word = `${plan.extraName}`;
     const edge = st.mp - dir * 0.15;
-    if ((was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
+    if (state.phase === "running" && (was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
     const standing = move < 0.01 && room < 5;
     // The moment the extra comes up and has to stand for the regular, which is
     // already at the meeting station and on the extra's line: waiting for it at
@@ -555,14 +598,15 @@ export function createWorkExtra(plan) {
       state.notes.push(`${word} has passed ${st.name}.`);
     }
     if (Math.abs(stopAt - state.head) * FT < 2) {
-      state.phase = endsAtLP ? "done" : "gone";
+      state.phase = dir > 0 ? "done" : "gone";
       state.mph = 0;
+      if (state.phase === "done") state.tiedAt = clockMinutes;
     }
     // The extra whistles once as it comes up to the regular, and again as its
     // engine draws by it.
     const near = distanceFrom(regular);
     const closing = near < state.nearFt;
-    if (state.phase === "running" && state.mph > 2 && closing) {
+    if ((state.phase === "running" || state.phase === "returning") && state.mph > 2 && closing) {
       if (!state.whistledFar && near < 1300) {
         state.whistledFar = true;
         state.sounds.push("whistle-far");
@@ -579,7 +623,7 @@ export function createWorkExtra(plan) {
   // be by. Null once it has left the branch or tied up.
   function status(clockMinutes) {
     const name = plan.extraName;
-    if (state.phase === "gone" || state.phase === "done") return null;
+    if (state.phase === "gone" || state.phase === "done" || state.phase === "returning") return null;
     if (state.cleared) return `${name} has passed ${st.name}.`;
     if (state.phase === "waiting") {
       const from = dir < 0 ? "Larrabee's Point" : "Leicester Junction";

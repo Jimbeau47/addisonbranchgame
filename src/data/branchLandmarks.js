@@ -83,12 +83,14 @@ export const FIRST_SWITCHES = STATION_KEYS.map((key) => {
   return mps.length ? { key, name: STATIONS[key].name, mp: Math.min(...mps) } : null;
 }).filter(Boolean);
 
-// Each station's switches, outermost to outermost, so a board is never stood
-// among them.
+// Each station's trackage, outermost to outermost, so a board is never stood
+// among it: its switches, and the far end of a spur that leaves the main line
+// (Hough's Crossing's stub runs 850 ft west of its switch, so the yard runs to
+// its end). A lead off a siding (Leicester Junction's) is left out.
 const YARD_SPANS = STATION_KEYS.map((key) => {
-  const mps = SIDE_TRACKS.flatMap((t) => (t.kind === "spur" ? [t.switchMp] : t.switchMps)).filter(
-    (m) => nearestStationKey(m) === key
-  );
+  const mps = SIDE_TRACKS.flatMap((t) =>
+    t.kind === "spur" ? (t.offOf ? [t.switchMp] : [t.switchMp, t.endMp]) : t.switchMps
+  ).filter((m) => nearestStationKey(m) === key);
   return mps.length ? { key, lo: Math.min(...mps), hi: Math.max(...mps) } : null;
 }).filter(Boolean);
 

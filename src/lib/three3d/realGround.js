@@ -274,14 +274,19 @@ export function realGround({ track, grade, roads = [], river = [], yards = [], f
   const natural = (x, z, ref) => {
     const e = elevation(x, z);
     if (e < DEM.lake + 0.35) return lakeY - 6 - 10 * smooth(DEM.lake + 0.35, DEM.lake - 0.2, e);
-    const w = smooth(DEM.lake + 9, DEM.lake + 1, e);
+    // Only where the line itself has come down toward the shore (its grade
+    // within a few metres of the wharf's) is low ground measured from the shore.
+    // Up the line, a hollow that happens to lie near the lake's level stays a
+    // hollow beside the rails, instead of being stood up into a bank over them.
+    const shore = smooth(railEnd + 8, railEnd + 3, ref);
+    const w = shore * smooth(DEM.lake + 9, DEM.lake + 1, e);
     const h = RELIEF * (e - (ref * (1 - w) + railEnd * w)) * M;
     // Near the lake's level, never below the water: dry land stands at least its
     // own height over it. Inland, well above the lake, the land is measured from
     // the rails beside it alone — never from the grade down at the lake shore,
     // which would stand the whole valley hundreds of feet over the line.
     if (w <= 0) return h;
-    return Math.max(h, lakeY + 0.5 + RELIEF * (e - DEM.lake) * M);
+    return h + (Math.max(h, lakeY + 0.5 + RELIEF * (e - DEM.lake) * M) - h) * shore;
   };
   const nearOf = (x, z) => {
     const n = track.nearest(x, z);
