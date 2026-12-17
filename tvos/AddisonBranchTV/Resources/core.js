@@ -6308,7 +6308,7 @@ var AB = (function(exports) {
 	var NOTES = {
 		leicester: [
 			"Leicester Junction station stands beside the team track (T), 0.1 mile south of the wye's south switch. Westbound No. 457 is made up there, its caboose at the station; eastbound No. 458 ends there, the combine at the station and every car for the Rutland on T.",
-			"T and the Rutland main run a mile past the wye each way. Rutland freights pass on the main without warning: keep off it.",
+			"The Rutland main runs a mile past the wye each way, straight across the flats. T runs a mile north of the wye; to the south it passes the station and the road crossing and rejoins the main just short of the Rutland's bridge over the brook. Rutland freights pass on the main without warning: keep off it.",
 			"The siding south of the main line has a switch at each end. The lead to the coal shed leaves the siding at MP 0.11 and runs east to its end.",
 			"The lead's points face west, so a train moving east (an eastbound train coming home) meets them facing: the car for the coal shed must be ahead of the engine. Run around it on the siding, or turn the train on the wye.",
 			"A westbound train starting here meets the lead trailing: pull west clear of the switch and back the car in.",
@@ -6592,8 +6592,9 @@ var AB = (function(exports) {
 			});
 		});
 		const dside = (STATION_GROUNDS[key] || []).find((b) => b.kind === "depot")?.side === "south" ? 1 : -1;
-		const dx = key === "leicester" ? x(-430 / 5280) - 50 : x(st.mp);
-		const dy = key === "leicester" ? 320 : MAIN_Y + dside * 14;
+		const lj = key === "leicester";
+		const dx = lj ? x(-430 / 5280) - 50 : x(st.mp);
+		const dy = lj ? 292 : MAIN_Y + dside * 14;
 		box(dx - 40, dside > 0 ? dy : dy - 26, 80, 26, {
 			fill: MAP_BLUE,
 			stroke: MAP_BLUE
@@ -6603,7 +6604,11 @@ var AB = (function(exports) {
 			bold: true,
 			color: "#f4ecd8"
 		});
-		text(dx, dside > 0 ? dy + 46 : dy - 34, key === "leicester" ? "Station, on T" : `Station MP ${st.mp.toFixed(2)}`, {
+		if (lj) text(dx, dy - 8, "Station, on T", {
+			size: 13,
+			color: MAP_BLUE
+		});
+		else text(dx, dside > 0 ? dy + 46 : dy - 34, `Station MP ${st.mp.toFixed(2)}`, {
 			size: 13,
 			color: MAP_BLUE
 		});
