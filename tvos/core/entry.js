@@ -544,7 +544,7 @@ export function orderBook() {
 
 // The crew pulls the whistle cord: the watch reads where it was blown.
 export function blowWhistle() {
-  keeper.blowWhistle(branchMpOf(sim.track, sim.mp));
+  keeper.blowWhistle(branchMpOf(sim.track, sim.mp), rate);
 }
 
 export function startScore() {
@@ -598,7 +598,7 @@ function lookFrom(look, reverser) {
 const turnoutFor = (look, reverser) => {
   const at = lookFrom(look, reverser);
   // A switch the train itself stands on is passed over for the next one beyond.
-  return { at, t: nextTurnout({ track: at.track, mp: at.mp, dir: at.dir }, (id) => fouledSwitch(id)) };
+  return { at, t: nextTurnout({ track: at.track, mp: at.mp, dir: at.dir }, (id) => fouledSwitch(id), turnouts) };
 };
 
 // Equipment on the points: the switch cannot be thrown under it.

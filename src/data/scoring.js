@@ -56,6 +56,12 @@ export const ON_TIME_MINUTES = 5;
 // A whistle counts for a highway crossing if it is blown anywhere from 150 ft
 // short of the W sign that governs the approach up to the road itself.
 export const WHISTLE_GRACE_MP = 150 / 5280;
+// The crew's whistle recording is the whole crossing signal — long, long, short,
+// long — and runs this many seconds at the branch's own pace (a third of it at
+// 3×). A blow counts only once it has sounded right through before the leading
+// end reaches the road: one cut short by a fresh pull of the cord, or still
+// sounding as the train goes over, does not.
+export const WHISTLE_SECONDS = 22.7;
 // Further than this between two readings of the engine's milepost is not a move
 // over the rails — a new run being set up, or the train turned at the lake — so
 // no crossing is judged across it. It is set well clear of any real move: at 3×

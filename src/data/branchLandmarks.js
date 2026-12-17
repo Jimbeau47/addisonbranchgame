@@ -6,6 +6,7 @@
 // bridge, and the bumper where the rails end at Lake Champlain.
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
+import { WYE_N_BRANCH_MP } from "@/data/junctionYard";
 
 // Every public road the branch crosses at grade, by the milepost where the road
 // meets the traced right-of-way. Checked against OpenStreetMap's roads laid over
@@ -39,11 +40,13 @@ export const CROSSINGS = [
 // The mileposts alone, for whatever only needs to know where a road crosses.
 export const ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 
-// A whistle post stands this far ahead of the crossing it guards, on the
-// approach. A yard limit sign stands 0.05 mi out beyond the first switch at each
+// A whistle post stands a quarter mile ahead of the crossing it guards, on the
+// approach, room enough for the whole crossing signal at line speed. (Which
+// crossings inside a yard need one at all is still read from 0.15 mi out.) A yard limit sign stands 0.05 mi out beyond the first switch at each
 // end of a station, and a "15 MPH AHEAD" sign 0.15 mi out, warning the engineer
 // of the yard limit to come.
-export const WHISTLE_POST_OFFSET_MP = 0.15;
+export const WHISTLE_POST_OFFSET_MP = 0.25;
+const WHISTLE_NEED_MP = 0.15;
 export const YARD_LIMIT_OFFSET_MP = 0.05;
 export const SLOW_AHEAD_OFFSET_MP = 0.15;
 // A whistle post that would fall among a station's switches is set back this far
@@ -122,6 +125,11 @@ export const YARD_LIMITS = YARD_SPANS.flatMap((s) => [
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3) },
   { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3) }
 ]).filter((y) => y.mp < LAKE_END_MP - 0.02);
+// Leicester Junction's east board would stand on the team track itself, where the
+// branch runs into the wye; every rail beyond it lies inside the junction's yard
+// limits anyway, so no train ever passes it coming in. It closes the yard but no
+// board is put up for it.
+export const shownYardBoard = (y) => !(y.station === "leicester" && y.mp < 0);
 // Each station's yard limits as a stretch of line, from its sign at one end to
 // its sign at the other. A yard with a sign at one end only (Larrabee's Point,
 // closed by the bumper at the lake) runs from that sign to the end of the rails.
@@ -172,18 +180,25 @@ export const branchMpOf = (track, mp) => (onJunctionTrack(track) ? LJ_YARD_MP : 
 // Where the whistle post for a train running `dir` (+1 westbound, rising
 // mileposts; -1 eastbound) would naturally stand: 0.15 mi ahead of the crossing
 // on that train's approach.
-const naturalPost = (crossingMp, dir) => crossingMp - dir * WHISTLE_POST_OFFSET_MP;
+const naturalPost = (crossingMp, dir, offset = WHISTLE_POST_OFFSET_MP) => crossingMp - dir * offset;
 
 // The yard limits a milepost lies inside, or null.
 const spanAt = (mp) => YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi) || null;
 
 // A whistle post never stands inside any yard limits. One that would fall inside
-// a yard is set back on the approach to just outside that yard's limit board,
-// and never on another road.
+// a yard is brought up to just outside that yard's limit board on the road's
+// side — the crew whistles once out of the yard — unless the crossing is in that
+// yard itself, when it is set back to the board on the approach. Never on
+// another road.
 function postAhead(crossingMp, dir) {
   let mp = naturalPost(crossingMp, dir);
   const yard = spanAt(mp);
-  if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+  if (yard) {
+    const inSame = crossingMp > yard.lo && crossingMp < yard.hi;
+    mp = inSame
+      ? (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP
+      : (dir > 0 ? yard.hi : yard.lo) + dir * POST_SWITCH_CLEAR_MP;
+  }
   mp = clearOfRoads(mp, -dir);
   return Math.max(0, Math.min(LAKE_END_MP, mp));
 }
@@ -195,7 +210,7 @@ function postAhead(crossingMp, dir) {
 export function needsWhistle(crossingMp, dir) {
   const yard = spanAt(crossingMp);
   if (!yard) return true;
-  const post = naturalPost(crossingMp, dir);
+  const post = naturalPost(crossingMp, dir, WHISTLE_NEED_MP);
   return post <= yard.lo || post >= yard.hi;
 }
 
@@ -237,12 +252,19 @@ export function onCoveredBridge(mp) {
 // Every speed sign on the branch. Each governs the trains running one way
 // (`dir` +1 westbound, -1 eastbound) and stands on their engineer's side:
 //   "15 AHEAD"  0.15 mi out from a station's first switch, on the approach
-//   "25"        where the line limit starts again, leaving a yard or the bridge
+//   "25"        where the line limit starts again, leaving a yard or the bridge;
+//               out of a yard it stands a whole train's length past the yard
+//               limit board, since the yard's 15 holds until the caboose is by
 //   "10"        0.05 mi short of the covered bridge, each way
 // A 25 is not put up where a lower limit comes first: leaving Shoreham westbound
 // the bridge's 10 governs, and coming off the bridge eastbound the yard's.
 const BRIDGE_SIGN_OFFSET_MP = 0.05;
 const PAST_SIGN_MP = 0.01;
+// The longest train the branch runs (engine, combine, caboose and eleven cars),
+// with a little to spare: a 25 board out of a yard stands this far past the
+// yard limit board, so the whole train is clear of the yard when the engine
+// reaches it.
+export const TRAIN_CLEAR_MP = 700 / 5280;
 export const SPEED_SIGNS = (() => {
   const out = [];
   const bridge = [LEMON_FAIR.bridgeFrom, LEMON_FAIR.bridgeTo];
@@ -262,11 +284,11 @@ export const SPEED_SIGNS = (() => {
     const lims = YARD_LIMITS.filter((y) => y.station === s.key).map((y) => y.mp);
     if (i < YARD_SPANS.length - 1 && lims.length > 1) {
       const mp = Math.max(...lims) + PAST_SIGN_MP;
-      if (!lowerAhead(mp, 1)) out.push({ dir: 1, mp: clearOfRoads(mp, 1), text: "25" });
+      if (!lowerAhead(mp, 1)) out.push({ dir: 1, mp, text: "25" });
     }
     if (i > 0) {
       const mp = Math.min(...lims) - PAST_SIGN_MP;
-      if (!lowerAhead(mp, -1)) out.push({ dir: -1, mp: clearOfRoads(mp, -1), text: "25" });
+      if (!lowerAhead(mp, -1)) out.push({ dir: -1, mp, text: "25" });
     }
   });
   // A 10 board that would stand on top of a yard limit board is set just past it,
@@ -282,6 +304,25 @@ export const SPEED_SIGNS = (() => {
     { dir: -1, mp: bridge[0] - PAST_SIGN_MP }
   ].forEach((a) => {
     if (!lowerAhead(a.mp, a.dir) && !yardAt(a.mp)) out.push({ ...a, text: "25" });
+  });
+  // No 25 stands within a train's length past a yard limit board the trains it
+  // governs have just passed: it is moved out to that length (leaving Shoreham
+  // westbound, the bridge's 25 goes out past the bridge to clear the yard).
+  out.forEach((b) => {
+    if (b.text !== "25") return;
+    YARD_LIMITS.forEach((y) => {
+      const past = (b.mp - y.mp) * b.dir;
+      if (past >= 0 && past < TRAIN_CLEAR_MP) b.mp = y.mp + b.dir * TRAIN_CLEAR_MP;
+    });
+    b.mp = clearOfRoads(b.mp, b.dir);
+    // nor where the wye's north leg comes alongside the branch: past its switch
+    if (b.dir > 0 && b.mp > WYE_N_BRANCH_MP - 0.1 && b.mp < WYE_N_BRANCH_MP + 0.01) b.mp = WYE_N_BRANCH_MP + 0.01;
+  });
+  // A board that would stand on top of a whistle board on the same side is set
+  // 50 ft further out on the approach.
+  out.forEach((b) => {
+    const w = WHISTLE_POSTS.find((p) => p.dir === b.dir && Math.abs(p.mp - b.mp) * 5280 < 40);
+    if (w) b.mp = clearOfRoads(w.mp - b.dir * (50 / 5280), -b.dir);
   });
   return out.sort((a, b) => a.mp - b.mp);
 })();

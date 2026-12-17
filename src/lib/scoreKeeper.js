@@ -19,6 +19,7 @@ import {
   WHISTLE_GRACE_MP,
   WHISTLE_JUMP_MP,
   WHISTLE_REARM_MP,
+  WHISTLE_SECONDS,
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
@@ -64,7 +65,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // and, for each whistle board,
   // the count of blows made before the train last came up to it — so only a blow
   // made on the present approach is counted for the crossing ahead.
+  // Each blow is { mp, until, end }: where it began, the real time its signal
+  // finishes, and where the leading end was when it did (null while sounding,
+  // false if a fresh pull cut it short).
   let whistle;
+  // The leading end at the last reading.
+  let lastLead = null;
   // The stretch the run is in is opened afresh after a reset, as on the first
   // reading, without paying anything for standing where the run begins.
   let fresh;
@@ -82,6 +88,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     arrived = new Set();
     heldMinutes = 0;
     whistle = { blows: [], judged: new Map(), armed: {} };
+    lastLead = null;
     fresh = true;
   }
   reset();
@@ -170,10 +177,15 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       if (!post) return;
       // Only a blow made on this approach, from just short of the board up to
       // the road itself; the next pass over the road needs a blow of its own.
+      // One board for a pair of crossings: the one whistle serves both, so the
+      // approach closes only at the last of them.
       const since = w.armed[`${dir}:${post.mp}`] || 0;
-      w.armed[`${dir}:${post.mp}`] = w.blows.length;
+      if (crossing === post.crossings[post.crossings.length - 1]) w.armed[`${dir}:${post.mp}`] = w.blows.length;
       const from = post.mp - dir * WHISTLE_GRACE_MP;
-      const blown = w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -WHISTLE_GRACE_MP / 3);
+      // Begun on the approach, and sounded right through before the road.
+      const blown = w.blows
+        .slice(since)
+        .some((b) => (b.mp - from) * dir >= 0 && typeof b.end === "number" && (crossing - b.end) * dir >= 0);
       if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
       else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`, "whistle");
     });
@@ -205,6 +217,11 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null, lineLimit = LINE_SPEED_LIMIT }) {
     lastEnds = ends;
     note(mp, clockMinutes);
+    // A blow whose signal has run out finished where the leading end last stood.
+    const t = now();
+    whistle.blows.forEach((b) => {
+      if (b.end === null && t >= b.until) b.end = lastLead ?? b.mp;
+    });
     // In yard limits from the moment the leading end reaches a yard limit board
     // until the rear end has passed the board at the far end.
     const key = ends ? yardOver(ends[0], ends[1], mp) : yardAt(mp);
@@ -257,6 +274,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const lead = leadOf(mp, lastDir);
       crossings(lead - (mp - prev), lead, mp);
     }
+    lastLead = leadOf(mp, lastDir);
   }
 
   return {
@@ -268,9 +286,14 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       return score;
     },
     // The crew pulls the whistle cord; the watch reads where it was blown.
-    blowWhistle(atMp) {
+    // `rate` is the pace the branch is walked at: at 3× the signal is a third
+    // as long. A fresh pull cuts the last signal short.
+    blowWhistle(atMp, rate = 1) {
+      const last = whistle.blows[whistle.blows.length - 1];
+      if (last && last.end === null) last.end = false;
       // Heard from the end of the train that is leading, or last led.
-      whistle.blows.push(lastEnds ? leadOf(atMp, lastDir) : atMp);
+      const mp = lastEnds ? leadOf(atMp, lastDir) : atMp;
+      whistle.blows.push({ mp, until: now() + (WHISTLE_SECONDS * 1000) / (rate || 1), end: null });
     },
     // A drawbar closing, at the speed the move was making as it came up to the car.
     coupled(speedMph) {

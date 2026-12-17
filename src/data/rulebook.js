@@ -27,7 +27,7 @@ export const RULE_DEFINITIONS = [
 
 export const RULE_ADDED = [
   [5, "Arrival on time at any station."],
-  [10, "Sound the whistle between the W sign on the right of the track and the road or farm crossing it guards (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands."],
+  [10, "Sound the whistle between the W sign on the right of the track, a quarter mile out, and the road or farm crossing it guards, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands."],
   [10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
   [5, "Each car that is correctly spotted per Waybill instructions."],
   [10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -37,7 +37,7 @@ export const RULE_ADDED = [
 
 export const RULE_SUBTRACTED = [
   [10, "Late Arrival at any station."],
-  [10, "Failure to sound the whistle within 50 yards of the W sign."],
+  [10, "Failure to sound the whole whistle signal between 50 yards short of the W sign and the road."],
   [10, "Exceed 15 mph upon entering or while operating inside yard limits."],
   [10, "Each car that is incorrectly spotted per Waybill instructions."],
   [10, "Each time a car or string of cars is coupled at more than 5 mph."],
@@ -65,7 +65,7 @@ export const RULE_SCORING = [
   "Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
   "A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. Once the meet order has been read, the Extra may enter its own track at the meeting station and wait there for the train; until then it stays outside the station's yard limits. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
   "Now and then the dispatcher also holds the train at a station with a hold order (a section gang at work, cattle on the track, a late passenger). It is picked up at that station, and holds the train until the time it names, or six real minutes from its reading, whichever comes first. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on later arrivals.",
-  "If a car of the train stands on a switch, the next switch beyond it in the direction of travel is the one the crew works.",
+  "If a car of the train stands on a switch, the next switch beyond it, following the rails as that switch is lined, is the one the crew works: standing on a siding switch lined for the siding, that is the next switch inside the siding. A switch more than 1,000 ft off is out of reach and cannot be worked from the cab.",
   "Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
   "After a meet, the time held past the timetable goes into a run-late order: every later arrival is scored against the timetable plus that time.",
   "Players begin a run with a score of 100 and points are subsequently added or subtracted as follows:"

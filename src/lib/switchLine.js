@@ -3,12 +3,11 @@
 // it is going. The two courses a stand offers are named by the hand they leave on —
 // the crew's own left and right as they face the way they are travelling — so the
 // same command lines the same hand running forward or backing down.
-import { LINKS, trackKey } from "@/lib/routing";
+import { trackKey } from "@/lib/routing";
+import { nextNode, crossing } from "@/lib/railLinks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACK_BY_ID } from "@/data/junctionYard";
 
-// A switch is a stand that joins two rails; a joint is one continuous rail.
-const SWITCHES = LINKS.filter((l) => l.kind === "switch");
 
 // How far each siding and spur stands out from the main line, in the plan's own
 // frame (x east, y south). The main line itself is the zero.
@@ -30,22 +29,47 @@ function diverging(mine, other) {
   return out > 0 ? [0, 1] : out < 0 ? [0, -1] : null;
 }
 
-// The nearest stand ahead of the train on the rails it is riding, with the course
-// each hand takes. `dir` is the way along the mileposts the train is going.
-// `skip(id)` passes over a switch: one the train itself stands on cannot be
-// thrown, so the crew works the next one beyond it, however close they stand.
-export function nextTurnout({ track, mp, dir }, skip = null) {
-  const mine = trackKey(track);
+// The nearest stand ahead of the train, with the course each hand takes. `dir`
+// is the way along the mileposts the train is going. `skip(id)` passes over a
+// switch: one the train itself stands on cannot be thrown, so the crew works the
+// next one beyond it, however close they stand. With `turnouts` the rails are
+// followed as they are lined, through a passed-over switch onto the track it is
+// set for (into a siding, to the lead switch just inside it); without them the
+// track the train is on is searched alone. A stand further off than `maxFt` is
+// out of the crew's reach and is not worked from the cab.
+export const SWITCH_REACH_FT = 1000;
+export function nextTurnout({ track, mp, dir }, skip = null, turnouts = null, maxFt = SWITCH_REACH_FT) {
+  let mine = trackKey(track);
+  let at = mp;
+  let way = dir;
+  let walked = 0;
   let best = null;
-  SWITCHES.forEach((link) => {
-    if (skip && skip(link.id)) return;
-    [[link.a, link.b], [link.b, link.a]].forEach(([near, far]) => {
-      if (near.track !== mine) return;
-      const d = (near.mp - mp) * dir;
-      if (d <= 1e-7) return;
-      if (!best || d < best.d) best = { d, link, near, far };
-    });
-  });
+  for (let guard = 0; guard < 24 && !best; guard++) {
+    const node = nextNode(mine, at, way);
+    if (!node) return null;
+    walked += node.d * 5280;
+    if (walked > maxFt) return null;
+    if (node.link.kind === "switch" && !(skip && skip(node.link.id))) {
+      best = { d: walked, link: node.link, near: node.mine, far: node.other };
+      dir = way;
+      break;
+    }
+    if (!turnouts && node.link.kind === "switch") {
+      at = node.mine.mp;
+      continue;
+    }
+    const { open, canEnter, dirAfter } = crossing(node, way, turnouts || {});
+    if (open && canEnter) {
+      mine = node.other.track;
+      at = node.other.mp;
+      way = dirAfter;
+    } else if (!open && !node.mine.end) {
+      at = node.mine.mp;
+    } else {
+      // The rails run out, or the points are set against the move.
+      return null;
+    }
+  }
   if (!best) return null;
 
   const leave = diverging(best.near, best.far);

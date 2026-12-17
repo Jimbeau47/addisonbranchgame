@@ -11,9 +11,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
-import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
+import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, shownYardBoard, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { JUNCTION_TRACKS, JUNCTION_SWITCHES, BRANCH_EAST_MP, LJ_STATION_T_MP, T_X } from "@/data/junctionYard";
+import { JUNCTION_TRACKS, JUNCTION_SWITCHES, BRANCH_EAST_MP, LJ_STATION_T_MP, T_X, WYE_N_BRANCH_MP } from "@/data/junctionYard";
 
 // Points along the Rutland main line and the team track beside it at
 // Leicester Junction, out past both ends of their rails, for keeping the
@@ -1368,7 +1368,7 @@ export function buildLine() {
     if (p.dir < 0) b.rotation.y += Math.PI;
     fixed.add(b);
   });
-  YARD_LIMITS.forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
+  YARD_LIMITS.filter(shownYardBoard).forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
   // The speed boards stand on the engineer's side for the trains they govern,
   // as the whistle boards do, and face those trains only.
   SPEED_SIGNS.forEach((p) => {
@@ -1393,6 +1393,8 @@ export function buildLine() {
     const mp = k / 10;
     if (Math.abs(clearOfRoads(mp, 0, 1) - mp) > 1e-9) continue;
     if (boards.some((b) => Math.abs(b - mp) * FT < 30)) continue;
+    // nor where the wye's north leg runs in alongside the branch
+    if (mp > WYE_N_BRANCH_MP - 0.1 && mp < WYE_N_BRANCH_MP + 0.01) continue;
     fixed.add(placeOn(tenthPost(mp.toFixed(1)), mp, beside(mp, 13, 1), false));
   }
 

@@ -5,7 +5,7 @@
 // at, and the lineside timber — then carried into a local frame whose origin is
 // the engine, so the camera can be driven straight off the route itself.
 import { trackPointAt } from "@/data/routeCoords";
-import { ROAD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LAKE_END_MP } from "@/data/branchLandmarks";
+import { ROAD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LAKE_END_MP, shownYardBoard } from "@/data/branchLandmarks";
 
 const FT_PER_DEG = 364000;
 const SAMPLE_FT = 10;
@@ -109,7 +109,7 @@ export function buildLineWorld(anchorMp) {
   WHISTLE_POSTS.forEach((post) => {
     buildings.push(whistleBoard(at(frame, post.mp, post.dir > 0 ? -19 : 19), post.dir));
   });
-  YARD_LIMITS.forEach((post) => {
+  YARD_LIMITS.filter(shownYardBoard).forEach((post) => {
     const p = at(frame, post.mp, -21);
     buildings.push({ kind: "post", x: p.x, y: p.y - 0.5, w: 0.9, d: 0.9, h: 8.4 });
     buildings.push({ kind: "yardsign", x: p.x + 0.45, y: p.y - 2.45, w: 0.75, d: 4.8, h: 3.6, z0: 4.4 });

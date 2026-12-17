@@ -52,7 +52,7 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
     setEvents([]);
     setHistory([]);
   }, []);
-  const blowWhistle = useCallback((atMp) => keeper.current.blowWhistle(atMp), []);
+  const blowWhistle = useCallback((atMp, rate) => keeper.current.blowWhistle(atMp, rate), []);
   const coupled = useCallback((speedMph) => keeper.current.coupled(speedMph), []);
   const spotted = useCallback((correct, what) => keeper.current.spotted(correct, what), []);
   const fine = useCallback((points, label, kind) => keeper.current.fine(points, label, kind), []);

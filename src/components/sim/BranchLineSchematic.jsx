@@ -5,7 +5,8 @@ import {
   ROAD_CROSSINGS,
   CROSSINGS,
   WHISTLE_POSTS,
-  YARD_LIMITS
+  YARD_LIMITS,
+  shownYardBoard
 } from "@/data/branchLandmarks";
 import PlanDocumentBar from "@/components/sim/PlanDocumentBar";
 
@@ -381,7 +382,7 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
           })}
 
           {/* yard limit signs, right of the line at every station's first switch */}
-          {YARD_LIMITS.filter((s) => inView(s.mp, 100)).map((s) => (
+          {YARD_LIMITS.filter((s) => shownYardBoard(s) && inView(s.mp, 100)).map((s) => (
             <g key={`yl-${s.station}-${s.mp}`}>
               <YardLimitSign x={xOf(s.mp)} y={signY - signH * 0.2} w={signW * 1.15} h={signH} />
               <text

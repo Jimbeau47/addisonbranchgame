@@ -799,7 +799,7 @@ export default function Game() {
   const playWhistle = () => {
     // The whistle is recorded whether or not the sound is turned up: the watch
     // reads it for the highway crossings either way.
-    scoring.blowWhistle(branchMpOf(telemetry.track, telemetry.mp));
+    scoring.blowWhistle(branchMpOf(telemetry.track, telemetry.mp), timeScale);
     if (!soundOn) return;
     restartClip(whistleRef.current, timeScale);
   };
@@ -836,10 +836,11 @@ export default function Game() {
       }
       const dir = look * (telemetry.pol || 1);
       // A switch the train is standing on is passed over for the next one beyond.
-      const next = nextTurnout({ track: telemetry.track, mp: telemetry.mp, dir }, (id) => fouled.has(id));
+      const next = nextTurnout({ track: telemetry.track, mp: telemetry.mp, dir }, (id) => fouled.has(id), turnouts);
       if (next) throwTurnout(next.id, next.courses[hand]);
+      else toast({ title: "No switch within reach", description: "The next switch is more than 1,000 ft off, or none lies ahead." });
     },
-    [view, telemetry.pol, telemetry.track, telemetry.mp, throwTurnout, toast, fouled]
+    [view, telemetry.pol, telemetry.track, telemetry.mp, throwTurnout, toast, fouled, turnouts]
   );
 
   // Cutting at a coupler sets free the piece away from the engine — everything
