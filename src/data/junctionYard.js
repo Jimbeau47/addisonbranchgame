@@ -23,15 +23,22 @@ export const WYE_N_BRANCH_MP = -WYE_N_BRANCH_X / FT_PER_MI;
 // did, and the legs are as long as they really were: the world places them on
 // the real ground (lib/three3d/junctionWorld.js, whose lengths these match).
 const T_SWITCH_SOUTH_DY = 112;
-export const WYE_SWITCH_SPACING_FT = 2392;
+export const WYE_SWITCH_SPACING_FT = 2368;
 const T_SWITCH_NORTH_DY = T_SWITCH_SOUTH_DY - WYE_SWITCH_SPACING_FT;
 const T_BEYOND_FT = FT_PER_MI;
-const WYE_S_LENGTH_FT = 149;
-const WYE_N_LENGTH_FT = 1481;
-const T_BOTTOM_DY = T_SWITCH_SOUTH_DY + T_BEYOND_FT;
+const WYE_S_LENGTH_FT = 151;
+const WYE_N_LENGTH_FT = 1503;
+// To the south T runs on past the station and the road, then rejoins the main
+// just short of the Rutland's bridge over the brook: its rails end where they
+// come into the main's (lib/three3d/junctionWorld.js draws the turnout).
+export const T_MERGE_FT_SOUTH = 1201;
+export const T_MERGE_RUN_FT = 130;
+const T_BOTTOM_DY = T_SWITCH_SOUTH_DY + T_MERGE_FT_SOUTH;
+const ML_BOTTOM_DY = T_SWITCH_SOUTH_DY + T_BEYOND_FT;
 const T_TOP_DY = T_SWITCH_NORTH_DY - T_BEYOND_FT;
 const T_MP_AT_SOUTH_SWITCH = -0.28 + (306 - T_SWITCH_SOUTH_DY) / FT_PER_MI;
 const T_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - (T_BOTTOM_DY - T_SWITCH_SOUTH_DY) / FT_PER_MI;
+const ML_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - (ML_BOTTOM_DY - T_SWITCH_SOUTH_DY) / FT_PER_MI;
 // T's milepost at its south switch, and at Leicester Junction station, which
 // stands beside T 0.1 mile south of that switch.
 export const T_MP_SOUTH_SWITCH = T_MP_AT_SOUTH_SWITCH;
@@ -92,8 +99,8 @@ export const JUNCTION_TRACKS = [
     id: "lj-ml",
     label: "Rutland main line (ML)",
     width: 6,
-    points: [[ML_X, T_BOTTOM_DY], [ML_X, T_TOP_DY]],
-    mpAtStart: T_MP_SOUTH,
+    points: [[ML_X, ML_BOTTOM_DY], [ML_X, T_TOP_DY]],
+    mpAtStart: ML_MP_SOUTH,
     bleed: true,
     labelAt: [ML_X + 18, -200],
     rotate: true

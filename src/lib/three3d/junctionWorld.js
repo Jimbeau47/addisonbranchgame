@@ -85,7 +85,35 @@ export function buildJunctionWorld(rawCentre, toWorld) {
     }
     return { x: x / c, z: z / c };
   });
-  const rut = measured((t) => smooth[Math.min(smooth.length - 1, Math.round(t * (smooth.length - 1)))], smooth.length - 1);
+  // The Rutland runs dead straight across the Otter Creek flats here; the trace,
+  // drawn by hand off the maps, wanders a few feet either side of it. So the
+  // main is laid on the straight line that fits the trace best.
+  const n = smooth.length;
+  const cx = smooth.reduce((t, p) => t + p.x, 0) / n;
+  const cz = smooth.reduce((t, p) => t + p.z, 0) / n;
+  let sxx = 0;
+  let sxz = 0;
+  let szz = 0;
+  smooth.forEach((p) => {
+    sxx += (p.x - cx) ** 2;
+    sxz += (p.x - cx) * (p.z - cz);
+    szz += (p.z - cz) ** 2;
+  });
+  const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  let ux = Math.cos(ang);
+  let uz = Math.sin(ang);
+  // measured southward, the way the trace was ordered
+  if (uz < 0) {
+    ux = -ux;
+    uz = -uz;
+  }
+  const proj = smooth.map((p) => (p.x - cx) * ux + (p.z - cz) * uz);
+  const s0 = Math.min(...proj);
+  const s1 = Math.max(...proj);
+  const rut = measured((t) => {
+    const d = s0 + (s1 - s0) * t;
+    return { x: cx + ux * d, z: cz + uz * d };
+  }, 8);
   // Distance southward along the Rutland to the point nearest a place.
   const along = (q) => {
     let best = 0;

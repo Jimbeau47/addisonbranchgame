@@ -70,7 +70,7 @@ import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } 
 import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
 import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
-import { FT, centre, world, squeeze, sideTrackLines, planToWorld, onTrack, junctionBeside, rutlandBeside, JUNCTION, LJ_ROAD_FT, LJ_BROOK_FT, LJ_STATION_WORLD as LJ_STATION } from "@/lib/three3d/worldPath";
+import { FT, centre, world, squeeze, sideTrackLines, planToWorld, onTrack, junctionBeside, rutlandBeside, JUNCTION, LJ_ROAD_FT, LJ_BROOK_FT, LJ_BRIDGE_SPAN_FT, LJ_STATION_WORLD as LJ_STATION } from "@/lib/three3d/worldPath";
 import { switchStands } from "@/lib/switchStands";
 
 export const GROUND_Y = -1.6;
@@ -173,6 +173,36 @@ const BALLAST_PROFILE = [
   [8.5, GROUND_Y + 0.05]
 ];
 
+// Sidings, spurs and the junction's side tracks are light track: lighter rail
+// (about 60 lb against the main's 90), a thin bed of cinders and dirt with less
+// shoulder, ties sunk unevenly in it, and weeds left to grow where the section
+// gang seldom gets to them.
+// The rail's top stays where the wheels run; the rail is shorter below it, and
+// the ties and their bed come up to meet its foot.
+const LIGHT_RAIL_PROFILE = RAIL_PROFILE.map(([o, y]) => [o * 0.8, y * 0.75]);
+const LIGHT_FOOT_Y = -0.41;
+const LIGHT_TIE_Y = -0.68;
+const LIGHT_BED_Y = -0.72;
+const LIGHT_BALLAST_PROFILE = [
+  [-6.6, GROUND_Y + 0.05],
+  [-4.7, LIGHT_BED_Y],
+  [4.7, LIGHT_BED_Y],
+  [6.6, GROUND_Y + 0.05]
+];
+const LIGHT_HEAD_PROFILE = [
+  [-0.11, -0.02],
+  [-0.09, 0],
+  [0.09, 0],
+  [0.11, -0.02]
+];
+const LIGHT_WEB_PROFILE = [
+  [-0.32, LIGHT_FOOT_Y],
+  [-0.06, -0.33],
+  [-0.06, -0.12],
+  [-0.17, -0.05],
+  [-0.11, -0.02]
+];
+
 let trackMats = null;
 function trackMaterials() {
   if (trackMats) return trackMats;
@@ -190,12 +220,96 @@ function trackMaterials() {
     rail: new THREE.MeshToonMaterial({ color: 0x8a9096, gradientMap: gradient(), side: THREE.DoubleSide }),
     railSide: new THREE.MeshToonMaterial({ color: 0x5c544c, gradientMap: gradient(), side: THREE.DoubleSide }),
     ballast: new THREE.MeshToonMaterial({ map: ballastTex, gradientMap: gradient(), side: THREE.DoubleSide }),
-    tie: new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradient() })
+    tie: new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradient() }),
+    lightBallast: new THREE.MeshToonMaterial({ map: lightBallastTex(), gradientMap: gradient(), side: THREE.DoubleSide })
   };
   return trackMats;
 }
 
 const tieGeo = new THREE.BoxGeometry(0.72, 0.5, 8.2);
+
+// Cinders and dirt with stone showing through, and green coming up in it.
+let lightTex = null;
+function lightBallastTex() {
+  if (lightTex) return lightTex;
+  lightTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = "#6a6052";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      const v = 70 + Math.random() * 70;
+      g.fillStyle = `rgb(${v + 8},${v},${v - 10})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2.5, 1 + Math.random() * 2);
+    }
+    for (let i = 0; i < 260; i++) {
+      const v = 120 + Math.random() * 70;
+      g.fillStyle = `rgb(${v},${v - 4},${v - 10})`;
+      g.beginPath();
+      g.ellipse(Math.random() * w, Math.random() * h, 1.5 + Math.random() * 2.5, 1 + Math.random() * 2, Math.random() * 3, 0, 7);
+      g.fill();
+    }
+    // patches of moss and earth
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = Math.random() < 0.6 ? `rgba(${70 + Math.random() * 30},${90 + Math.random() * 30},45,0.45)` : "rgba(80,62,44,0.4)";
+      g.beginPath();
+      g.ellipse(Math.random() * w, Math.random() * h, 4 + Math.random() * 12, 3 + Math.random() * 8, Math.random() * 3, 0, 7);
+      g.fill();
+    }
+  });
+  lightTex.repeat.set(1, 3);
+  return lightTex;
+}
+
+// Where ties should go along a line, every `every` ft (a little irregular on light track).
+function tieSpots(pts, every, jitter = 0, r = Math.random) {
+  const spots = [];
+  let carry = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const seg = Math.hypot(q.x - p.x, q.z - p.z);
+    const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
+    let d = carry;
+    for (; d < seg; d += every + (r() - 0.5) * jitter) {
+      const t = d / seg;
+      spots.push([p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, yaw]);
+    }
+    carry = d - seg;
+  }
+  return spots;
+}
+
+// Weeds on light track: low tufts between the rails and along its edges, thick
+// on a spur and thinner on a siding.
+function layWeeds(group, pts, density) {
+  if (!PAINTERLY || density <= 0) return;
+  const kit = grassKit();
+  const r = seeded(Math.round(pts[0].x * 7 + pts[0].z * 3) + pts.length);
+  const spots = tieSpots(pts, 2.2, 1.2, r);
+  const mats = [];
+  const d = new THREE.Object3D();
+  spots.forEach(([x, z, yaw], i) => {
+    // none at the switches, where the light track runs in among the main's rails
+    if (i < 22 || i > spots.length - 22) return;
+    if (r() > density) return;
+    // between the rails, on the ends of the ties, or out on the shoulder
+    const lane = r();
+    const off = lane < 0.45 ? (r() - 0.5) * 3.6 : (r() < 0.5 ? -1 : 1) * (lane < 0.8 ? 3.4 + r() * 1.2 : 4.6 + r() * 1.8);
+    const along = (r() - 0.5) * 1.6;
+    const px = x + Math.cos(yaw) * along + Math.sin(yaw) * off;
+    const pz = z - Math.sin(yaw) * along + Math.cos(yaw) * off;
+    const big = lane < 0.45 ? 0.3 + r() * 0.3 : 0.45 + r() * 0.5;
+    d.position.set(px, LIGHT_BED_Y, pz);
+    d.rotation.set(0, r() * 6.3, 0);
+    d.scale.set(big, big * (0.7 + r() * 0.6), big);
+    d.updateMatrix();
+    mats.push(d.matrix.clone());
+  });
+  if (!mats.length) return;
+  const im = new THREE.InstancedMesh(kit.geo, kit.plain, mats.length);
+  mats.forEach((m, i) => im.setMatrixAt(i, m));
+  im.computeBoundingSphere();
+  group.add(im);
+}
 
 // Every centreline laid, kept so the grass knows where not to grow.
 const laid = [];
@@ -215,60 +329,51 @@ const WEB_PROFILE = [
   [-0.14, -0.02]
 ];
 
-function layPaintedSpan(group, pts, withBallast) {
+function layPaintedSpan(group, pts, withBallast, light) {
   const M = paintedTrack();
+  const headProf = light ? LIGHT_HEAD_PROFILE : HEAD_PROFILE;
+  const webProf = light ? LIGHT_WEB_PROFILE : WEB_PROFILE;
   // Ties and plates are many: the Apple TV lays them near the camera only.
   tieGeo.userData.near = true;
   M.plateGeo.userData.near = true;
   // Rail is straight enough to follow at every other point.
   const railPts = pts.filter((p, i) => i % 2 === 0 || i === pts.length - 1);
   [1, -1].forEach((s) => {
-    const head = new THREE.Mesh(sweep(railPts, HEAD_PROFILE.map(([o, y]) => [o + s * RAIL_GAUGE, y])), M.head);
+    const head = new THREE.Mesh(sweep(railPts, headProf.map(([o, y]) => [o + s * RAIL_GAUGE, y])), light ? M.headDull : M.head);
     head.receiveShadow = true;
     group.add(head);
     [1, -1].forEach((side) => {
-      const prof = WEB_PROFILE.map(([o, y]) => [side * o + s * RAIL_GAUGE, y]);
+      const prof = webProf.map(([o, y]) => [side * o + s * RAIL_GAUGE, y]);
       const web = new THREE.Mesh(sweep(railPts, side > 0 ? prof : prof.slice().reverse()), M.rust);
       web.receiveShadow = true;
       group.add(web);
     });
   });
   if (withBallast) {
-    const b = new THREE.Mesh(sweep(pts, BALLAST_PROFILE, 6), M.ballast);
+    const b = new THREE.Mesh(sweep(pts, light ? LIGHT_BALLAST_PROFILE : BALLAST_PROFILE, 6), light ? M.lightBallast : M.ballast);
     b.receiveShadow = true;
     group.add(b);
   }
-  const spots = [];
-  let carry = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p = pts[i];
-    const q = pts[i + 1];
-    const seg = Math.hypot(q.x - p.x, q.z - p.z);
-    const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
-    let d = carry;
-    for (; d < seg; d += 1.75) {
-      const t = d / seg;
-      spots.push([p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, yaw]);
-    }
-    carry = d - seg;
-  }
+  const r = seeded(pts.length * 13 + 5);
+  // light track: ties a little further apart and less evenly, sunk deeper
+  const spots = light ? tieSpots(pts, 2.1, 0.6, r) : tieSpots(pts, 1.75);
   const ties = new THREE.InstancedMesh(tieGeo, M.tie, spots.length);
   const plates = new THREE.InstancedMesh(M.plateGeo, M.plate, spots.length * 2);
   const d = new THREE.Object3D();
   const plate = new THREE.Matrix4();
   const col = new THREE.Color();
-  const r = seeded(spots.length * 13 + 5);
   spots.forEach(([x, z, yaw], i) => {
     const along = (r() - 0.5) * 0.25;
-    d.position.set(x + Math.cos(yaw) * along, -0.84 + (r() - 0.5) * 0.06, z - Math.sin(yaw) * along);
-    d.rotation.set((r() - 0.5) * 0.012, yaw + (r() - 0.5) * 0.04, 0);
+    const sink = light ? LIGHT_TIE_Y + (r() - 0.5) * 0.08 : -0.84 + (r() - 0.5) * 0.06;
+    d.position.set(x + Math.cos(yaw) * along, sink, z - Math.sin(yaw) * along);
+    d.rotation.set((r() - 0.5) * (light ? 0.04 : 0.012), yaw + (r() - 0.5) * (light ? 0.1 : 0.04), 0);
     d.scale.set(0.9 + r() * 0.25, 1, 1 + (r() - 0.5) * 0.04);
     d.updateMatrix();
     ties.setMatrixAt(i, d.matrix);
-    const v = 0.72 + r() * 0.38;
+    const v = light ? 0.55 + r() * 0.35 : 0.72 + r() * 0.38;
     ties.setColorAt(i, col.setRGB(v, v * (0.95 + r() * 0.05), v * (0.88 + r() * 0.08)));
     [1, -1].forEach((s, k) => {
-      plate.makeTranslation(0, 0.29, s * RAIL_GAUGE);
+      plate.makeTranslation(0, light ? LIGHT_FOOT_Y - LIGHT_TIE_Y : 0.29, s * RAIL_GAUGE);
       plates.setMatrixAt(i * 2 + k, d.matrix.clone().multiply(plate));
     });
   });
@@ -279,47 +384,37 @@ function layPaintedSpan(group, pts, withBallast) {
   });
 }
 
-function laySpan(group, pts, withBallast = true) {
+// Lays a run of track. `light` makes it a siding or spur's light track, with
+// `weeds` (0 to 1) saying how overgrown it is.
+function laySpan(group, pts, withBallast = true, { light = false, weeds = 0 } = {}) {
   if (pts.length < 2) return;
   laid.push(pts);
-  if (PAINTERLY) return layPaintedSpan(group, pts, withBallast);
+  if (light) layWeeds(group, pts, weeds);
+  if (PAINTERLY) return layPaintedSpan(group, pts, withBallast, light);
   const M = trackMaterials();
   [1, -1].forEach((s) => {
-    const prof = RAIL_PROFILE.map(([o, y]) => [o + s * RAIL_GAUGE, y]);
+    const prof = (light ? LIGHT_RAIL_PROFILE : RAIL_PROFILE).map(([o, y]) => [o + s * RAIL_GAUGE, y]);
     const rail = new THREE.Mesh(sweep(pts, prof), M.rail);
     rail.receiveShadow = true;
     group.add(rail);
   });
   if (withBallast) {
-    const b = new THREE.Mesh(sweep(pts, BALLAST_PROFILE, 4), M.ballast);
+    const b = new THREE.Mesh(sweep(pts, light ? LIGHT_BALLAST_PROFILE : BALLAST_PROFILE, 4), light ? M.lightBallast : M.ballast);
     b.receiveShadow = true;
     group.add(b);
   }
-  // Ties every 2 ft of rail.
-  const spots = [];
-  let carry = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p = pts[i];
-    const q = pts[i + 1];
-    const seg = Math.hypot(q.x - p.x, q.z - p.z);
-    const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
-    let d = carry;
-    for (; d < seg; d += 2) {
-      const t = d / seg;
-      spots.push([p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, yaw]);
-    }
-    carry = d - seg;
-  }
+  // Ties every 2 ft of rail (a little wider and less even on light track).
+  const r = seeded(pts.length * 7 + 3);
+  const spots = light ? tieSpots(pts, 2.3, 0.6, r) : tieSpots(pts, 2);
   const im = new THREE.InstancedMesh(tieGeo, M.tie, spots.length);
   const d = new THREE.Object3D();
   const col = new THREE.Color();
-  const r = seeded(spots.length * 7 + 3);
   spots.forEach(([x, z, yaw], i) => {
-    d.position.set(x, -0.82, z);
-    d.rotation.set(0, yaw + (r() - 0.5) * 0.05, 0);
+    d.position.set(x, light ? LIGHT_TIE_Y + (r() - 0.5) * 0.06 : -0.82, z);
+    d.rotation.set(0, yaw + (r() - 0.5) * (light ? 0.12 : 0.05), 0);
     d.updateMatrix();
     im.setMatrixAt(i, d.matrix);
-    im.setColorAt(i, col.setHSL(0.07, 0.18 + r() * 0.12, 0.2 + r() * 0.11));
+    im.setColorAt(i, col.setHSL(0.07, 0.12 + r() * 0.1, light ? 0.15 + r() * 0.1 : 0.2 + r() * 0.11));
   });
   im.receiveShadow = true;
   im.computeBoundingSphere();
@@ -1004,7 +1099,10 @@ export function buildLine() {
 
   // Sidings, spurs and the junction's tracks
   const yard = new THREE.Group();
-  sideTrackLines().forEach((t) => laySpan(yard, densify(t.pts)));
+  sideTrackLines().forEach((t) => {
+    const spur = SIDE_TRACKS.find((s) => s.id === t.id)?.kind === "spur";
+    laySpan(yard, densify(t.pts), true, { light: true, weeds: spur ? 0.85 : 0.45 });
+  });
   // A bumper at the dead end of every spur, a foot short of the end of the rail.
   SIDE_TRACKS.filter((t) => t.kind === "spur").forEach((t) => {
     const line = sideTrackLines().find((l) => l.id === t.id);
@@ -1030,7 +1128,9 @@ export function buildLine() {
     const n = Math.max(2, Math.ceil(((t.mp1 - t.mp0) * FT) / 4));
     const pts = [];
     for (let i = 0; i <= n; i++) pts.push(onTrack(t.id, t.mp0 + ((t.mp1 - t.mp0) * i) / n));
-    laySpan(yard, pts);
+    // the Rutland's main is heavy track; T and the wye's legs are light
+    const main = t.id === "lj-ml";
+    laySpan(yard, pts, true, main ? {} : { light: true, weeds: t.id === "lj-t" ? 0.5 : 0.35 });
   });
   root.add(yard);
 
@@ -1387,7 +1487,7 @@ export function buildLine() {
   });
 
   // The brook south of Leicester Junction in its channel, and the Rutland's
-  // plate-girder bridge carrying the main and T over it.
+  // bridge carrying the main over it.
   {
     const brookWater = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });
     brookWater.userData.water = true;
@@ -1398,21 +1498,43 @@ export function buildLine() {
       for (let k = 0; k < a.count; k++) a.setY(k, groundAt(a.getX(k), a.getZ(k)) + 1.2);
       a.needsUpdate = true;
     }
+    // A single-track steel through truss carrying the main alone (T has
+    // already rejoined it): two Pratt trusses with square end portals, the
+    // floor beams under the ties, all in weathered brown paint.
     const g = new THREE.Group();
-    const SPAN = 44;
-    const steel = 0x3b3f42;
-    // each track on its own pair of deck girders; the main at -7, T at +7
-    [-7, 7].forEach((z) =>
-      [-1, 1].forEach((s) => {
-        box(g, SPAN, 5.2, 0.5, steel, 0, -3.4, z + s * 3.2);
-        box(g, SPAN + 1, 0.4, 1.6, steel, 0, -0.95, z + s * 3.2, { ol: false });
-        for (let x = -SPAN / 2 + 4; x < SPAN / 2 - 2; x += 5.5) box(g, 0.25, 4.6, 0.7, 0x2f3335, x, -3.4, z + s * 3.45, { ol: false });
-      })
-    );
+    const SPAN = LJ_BRIDGE_SPAN_FT;
+    const H = 22;
+    const W = 8.2;
+    const steel = 0x4b2f25;
+    const dark = 0x3a241d;
+    const PANELS = 8;
+    const P = SPAN / PANELS;
+    [1, -1].forEach((s) => {
+      const z = s * W;
+      // bottom chord, top chord, and the end posts that make the portal
+      box(g, SPAN, 1.4, 0.9, steel, 0, -0.2, z);
+      box(g, SPAN, 1.4, 1.1, steel, 0, H, z);
+      [-1, 1].forEach((e) => box(g, 1.3, H + 1.4, 1.1, steel, (e * SPAN) / 2, H / 2, z));
+      // the verticals at each panel point, and the diagonals leaning to the middle
+      for (let k = 1; k < PANELS; k++) {
+        const x = -SPAN / 2 + k * P;
+        box(g, 0.7, H, 0.7, dark, x, H / 2, z, { ol: false });
+        const toward = x < 0 ? 1 : -1;
+        const len = Math.hypot(P, H);
+        box(g, len, 0.6, 0.6, dark, x - (toward * P) / 2, H / 2, z, { ol: false, rz: toward * Math.atan2(H, P) });
+      }
+    });
+    // the portals' head beams and lattice, and the top bracing between the trusses
+    [-1, 1].forEach((e) => {
+      box(g, 1.2, 3.2, 2 * W + 1, steel, (e * SPAN) / 2, H - 1.6, 0);
+      for (let z = -W + 1.2; z < W; z += 1.6) box(g, 0.3, 2.6, 0.3, dark, (e * SPAN) / 2 + e * 0.5, H - 1.6, z, { ol: false });
+    });
+    for (let k = 1; k < PANELS; k++) box(g, 0.6, 0.6, 2 * W, dark, -SPAN / 2 + k * P, H, 0, { ol: false });
+    // floor beams under the ties
+    for (let k = 0; k <= PANELS; k++) box(g, 1.0, 1.6, 2 * W + 0.6, dark, -SPAN / 2 + k * P, -1.6, 0, { ol: false });
     // stone abutments at either end, down into the brook's banks
-    [-1, 1].forEach((e) => box(g, 6, 14, 32, 0x8d8a80, (e * SPAN) / 2, -7.6, 0));
-    // the bridge stands where the brook passes under the main line
-    const at = rutlandBeside(LJ_BROOK_FT, 7);
+    [-1, 1].forEach((e) => box(g, 7, 14, 24, 0x8d8a80, (e * (SPAN + 6)) / 2, -7.6, 0));
+    const at = rutlandBeside(LJ_BROOK_FT, 0);
     g.position.set(at.x, GROUND_Y + 0.8, at.z);
     g.rotation.y = Math.atan2(-at.tz, at.tx);
     fixed.add(g);

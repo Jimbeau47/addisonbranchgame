@@ -12,7 +12,7 @@
 import { trackPointAt, TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, MAIN_Y } from "@/data/stationSchematic";
-import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, WYE_N_BRANCH_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH, fractionAtMp } from "@/data/junctionYard";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, WYE_N_BRANCH_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH, T_MERGE_FT_SOUTH, T_MERGE_RUN_FT, fractionAtMp } from "@/data/junctionYard";
 import { layJunction, BRANCH_JOIN_MP, T_OFFSET_FT } from "@/lib/three3d/junctionWorld";
 import { buildRail } from "@/lib/planRail";
 
@@ -105,12 +105,20 @@ export function centre(mp) {
 // is measured the same way) stands.
 const rutlandFt = (mp) => JUNCTION.dS - (mp - T_MP_SOUTH_SWITCH) * FT;
 
+// T's distance west of the main: 14 ft, until south of the road it eases in to
+// rejoin the main just short of the bridge.
+const T_MERGE_AT = () => JUNCTION.dS + T_MERGE_FT_SOUTH;
+function tOffset(ft) {
+  const t = Math.max(0, Math.min(1, (T_MERGE_AT() - ft) / T_MERGE_RUN_FT));
+  return T_OFFSET_FT * t * t * (3 - 2 * t);
+}
+
 // Where a milepost on one of the junction's rails stands in the world, and the
 // way the rails run there toward rising mileposts.
 export function junctionPoint(trackId, mp) {
   const track = JUNCTION_TRACK_BY_ID[trackId];
   if (trackId === "lj-t" || trackId === "lj-ml") {
-    const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? T_OFFSET_FT : 0);
+    const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? tOffset(rutlandFt(mp)) : 0);
     // rising mileposts run north, against the Rutland's southward measure
     return { x: p.x, z: p.z, tx: -p.tx, tz: -p.tz };
   }
@@ -133,7 +141,9 @@ export function junctionBeside(trackId, mp, westFt = 0) {
 // switch; and the road and the brook that cross the Rutland 0.2 mile south of it.
 export const LJ_STATION_WORLD = JUNCTION.beside(JUNCTION.dS + LJ_STATION_FT_SOUTH, T_OFFSET_FT);
 export const LJ_ROAD_FT = JUNCTION.dS + 1056;
-export const LJ_BROOK_FT = JUNCTION.dS + 1150;
+// the bridge stands just south of where T rejoins the main, over the brook
+export const LJ_BRIDGE_SPAN_FT = 120;
+export const LJ_BROOK_FT = JUNCTION.dS + T_MERGE_FT_SOUTH + 25 + LJ_BRIDGE_SPAN_FT / 2;
 export const rutlandBeside = (ft, west = 0) => JUNCTION.beside(ft, west);
 
 // Close the plan's schematic track spacing to real track centres: the first

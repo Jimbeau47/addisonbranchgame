@@ -1791,13 +1791,16 @@ var AB = (function(exports) {
 	var WYE_N_BRANCH_X = -Math.round(.317 * FT_PER_MI$3);
 	var WYE_N_BRANCH_MP = -WYE_N_BRANCH_X / FT_PER_MI$3;
 	var T_SWITCH_SOUTH_DY = 112;
-	var T_SWITCH_NORTH_DY = -2280;
-	var WYE_S_LENGTH_FT = 149;
-	var WYE_N_LENGTH_FT = 1481;
-	var T_BOTTOM_DY = 5392;
-	var T_TOP_DY = -7560;
+	var T_SWITCH_NORTH_DY = -2256;
+	var WYE_S_LENGTH_FT = 151;
+	var WYE_N_LENGTH_FT = 1503;
+	var T_MERGE_FT_SOUTH = 1201;
+	var T_BOTTOM_DY = 1313;
+	var ML_BOTTOM_DY = 5392;
+	var T_TOP_DY = -7536;
 	var T_MP_AT_SOUTH_SWITCH = -.24325757575757578;
-	var T_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - 5280 / FT_PER_MI$3;
+	var T_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - 1201 / FT_PER_MI$3;
+	var ML_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - 5280 / FT_PER_MI$3;
 	var T_MP_SOUTH_SWITCH = T_MP_AT_SOUTH_SWITCH;
 	var LJ_STATION_T_MP = T_MP_AT_SOUTH_SWITCH - 528 / FT_PER_MI$3;
 	var WYE_S$1 = [
@@ -1856,8 +1859,8 @@ var AB = (function(exports) {
 			id: "lj-ml",
 			label: "Rutland main line (ML)",
 			width: 6,
-			points: [[440, T_BOTTOM_DY], [440, T_TOP_DY]],
-			mpAtStart: T_MP_SOUTH,
+			points: [[440, ML_BOTTOM_DY], [440, T_TOP_DY]],
+			mpAtStart: ML_MP_SOUTH,
 			bleed: true,
 			labelAt: [458, -200],
 			rotate: true
@@ -1893,7 +1896,7 @@ var AB = (function(exports) {
 	];
 	var JUNCTION_BLEED = [];
 	var JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));
-	var tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / 12952;
+	var tFractionAtDy = (dy) => (T_BOTTOM_DY - dy) / 8849;
 	function mpAtFraction(track, f) {
 		return track.mp0 + (track.mp1 - track.mp0) * f;
 	}
@@ -1976,7 +1979,7 @@ var AB = (function(exports) {
 	];
 	var STAND_AT = {
 		"lj-t-south": [414, 96],
-		"lj-t-north": [414, -2296],
+		"lj-t-north": [414, -2272],
 		"lj-wye-n": [WYE_N_BRANCH_X, 20]
 	};
 	var STAND_ROUTES = {
@@ -3065,7 +3068,34 @@ var AB = (function(exports) {
 				z: z / c
 			};
 		});
-		const rut = measured((t) => smooth[Math.min(smooth.length - 1, Math.round(t * (smooth.length - 1)))], smooth.length - 1);
+		const n = smooth.length;
+		const cx = smooth.reduce((t, p) => t + p.x, 0) / n;
+		const cz = smooth.reduce((t, p) => t + p.z, 0) / n;
+		let sxx = 0;
+		let sxz = 0;
+		let szz = 0;
+		smooth.forEach((p) => {
+			sxx += (p.x - cx) ** 2;
+			sxz += (p.x - cx) * (p.z - cz);
+			szz += (p.z - cz) ** 2;
+		});
+		const ang = .5 * Math.atan2(2 * sxz, sxx - szz);
+		let ux = Math.cos(ang);
+		let uz = Math.sin(ang);
+		if (uz < 0) {
+			ux = -ux;
+			uz = -uz;
+		}
+		const proj = smooth.map((p) => (p.x - cx) * ux + (p.z - cz) * uz);
+		const s0 = Math.min(...proj);
+		const s1 = Math.max(...proj);
+		const rut = measured((t) => {
+			const d = s0 + (s1 - s0) * t;
+			return {
+				x: cx + ux * d,
+				z: cz + uz * d
+			};
+		}, 8);
 		const along = (q) => {
 			let best = 0;
 			let bd = Infinity;
@@ -3331,10 +3361,15 @@ var AB = (function(exports) {
 		return tracedCentre(mp);
 	}
 	var rutlandFt = (mp) => JUNCTION.dS - (mp - T_MP_SOUTH_SWITCH) * FT$2;
+	var T_MERGE_AT = () => JUNCTION.dS + T_MERGE_FT_SOUTH;
+	function tOffset(ft) {
+		const t = Math.max(0, Math.min(1, (T_MERGE_AT() - ft) / 130));
+		return 14 * t * t * (3 - 2 * t);
+	}
 	function junctionPoint(trackId, mp) {
 		const track = JUNCTION_TRACK_BY_ID[trackId];
 		if (trackId === "lj-t" || trackId === "lj-ml") {
-			const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? 14 : 0);
+			const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? tOffset(rutlandFt(mp)) : 0);
 			return {
 				x: p.x,
 				z: p.z,
@@ -3364,7 +3399,7 @@ var AB = (function(exports) {
 	}
 	JUNCTION.beside(JUNCTION.dS + 528, 14);
 	JUNCTION.dS + 1056;
-	JUNCTION.dS + 1150;
+	JUNCTION.dS + T_MERGE_FT_SOUTH + 25 + 60;
 	function squeeze(lat) {
 		const a = Math.abs(lat);
 		const r = a <= 34 ? a * 14 / 34 : 14 + (a - 34) * .85;
@@ -6625,7 +6660,7 @@ var AB = (function(exports) {
 			pol: 1,
 			path: [{
 				track: "lj-t",
-				from: LJ_STATION_T_MP - .2,
+				from: LJ_STATION_T_MP - .05,
 				to: LJ_STATION_T_MP
 			}]
 		};

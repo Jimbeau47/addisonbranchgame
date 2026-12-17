@@ -121,8 +121,44 @@ export function paintedTrack() {
   });
   ballast.repeat.set(1, 3);
 
+  // Light track's bed: cinders and earth, a few stones, moss coming through.
+  const cinders = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = "#5f574b";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const v = rr(55, 120);
+      g.fillStyle = `rgb(${v + 6},${v},${v - 8})`;
+      g.fillRect(rr(0, w), rr(0, h), rr(1, 3), rr(1, 2.5));
+    }
+    for (let i = 0; i < 900; i++) {
+      const x = rr(0, w);
+      const y = rr(0, h);
+      const r = rr(1.5, 4.5);
+      const v = rr(115, 185);
+      g.fillStyle = "rgba(30,26,22,0.5)";
+      g.beginPath();
+      g.ellipse(x + 1, y + 1.2, r, r * 0.8, rr(0, 3), 0, 7);
+      g.fill();
+      g.fillStyle = `rgb(${v},${v - 3},${v - 10})`;
+      g.beginPath();
+      g.ellipse(x, y, r, r * 0.8, rr(0, 3), 0, 7);
+      g.fill();
+    }
+    for (let i = 0; i < 160; i++) {
+      const moss = R() < 0.65;
+      g.fillStyle = moss ? `rgba(${rr(70, 100)},${rr(92, 120)},${rr(40, 60)},${rr(0.3, 0.55)})` : `rgba(88,68,48,${rr(0.25, 0.45)})`;
+      g.beginPath();
+      g.ellipse(rr(0, w), rr(0, h), rr(6, 26), rr(4, 16), rr(0, 3), 0, 7);
+      g.fill();
+    }
+  });
+  cinders.repeat.set(1, 3);
+
   track = {
     head: std({ color: 0xc9c6c0, roughness: 0.32, metalness: 0.85, side: THREE.DoubleSide }),
+    // light track sees few trains: its rail head is dull, rust showing through
+    headDull: std({ color: 0x8f8579, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }),
+    lightBallast: std({ map: cinders, side: THREE.DoubleSide }),
     rust: std({ color: 0x6e4a33, roughness: 0.85, side: THREE.DoubleSide }),
     tie: std({ map: tie }),
     plate: std({ color: 0x4d3a2e, roughness: 0.8 }),

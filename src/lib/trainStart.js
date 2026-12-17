@@ -16,7 +16,7 @@ export function madeUpAt(leg, consistFt, turnouts) {
     const mp = TURN_MP + (pol * consistFt) / 5280;
     return { mp, track: null, pol, path: [{ track: null, from: mp - pol * 0.35, to: mp }] };
   }
-  const s = { mp: LJ_STATION_T_MP, v: 0, track: "lj-t", pol: 1, path: [{ track: "lj-t", from: LJ_STATION_T_MP - 0.2, to: LJ_STATION_T_MP }] };
+  const s = { mp: LJ_STATION_T_MP, v: 0, track: "lj-t", pol: 1, path: [{ track: "lj-t", from: LJ_STATION_T_MP - 0.05, to: LJ_STATION_T_MP }] };
   moveAlongRail(s, consistFt / 5280, turnouts);
   return { mp: s.mp, track: s.track, pol: 1, path: s.path };
 }
