@@ -219,7 +219,7 @@ export function contactsByDirection(placed, equipment, turnouts) {
     // as a stop — it is never laid past the points and piled up on the engine.
     const walked = w.segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
     if (walked < w.extent + 2 * 5280 - 1) {
-      out.push({ gap: Math.max(0, walked - w.extent), unitId: null, dir: w.dir, end: w.end, rail: true });
+      out.push({ gap: Math.max(0, walked - w.extent), unitId: null, dir: w.dir, end: w.end, rail: true, stop: w.segs.stoppedBy || "end" });
     }
     let best = null;
     for (const u of equipment) {

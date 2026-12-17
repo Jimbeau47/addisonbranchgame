@@ -76,6 +76,8 @@ export default function useTrainSim({ startMp, startPol = 1, startTrack = null, 
   // How many times the train has run out of rail this run: a count, so one bump
   // never reads as the same bump the crew has already heard.
   const bangRef = useRef(0);
+  // What the last bump struck, and how fast: { kind: "switch" | "end", mph }.
+  const hitRef = useRef(null);
 
   useEffect(() => {
     let raf;
@@ -113,9 +115,13 @@ export default function useTrainSim({ startMp, startPol = 1, startTrack = null, 
         const yardRev = y ? y.rev : 0;
         // A move that ran out of rail is reported once: the flag is read and
         // cleared here, so the crew hears one bump for one collision.
-        const bang = !!sim.bang;
+        const hit = sim.bang || null;
+        const bang = !!hit;
         sim.bang = false;
-        if (bang) bangRef.current += 1;
+        if (bang) {
+          bangRef.current += 1;
+          hitRef.current = hit;
+        }
         setTelemetry((prev) => {
           // Only publish when the train is actually doing something, so a standing
           // locomotive does not repaint the whole view ten times a second.
@@ -130,6 +136,7 @@ export default function useTrainSim({ startMp, startPol = 1, startTrack = null, 
             path: [...sim.path],
             slack: slackOf(chainRef.current),
             bang: bangRef.current,
+            hit: hitRef.current,
             yardRev
           };
         });

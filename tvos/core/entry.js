@@ -15,11 +15,11 @@ import { rankForPlays } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE, ATTACHED_POINTS } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE, ATTACHED_POINTS, runOutFine } from "@/data/scoring";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
-import { limitsForExtra } from "@/lib/workExtra";
+import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { createDispatcher } from "@/lib/dispatcher";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { stationMaps as buildStationMaps, MAP_INTRO } from "@/lib/stationMaps";
@@ -48,12 +48,25 @@ const keeper = createScoreKeeper({
   }
 });
 
+// Running out of rail — into points set against the move, or into the bumper —
+// is fined by the web game's rule; a loose cut doing it bumps as the engine does.
+let cutBang = false;
+function ranOut(hit) {
+  const fine = runOutFine(hit);
+  if (fine) keeper.add(-fine.points, fine.label);
+}
+
 // The cars and what the engine does with them, by the web game's own rules.
 const yard = createYard({
   events: (e) => {
+    if (e.kind === "runout") {
+      ranOut(e.hit);
+      cutBang = true;
+    }
     if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
     if (e.kind === "setOut") keeper.spotted(e.correct, e.what);
-    if (e.kind === "cut" && e.spots > 0) {
+    // A flying switch (a cut made under way) is the exception to both rules.
+    if (e.kind === "cut" && e.spots > 0 && !e.underWay) {
       const where = STATIONS[e.stationKey]?.name || "";
       if (e.towed) keeper.fine(SWITCHING_FINE, `Spotted at ${where} with the combine or caboose on the train`);
       if (work && work.meetPending(e.stationKey)) keeper.fine(SWITCHING_FINE, `Spotted at ${where} before the meet: the order comes first`);
@@ -135,7 +148,8 @@ function planWork() {
   orderDate = summerDate(testRng || Math.random);
   setBack = false;
   work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
-  if (!work.extra) work = null;
+  // A run with neither a work extra nor a hold order has no orders at all.
+  if (!work.extra && !work.orders.length) work = null;
 }
 
 // The work extra's equipment on the rails, drawn with the models the exporter
@@ -150,7 +164,7 @@ function freightUnits() {
 }
 
 function workUnits() {
-  if (!work) return [];
+  if (!work?.extra) return [];
   return work.extra.units().map((u) => ({
     ...u,
     model: u.type === "loco" ? "work-74" : u.type === "crane" ? "work-crane" : u.type === "caboose" ? `caboose-${u.number}` : `work-${u.number}`
@@ -226,7 +240,7 @@ export function step(dt, throttle, brake, reverser) {
   yard.prepare(sim, turnouts);
   // The train is held short of the work extra as it is of anything on the rails.
   const lim = yard.limits;
-  Object.entries(limitsForExtra(yard.placed, work ? work.extra.units() : [])).forEach(([d, l]) => {
+  Object.entries(limitsForExtra(yard.placed, work?.extra ? work.extra.units() : [])).forEach(([d, l]) => {
     if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
   });
   stepSim(sim, { throttle, brake, reverser, cars: yard.coupledCount(), turnouts, limits: { current: yard.limits } }, span);
@@ -241,10 +255,12 @@ export function step(dt, throttle, brake, reverser) {
   const st = stationAt(sim.mp, Math.abs(sim.v));
   atSt = stationKey || st;
   const clacks = clatter(yard.placed, sim.v);
-  const bang = !!sim.bang;
+  const hit = sim.bang || null;
+  const bang = !!hit || cutBang;
   sim.bang = false;
+  cutBang = false;
   // Running into points set against the move, or off the end of the rails.
-  if (bang) keeper.add(-10, "Ran into a switch set against the move or the end of track");
+  if (hit) ranOut(hit);
   const moving = Math.abs(sim.v) > 0.3;
   if (moving) departed = true;
   if (moving && lastCard && !trip) lastCard = null;
@@ -320,9 +336,9 @@ export function step(dt, throttle, brake, reverser) {
     })(),
     // Once the order is in the book: where the extra is, how near it is to the
     // engine in feet and how fast it is going, and its whistle this frame.
-    extra: work && work.orders.some((o) => o.picked) ? work.extra.status(clock) || "" : "",
-    extraNear: work && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
-    extraMph: work ? work.extra.state.mph : 0,
+    extra: work?.extra && work.orders.some((o) => o.kind === "meet" && o.picked) ? work.extra.status(clock) || "" : "",
+    extraNear: work?.extra && Number.isFinite(work.extra.state.nearFt) ? work.extra.state.nearFt : -1,
+    extraMph: work?.extra ? work.extra.state.mph : 0,
     extraSounds: extraSounds.splice(0),
     hooks: work ? work.hooks : [],
     setBack: takeSetBack(),
@@ -336,6 +352,22 @@ function takeSetBack() {
   const was = setBack;
   setBack = false;
   return was;
+}
+
+// The train put where a train order says it must stand.
+function putTrainAt(place) {
+  const pol = place.dir;
+  sim.mp = place.mp;
+  sim.v = 0;
+  sim.track = place.track;
+  sim.pol = pol;
+  sim.path = place.track
+    ? [{ track: null, from: place.from - pol * 0.35, to: place.from }, { track: place.track, from: place.from, to: place.mp }]
+    : [{ track: null, from: place.mp - pol * 0.35, to: place.mp }];
+  yard.prepare(sim, turnouts);
+  yard.settle(0, sim, turnouts);
+  lastMp = sim.mp;
+  setBack = true;
 }
 
 // The train going by the hooks, and out of the meeting station: an order is
@@ -364,24 +396,20 @@ function watchOrder(prev, mp) {
       const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
       notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
     } else if (e.kind === "breach") {
-      const place = e.place;
-      keeper.add(-25, `Ran past the ${work.plan.stationName} yard limit against train order`);
-      const pol = place.dir;
-      sim.mp = place.mp;
-      sim.v = 0;
-      sim.track = place.track;
-      sim.pol = pol;
-      sim.path = place.track
-        ? [{ track: null, from: place.from - pol * 0.35, to: place.from }, { track: place.track, from: place.from, to: place.mp }]
-        : [{ track: null, from: place.mp - pol * 0.35, to: place.mp }];
-      yard.prepare(sim, turnouts);
-      yard.settle(0, sim, turnouts);
-      lastMp = sim.mp;
-      setBack = true;
-      notes.push(`Against the order: −25. No. ${work.plan.order.regular} is set back at ${work.plan.stationName} to hold as the order says.`);
+      keeper.add(ORDER_PENALTY, `Left ${e.stationName} against train order`);
+      putTrainAt(e.place);
+      notes.push(`Against the order: ${ORDER_PENALTY}. No. ${e.regular} is set back at ${e.stationName} to hold as the order says.`);
     } else if (e.kind === "foul") {
-      keeper.add(-25, `Not in the clear at ${e.place} when ${e.extra} arrived`);
-      notes.push(`Not in the clear: −25. ${e.extra} has arrived at ${e.place}. Get into the clear on the track the order names.`);
+      keeper.add(ORDER_PENALTY, `Not where the order puts No. ${e.regular} at ${e.stationName} when ${e.extra} arrived`);
+      putTrainAt(e.place);
+      notes.push(`Against the order: ${ORDER_PENALTY}. ${e.extra} has arrived at ${e.stationName}. No. ${e.regular} is put where the order says it must stand.`);
+    } else if (e.kind === "holdDone") {
+      if (e.minutes > 0) keeper.creditHeld(e.minutes);
+      const at = STATIONS[e.order.stationKey]?.name || "";
+      notes.push(
+        (e.early ? `Order No. ${e.order.no} annulled: proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) +
+          (e.minutes > 0 ? ` ${e.minutes} min held is allowed on your later arrivals.` : "")
+      );
     } else if (e.kind === "held" && e.minutes > 0) {
       keeper.creditHeld(e.minutes);
       if (e.order) {
@@ -405,7 +433,7 @@ export function testWork(seed) {
   testRng = () => (x = (x * 16807) % 2147483647) / 2147483647;
   planWork();
   departed = true;
-  return work ? `${work.plan.kind} at ${work.plan.stationKey} · ${work.plan.order.lines.join(" ")}` : "no work extra";
+  return work?.plan ? `${work.plan.kind} at ${work.plan.stationKey} · ${work.plan.order.lines.join(" ")}` : "no work extra";
 }
 
 // A trip is complete: its page goes in the logbook and the run is held. The end

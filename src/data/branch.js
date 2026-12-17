@@ -128,8 +128,9 @@ function drawWorking(count, used, direction, onboard) {
 
 // The industries with room to unload just one car. When a car is billed to one of
 // these this trip, there may (by the draw at the start) be an empty already
-// standing on the spot: it has to be pulled out of the way and carried to the
-// end of the trip, where it waits for a new assignment.
+// standing on the spot, still being unloaded. It is no work of the crew's: it
+// carries no waybill and stays where it is. The car billed there is coupled to
+// it, and the two are judged as one cut (lib/setOuts.js).
 export const ONE_CAR_SPOTS = [
   { station: "leicester", industry: "Coal shed" },
   { station: "orwell", industry: "Orwell Feed" },
@@ -139,10 +140,8 @@ export const ONE_CAR_SPOTS = [
 export const INTERCHANGE = "Leicester Junction interchange";
 const isOneCarSpot = (station, industry) => ONE_CAR_SPOTS.some((s) => s.station === station && s.industry === industry);
 
-// An empty in the way at a one-car spot: lifted there and billed to the end of
-// the trip — any track at Larrabee's Point westbound, the interchange on the team
-// track eastbound.
-function displacedEmpties(working, used, direction) {
+// A car still unloading at a one-car spot: standing at the industry, no bill.
+function unloadingCars(working, used, direction) {
   const out = [];
   const taken = new Set(working.filter((c) => c.status === "waiting").map((c) => `${c.origin}|${c.originIndustry}`));
   for (const c of working) {
@@ -152,19 +151,14 @@ function displacedEmpties(working, used, direction) {
     if (!car) continue;
     used.add(car.number);
     taken.add(key);
-    const end = direction === "east" ? "leicester" : "larrabee";
-    const move = {
-      type: car.type,
-      from: c.dest,
-      shipper: c.destIndustry,
-      to: end,
-      receiver: end === "leicester" ? INTERCHANGE : "Hold for assignment",
-      lading: "Empty"
-    };
-    out.push({ ...billFor(car, move, direction, false), displaced: true });
+    const move = { type: car.type, from: c.dest, shipper: c.destIndustry, to: c.dest, receiver: c.destIndustry, lading: "Unloading" };
+    out.push({ ...billFor(car, move, direction, false), unloading: true });
   }
   return out;
 }
+
+// The cars with work on the waybills: every car but those still unloading.
+export const billedCars = (cars = []) => cars.filter((c) => !c.unloading);
 
 // Redefine all branch line traffic on every Westbound or Eastbound start:
 // - 5 to 7 freight cars ride onboard the starting consist
@@ -179,6 +173,6 @@ export function initCars(direction = "west") {
     dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp
   );
   const pickups = drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
-  const empties = displacedEmpties([...onboard, ...pickups], used, dir);
+  const empties = unloadingCars([...onboard, ...pickups], used, dir);
   return [...onboard, ...pickups, ...empties];
 }

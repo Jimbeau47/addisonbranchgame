@@ -20,6 +20,8 @@ export const LINE_SPEED_LIMIT = 25;
 export const SHOVE_SPEED_LIMIT = 20;
 export const SHOVE_LEAD_FT = 50;
 export const BRIDGE_SPEED_LIMIT = 10;
+// Over the covered bridge's 10 mph costs more than any other limit broken.
+export const BRIDGE_OVER_POINTS = 25;
 export const COUPLE_SPEED_LIMIT = 5;
 export const SPEED_POINTS = 10;
 // Whistling for a highway crossing, or failing to.
@@ -31,6 +33,19 @@ export const UNDONE_POINTS = 25;
 export const SWITCHING_FINE = 25;
 // Each freight car still coupled to the train when the trip ends.
 export const ATTACHED_POINTS = 10;
+// Running into points set against the move costs RUN_THROUGH_POINTS whatever
+// the speed. Running into the bumper at the end of a track costs BUMPER_POINTS,
+// but only when the engine, cut or car hits it faster than BUMPER_FREE_MPH:
+// easing up to the stop is how a track is filled to the end.
+export const RUN_THROUGH_POINTS = 25;
+export const BUMPER_POINTS = 10;
+export const BUMPER_FREE_MPH = 5;
+// An arrival: +5 on time, LATE_POINTS off when late. A car set out: +5 spotted
+// right, MISSPOT_POINTS off when it is not.
+export const ON_TIME_POINTS = 5;
+export const LATE_POINTS = 10;
+export const SPOT_POINTS = 5;
+export const MISSPOT_POINTS = 10;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // A car let roll in by itself (a flying switch) is spotted if it comes to rest
@@ -47,10 +62,24 @@ export const WHISTLE_GRACE_MP = 150 / 5280;
 // time a slow browser can go a second or more between readings, and a crossing
 // passed in that gap must still be judged.
 export const WHISTLE_JUMP_MP = 0.25;
+// A crossing passed one way is judged that way again only once the train has
+// backed this far off it — clear of the road: the next pass over it needs its own whistle,
+// but a drift of a few feet while stopping is not a new pass.
+export const WHISTLE_REARM_MP = 25 / 5280;
 // A stretch of line shorter than this is the yard itself, not a run between yards.
 export const MIN_LINE_MP = 0.25;
 
 export { WHISTLE_POSTS, ROAD_CROSSINGS, whistlePostFor };
+
+// The fine for running out of rail: `hit` is { kind: "switch" | "end", mph }, as
+// the sim reports it. Null when nothing is owed (a gentle stop at the bumper).
+export function runOutFine(hit) {
+  if (!hit) return null;
+  const mph = Math.abs(hit.mph || 0);
+  if (hit.kind === "switch") return { points: RUN_THROUGH_POINTS, label: "Ran into a switch set against the move" };
+  if (mph <= BUMPER_FREE_MPH) return null;
+  return { points: BUMPER_POINTS, label: `Hit the bumper at ${Math.round(mph)} mph` };
+}
 
 // Westbound (rising milepost) is the timetable's northward train 457; eastbound
 // is the southward 458. A station with no scheduled time is not judged for time.

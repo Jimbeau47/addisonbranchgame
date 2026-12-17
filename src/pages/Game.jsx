@@ -34,12 +34,12 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, 
 import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
 import useWorkExtra from "@/hooks/useWorkExtra";
-import { limitsForExtra } from "@/lib/workExtra";
+import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
-import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS, ATTACHED_POINTS } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS, ATTACHED_POINTS, SPOT_POINTS, MISSPOT_POINTS, runOutFine } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -274,8 +274,9 @@ export default function Game() {
     if (!telemetry.bang) return;
     fireImpact();
     // Running the engine or the end of its train into points set against the
-    // move, or off the end of the rails, costs the crew points.
-    scoringRef.current?.add?.(-10, "Ran into a switch set against the move or the end of track");
+    // move costs the crew points; so does hitting the bumper too hard.
+    const fine = runOutFine(telemetry.hit);
+    if (fine) scoringRef.current?.add?.(-fine.points, fine.label);
   }, [telemetry.bang]);
 
   // The branch clock stands at 8:00 AM until the train is first moved out of
@@ -464,15 +465,27 @@ export default function Game() {
       const at = order.hungAt.map((k) => STATIONS[k].name).join(", ");
       toast({ title: `New train order No. ${order.no}${at ? ` at ${at}` : ""}`, description: "The meet as first ordered can no longer be kept. Pick up the new order as you go by." });
     },
-    onFoul: (station, extraName) => {
-      scoringRef.current?.add?.(-25, `Not in the clear at ${station} when ${extraName} arrived`);
-      toast({ title: `Not in the clear: −25`, description: `${extraName} has arrived at ${station}. Get into the clear on the track the order names.` });
-    },
-    onBreach: (place, plan) => {
-      scoringRef.current?.add?.(-25, `Ran past the ${plan.stationName} yard limit against train order`);
+    // Not where the order puts the train: the penalty, and the train is put
+    // where it should be standing.
+    onFoul: (place, info) => {
+      scoringRef.current?.add?.(ORDER_PENALTY, `Not where the order puts No. ${info.regular} at ${info.stationName} when ${info.extra} arrived`);
       setThrottle(0);
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
-      toast({ title: `Against the order: −25`, description: `No. ${plan.order.regular} is set back at ${plan.stationName} to hold as the order says.` });
+      toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `${info.extra} has arrived at ${info.stationName}. No. ${info.regular} is put where the order says it must stand.` });
+    },
+    onBreach: (place, info) => {
+      scoringRef.current?.add?.(ORDER_PENALTY, `Left ${info.stationName} against train order`);
+      setThrottle(0);
+      setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
+      toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `No. ${info.regular} is set back at ${info.stationName} to hold as the order says.` });
+    },
+    onHoldDone: (minutes, early, order) => {
+      if (minutes > 0) scoringRef.current?.creditHeld?.(minutes);
+      const at = STATIONS[order.stationKey]?.name || "";
+      toast({
+        title: early ? `Order No. ${order.no} annulled: proceed from ${at}` : `Order No. ${order.no}: hold at ${at} is over`,
+        description: minutes > 0 ? `${minutes} min held is allowed on your later arrivals.` : "The train may proceed."
+      });
     },
     onHeld: (minutes, plan, order) => {
       if (!minutes) return;
@@ -570,11 +583,18 @@ export default function Game() {
       }
     } else if (e.kind === "impact") {
       fireImpact();
+    } else if (e.kind === "runout") {
+      // A loose cut run into points set against it, or into the bumper.
+      fireImpact();
+      const fine = runOutFine(e.hit);
+      if (fine) scoringRef.current?.add?.(-fine.points, fine.label);
     } else if (e.kind === "setOut") {
       scoringRef.current?.spotted?.(e.correct, e.what);
-      setOutPoints.current += e.correct ? 5 : -5;
+      setOutPoints.current += e.correct ? SPOT_POINTS : -MISSPOT_POINTS;
     } else if (e.kind === "cut") {
-      if (e.spots > 0) {
+      // A flying switch is the exception to both rules: a car cut loose under
+      // way may be spotted with the combine and caboose on, and before the meet.
+      if (e.spots > 0 && !e.underWay) {
         const name = STATIONS[e.stationKey]?.name || "";
         if (e.towed) {
           scoringRef.current?.fine?.(SWITCHING_FINE, `Spotted at ${name} with the combine or caboose on the train`);
@@ -752,7 +772,7 @@ export default function Game() {
   }, [stationKey]);
 
 
-  const dirCars = cars.filter((c) => !c.direction || c.direction === legDir);
+  const dirCars = cars.filter((c) => !c.unloading && (!c.direction || c.direction === legDir));
   const moves = atStation
     ? dirCars.filter(
         (c) =>

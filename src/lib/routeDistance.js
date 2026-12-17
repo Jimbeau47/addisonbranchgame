@@ -12,26 +12,32 @@ const FT_PER_MI = 5280;
 // Walk the rails from a point the way a train would run them, through every
 // switch lined for the move, and return the rail covered as stretches with the
 // feet from the start to each. Points set against the move, or the end of the
-// rails, end the walk: nothing beyond them is reachable.
+// rails, end the walk: nothing beyond them is reachable. Which of the two ended
+// it is kept on the result as `stoppedBy`: "switch" or "end" (left unset when
+// the walk simply went as far as it was asked).
 export function walkRoute(start, dir, turnouts, maxFt = 2 * FT_PER_MI) {
   const segs = [];
   let track = trackKey(start.track);
   let mp = start.mp;
   let way = Math.sign(dir) || 1;
   let done = 0;
+  const stop = (by) => {
+    segs.stoppedBy = by;
+    return segs;
+  };
 
   for (let guard = 0; guard < 32 && done < maxFt; guard++) {
     const span = trackSpan(track);
-    if (!span) break;
+    if (!span) return stop("end");
     const endMp = way > 0 ? span[1] : span[0];
     const toEndFt = Math.abs(endMp - mp) * FT_PER_MI;
 
     // Standing on the end of the rail: the switch that stands there decides.
     if (toEndFt < EPS) {
       const hop = joinAtEnd(track, endMp);
-      if (!hop) break;
+      if (!hop) return stop("end");
       const { open, canEnter, dirAfter } = crossing(hop, way, turnouts);
-      if (!open || !canEnter) break;
+      if (!open || !canEnter) return stop("switch");
       track = hop.other.track;
       mp = hop.other.mp;
       way = dirAfter;
@@ -61,11 +67,11 @@ export function walkRoute(start, dir, turnouts, maxFt = 2 * FT_PER_MI) {
         mp = node.mine.mp + way * 1e-6;
         continue;
       }
-      break;
+      return stop("switch");
     }
 
     // The rails simply run out.
-    break;
+    return stop("end");
   }
 
   return segs;

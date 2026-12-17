@@ -5,6 +5,11 @@ import {
   SHOVE_SPEED_LIMIT,
   SHOVE_LEAD_FT,
   BRIDGE_SPEED_LIMIT,
+  BRIDGE_OVER_POINTS,
+  ON_TIME_POINTS,
+  LATE_POINTS,
+  SPOT_POINTS,
+  MISSPOT_POINTS,
   COUPLE_SPEED_LIMIT,
   SPEED_POINTS,
   WHISTLE_POINTS,
@@ -13,6 +18,7 @@ import {
   whistlePostFor,
   WHISTLE_GRACE_MP,
   WHISTLE_JUMP_MP,
+  WHISTLE_REARM_MP,
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
@@ -54,7 +60,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // on every later arrival.
   let heldMinutes = 0;
   // Every pull of the cord this leg, by the milepost it was blown at and its
-  // order; the crossings already judged this leg; and, for each whistle board,
+  // order; the crossings judged on the present pass, by where the engine stood;
+  // and, for each whistle board,
   // the count of blows made before the train last came up to it — so only a blow
   // made on the present approach is counted for the crossing ahead.
   let whistle;
@@ -74,7 +81,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     line = { open: false, over: false, fromMp: 0 };
     arrived = new Set();
     heldMinutes = 0;
-    whistle = { blows: [], judged: new Set(), armed: {} };
+    whistle = { blows: [], judged: new Map(), armed: {} };
     fresh = true;
   }
   reset();
@@ -129,17 +136,24 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (!key && !visit && !line.open) line = { open: true, over: false, fromMp: mp, fromKey: prev?.key || null };
   }
 
-  // The W signs at the highway crossings. A crossing is judged once each way a
-  // leg, as the leading end of the train — the engine, or the rear car when the
-  // train is backing — first passes over it that way: a whistle blown anywhere from 50 yards short of
+  // The W signs at the highway crossings. A crossing is judged every time the
+  // leading end of the train — the engine, or the rear car when the train is
+  // backing — passes over it, either way, as often as the work takes it back and
+  // forth over the road: a whistle blown anywhere from 50 yards short of
   // the W board right up to the road — the whole approach a crew sounds it over —
   // governing that approach earns the points, none loses them. Time plays
   // no part — a slow approach, a stop or a pause between the board and the road
   // is still the same approach.
-  function crossings(prev, mp) {
+  // `engineMp` is where the engine itself stands: a crossing judged one way is
+  // open to be judged that way again once the train has backed off it.
+  function crossings(prev, mp, engineMp) {
     if (Math.abs(mp - prev) > WHISTLE_JUMP_MP) return;
     const dir = Math.sign(mp - prev);
     const w = whistle;
+    w.judged.forEach((at, key) => {
+      const d = Number(key.split(":")[0]);
+      if ((engineMp - at) * d <= -WHISTLE_REARM_MP) w.judged.delete(key);
+    });
     const passed = (p) => (dir > 0 ? prev < p && mp >= p : prev > p && mp <= p);
 
     // Coming up to a board starts its approach: blows before this do not count.
@@ -151,12 +165,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
     ROAD_CROSSINGS.forEach((crossing) => {
       if (!passed(crossing) || w.judged.has(`${dir}:${crossing}`)) return;
-      w.judged.add(`${dir}:${crossing}`);
+      w.judged.set(`${dir}:${crossing}`, engineMp);
       const post = whistlePostFor(crossing, dir);
       if (!post) return;
       // Only a blow made on this approach, from just short of the board up to
-      // the road itself.
+      // the road itself; the next pass over the road needs a blow of its own.
       const since = w.armed[`${dir}:${post.mp}`] || 0;
+      w.armed[`${dir}:${post.mp}`] = w.blows.length;
       const from = post.mp - dir * WHISTLE_GRACE_MP;
       const blown = w.blows.slice(since).some((b) => (b - from) * dir >= 0 && (crossing - b) * dir >= -WHISTLE_GRACE_MP / 3);
       if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
@@ -170,7 +185,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (on && !bridge) bridge = { over: false };
     if (on && Math.abs(mph) > BRIDGE_SPEED_LIMIT) bridge.over = true;
     if (!on && bridge) {
-      if (bridge.over) add(-SPEED_POINTS, "Over 10 mph on the covered bridge", "bridge");
+      if (bridge.over) add(-BRIDGE_OVER_POINTS, "Over 10 mph on the covered bridge", "bridge");
       else add(SPEED_POINTS, "Held 10 mph on the covered bridge", "bridge");
       bridge = null;
     }
@@ -229,8 +244,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
         if (clockMinutes < sched) at = { ...at, clockMinutes: sched };
         const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
         const late = Math.round(effective - sched);
-        if (Math.abs(effective - sched) <= ON_TIME_MINUTES) add(5, `Arrived on time at ${nameOf(atStation)}${allowed}`, "arrive");
-        else add(-5, `Late at ${nameOf(atStation)}, ${late} min${allowed}`, "arrive");
+        if (Math.abs(effective - sched) <= ON_TIME_MINUTES) add(ON_TIME_POINTS, `Arrived on time at ${nameOf(atStation)}${allowed}`, "arrive");
+        else add(-LATE_POINTS, `Late at ${nameOf(atStation)}, ${late} min${allowed}`, "arrive");
       }
     }
 
@@ -240,7 +255,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     // The crossings are watched from the leading end, moved as the engine moved.
     if (active && prev != null && prev !== mp) {
       const lead = leadOf(mp, lastDir);
-      crossings(lead - (mp - prev), lead);
+      crossings(lead - (mp - prev), lead, mp);
     }
   }
 
@@ -274,8 +289,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const where = what.industry ? ` at ${what.industry}` : "";
       const off = what.offFt != null && Number.isFinite(what.offFt) ? `, ${Math.round(what.offFt)} ft off` : "";
       const how = what.flying ? " (flying switch)" : what.cut > 1 ? ` (cut of ${what.cut})` : "";
-      if (correct) add(5, `${car}spotted${where}${how}`, "spot");
-      else add(-5, `${car}misspotted${where}${off}${how}`, "spot");
+      if (correct) add(SPOT_POINTS, `${car}spotted${where}${how}`, "spot");
+      else add(-MISSPOT_POINTS, `${car}misspotted${where}${off}${how}`, "spot");
     },
     // The train was held this many minutes for the work extra.
     creditHeld(minutes) {

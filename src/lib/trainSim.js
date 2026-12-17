@@ -12,9 +12,11 @@ const CLEAR = 2e-5;
 // A move that runs out of rail — the end of a track, or points set against it — is
 // a real bump: the impact sticker comes up and the bang rings out. It is only
 // struck when the train was actually rolling, so easing against a stop under
-// power is not reported as another collision.
-function bump(s) {
-  if (Math.abs(s.v) > 0.5) s.bang = true;
+// power is not reported as another collision. What was struck — "switch" for
+// points set against the move, "end" for the end of the rails — and the speed
+// it was struck at go with the report, for the score.
+function bump(s, kind = "end") {
+  if (Math.abs(s.v) > 0.5) s.bang = { kind, mph: Math.abs(s.v) };
   s.v = 0;
 }
 
@@ -77,7 +79,7 @@ function rollRail(s, dMp, turnouts, trace) {
           continue;
         }
         // The points are set against the move, so the train stands where it is.
-        bump(s);
+        bump(s, "switch");
         return;
       }
       s.mp = endMp;
@@ -108,7 +110,7 @@ function rollRail(s, dMp, turnouts, trace) {
       if (open) {
         // The points are set for the other road and the move would spread them.
         s.mp = node.mine.mp - dir * CLEAR;
-        bump(s);
+        bump(s, "switch");
         return;
       }
 
@@ -117,7 +119,7 @@ function rollRail(s, dMp, turnouts, trace) {
       // clear of the points instead of rolling past them onto the ground.
       if (node.mine.end) {
         s.mp = node.mine.mp - dir * CLEAR;
-        bump(s);
+        bump(s, "switch");
         return;
       }
 
@@ -157,8 +159,12 @@ export function stepCoast(u, dt, turnouts, limit) {
   // car ahead is reported with the stop, so the two can be made one cut there and
   // roll on together.
   if (limit && Math.sign(dmp) === limit.dir && Math.abs(dmp) >= limit.feet / 5280) {
+    const struck = u.v;
     moveAlongRail(u, limit.dir * (Math.max(0, limit.feet) / 5280), turnouts);
-    u.bumped = u.v;
+    // Run out of rail — points against it, or the bumper — it is struck as the
+    // train would be.
+    if (limit.rail && Math.abs(struck) > 0.5) u.bang = { kind: limit.rail, mph: Math.abs(struck) };
+    u.bumped = struck;
     u.v = 0;
     return true;
   }
@@ -204,6 +210,6 @@ export function stepSim(s, c, dt) {
   // the rails, is a collision: it is struck like the engine's own, so the bump
   // rings out and the move is penalised. Coming up to a car is a coupling, and
   // the coupling judges that on its own.
-  if (lim.rail) bump(s);
+  if (lim.rail) bump(s, lim.stop || "end");
   else s.v = 0;
 }

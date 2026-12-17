@@ -80,7 +80,8 @@ export function billOrder(cars, direction = "west") {
 }
 
 // The cars that belong to this leg's waybills.
-export const legCars = (cars, direction) => cars.filter((c) => !c.direction || c.direction === direction);
+// A car still unloading at a one-car spot carries no waybill and is left out.
+export const legCars = (cars, direction) => cars.filter((c) => !c.unloading && (!c.direction || c.direction === direction));
 
 // The work the waybills call for at a station: cars to couple on to and lift,
 // and cars to cut off and leave standing at their industry.

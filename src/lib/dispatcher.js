@@ -10,7 +10,11 @@
 // schedule from there on is the timetable plus that time.
 //
 // Orders are taken off a hook as the engine goes by the station, on whatever
-// track it is running.
+// track it is running, and cannot be read before. The extra comes into the
+// meeting station only once the regular has read the order for the meet.
+//
+// Now and then a run also gets a hold order (lib/holdOrders.js), hung at the
+// station where it holds the train.
 import {
   planForCars,
   replanWorkExtra,
@@ -22,6 +26,7 @@ import {
   travelMinutes,
   BEHIND_EXTRA_MPH
 } from "@/lib/workExtra";
+import { planHoldOrder, createHoldWatch } from "@/lib/holdOrders";
 import { STATIONS } from "@/data/branch";
 import { LINE_SPEED_LIMIT } from "@/data/scoring";
 
@@ -59,6 +64,12 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
   if (first) {
     current = put({ kind: "meet", plan: first, lines: first.order.lines, stationKey: first.stationKey, regular: first.order.regular, direction: first.order.direction, hungAt: first.order.hungAt, madeAt: formatClock(now), picked: false });
   }
+  // A hold order, now and then, hung at the station it holds the train at.
+  const holdPlan = planHoldOrder({ leg, regularMp, avoid: first?.stationKey, rng });
+  const holdOrder = holdPlan
+    ? put({ kind: "hold", hold: holdPlan, lines: holdPlan.lines, stationKey: holdPlan.stationKey, regular: holdPlan.regular, direction: holdPlan.direction, hungAt: [holdPlan.stationKey], madeAt: formatClock(now), picked: false })
+    : null;
+  let holdWatch = null;
 
   // The extra carries on from where it is under its new orders.
   function retarget(next, clock) {
@@ -136,7 +147,10 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     // The extra runs with the clock.
     // `real` is the real seconds this step took (seconds / the rate of time).
     run(seconds, clock, regular, real = seconds) {
+      if (holdWatch) holdWatch.tick(real);
       if (!extra) return { notes: [], sounds: [] };
+      // Into the meeting station only once the regular has read the order.
+      extra.state.mayEnter = !!current?.picked;
       // While the regular stands held for the extra, the extra is brought up so
       // the hold never runs past six real minutes.
       if (watch?.watch?.held && !watch.watch.released) {
@@ -152,12 +166,15 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     // or broken, new orders put out. Answers a list of events:
     //   { kind: "pickup", order, at }       an order taken off the hook at `at`
     //   { kind: "issued", order, why }      a new order hung at the stations ahead
-    //   { kind: "breach", place }           ran past the meeting station's yard limit against it
-    //   { kind: "foul", place, extra }      not in the clear when the extra arrived
+    //   { kind: "breach", place, stationName, regular }  left the station against
+    //                                       an order (a meet or a hold): set back at `place`
+    //   { kind: "foul", place, stationName, extra, regular }  not where the order
+    //                                       puts it when the extra came up: put at `place`
     //   { kind: "held", minutes, order }    the meet made; `order` the run-late order
+    //   { kind: "holdDone", minutes, early, order }  a hold order has let the train go
     observe({ prevMp, mp, clock, train, all, mph, regularFt, cars: nowCars }) {
       const out = [];
-      if (!extra || prevMp == null) return out;
+      if (prevMp == null) return out;
       orders.forEach((o) => {
         if (o.picked || !o.hungAt.length) return;
         const at = pickedUpAt(o.hungAt, prevMp, mp);
@@ -167,7 +184,14 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
         o.pickedAtName = STATIONS[at].name;
         o.hungAt = [];
         out.push({ kind: "pickup", order: o, at });
+        if (o === holdOrder) holdWatch = createHoldWatch(holdPlan);
       });
+      if (holdWatch && !holdWatch.state.released) {
+        const e = holdWatch.step({ clock, all: all || train, mph });
+        if (e?.kind === "breach") out.push({ kind: "breach", place: e.place, stationName: holdPlan.stationName, regular: holdPlan.regular });
+        else if (e?.kind === "released") out.push({ kind: "holdDone", minutes: e.minutes, early: e.early, order: holdOrder });
+      }
+      if (!extra) return out;
       if (!watch.watch.released) {
         const trouble = meetTrouble(plan, { now: clock, regularMp: mp, regularFt, picked: current.picked, held: watch.watch.held, clearFt: clearRoom(nowCars || [], false) });
         if (trouble && reissues < 4) {
@@ -186,8 +210,8 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
         }
       }
       const broke = current.picked && watch.step({ regular: { units: train, mph }, all: all || train, clock, extra });
-      if (broke === "breach") out.push({ kind: "breach", place: watch.placeFor() });
-      else if (broke === "foul") out.push({ kind: "foul", place: plan.stationName, extra: plan.extraName });
+      if (broke === "breach") out.push({ kind: "breach", place: watch.placeFor(), stationName: plan.stationName, regular: plan.order.regular });
+      else if (broke === "foul") out.push({ kind: "foul", place: watch.placeFor(), stationName: plan.stationName, extra: plan.extraName, regular: plan.order.regular });
       if (watch.watch.credit != null && !credited) {
         credited = true;
         // Only the delay past the timetable counts: a train in early would have

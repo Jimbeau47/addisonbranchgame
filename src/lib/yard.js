@@ -39,7 +39,8 @@ import { carName } from "@/lib/waybills";
 const MOVING_MPH = 0.3;
 
 // `events` hears what happens: { kind: "couple", speed, closing, id, cars }
-// { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", id, correct }.
+// { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", id, correct },
+// and a loose cut running out of rail: { kind: "runout", id, hit: { kind, mph } }.
 // `rev` counts every change to the cars, so a screen knows when to draw them again.
 export function createYard({ events = () => {} } = {}) {
   let cars = [];
@@ -178,7 +179,7 @@ export function createYard({ events = () => {} } = {}) {
       const segs = walkRoute({ track: u.track, mp: u.mp }, way, turnouts, reach);
       let stop = null;
       const walked = segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
-      if (walked < reach - 1) stop = { feet: Math.max(0, walked - u.len / 2), dir: way };
+      if (walked < reach - 1) stop = { feet: Math.max(0, walked - u.len / 2), dir: way, rail: segs.stoppedBy || "end" };
       equipment.forEach((o) => {
         if (o.id === u.id) return;
         if (o.v && Math.abs(o.v - u.v) < 0.05 && (o.pol || 1) === (u.pol || 1)) return;
@@ -262,12 +263,12 @@ export function createYard({ events = () => {} } = {}) {
 
   // The trip's cars whose work is not done: never picked up, still on the train,
   // or left standing somewhere other than where they are billed.
-  // An empty pulled from a one-car spot and still on the train is not counted
-  // here: it pays as a car left coupled at the end (see leftAttached).
+  // A car still unloading at a one-car spot is no work of the crew's, and is
+  // not counted here: left coupled at the end, it pays as any other car does.
   function unfinished() {
     return cars
       .filter((c) => (!c.direction || c.direction === direction) && c.status !== "delivered")
-      .filter((c) => !(c.displaced && c.status === "onboard"))
+      .filter((c) => !c.unloading)
       .map((c) => ({
         id: c.id,
         car: carName(c),
@@ -362,7 +363,7 @@ export function createYard({ events = () => {} } = {}) {
       limits = {};
       contacts.forEach((c) => {
         if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
-        limits[c.dir] = { feet: c.gap, rail: !!c.rail };
+        limits[c.dir] = { feet: c.gap, rail: !!c.rail, stop: c.stop };
       });
     },
     // After the sim has moved the engine dt seconds: roll the cuts, close any
@@ -376,6 +377,8 @@ export function createYard({ events = () => {} } = {}) {
         const u = { mp: cut.mp, track: cut.track, pol: cut.pol || 1, v: cut.v };
         stepCoast(u, dt, turnouts, stops[id] || null);
         standing[id] = { ...cut, mp: u.mp, track: u.track, pol: u.pol, v: u.v, bumped: u.bumped || null };
+        // A loose cut run into points set against it, or into the bumper.
+        if (u.bang) events({ kind: "runout", id, hit: u.bang });
         rev += 1;
       });
       lay(sim, turnouts);
@@ -436,7 +439,7 @@ export function createYard({ events = () => {} } = {}) {
       // Spotting: cars billed to this station cut off here. The combine and the
       // caboose are to be left out of the switching, standing clear on the main:
       // a car spotted with either of them still on the engine's train is noted.
-      const spots = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey)).length : 0;
+      const spots = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)).length : 0;
       const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
       Object.assign(standing, cut);
       trainOrder = trainOrder.filter((id) => !cut[id]);

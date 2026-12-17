@@ -12,7 +12,7 @@ import StationWork from "@/components/ops/StationWork";
 // station named on the schematic opens its own plan over the waybills.
 export default function OperationsPanel({ cars, consist, mp, atStation, direction = "west", onStartRun, plan = null }) {
   const [peek, setPeek] = useState(null);
-  const dirCars = cars.filter((c) => !c.direction || c.direction === direction);
+  const dirCars = cars.filter((c) => !c.unloading && (!c.direction || c.direction === direction));
   const delivered = dirCars.filter((c) => c.status === "delivered").length;
   const isWest = direction !== "east";
   return (

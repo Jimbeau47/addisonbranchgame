@@ -6,15 +6,13 @@
 // crew may couple back on and move a car without it counting against them.
 import { SPOT_FT, FLYING_SPOT_FT } from "@/data/scoring";
 import { industryMp } from "@/lib/spotPlacement";
-import { INTERCHANGE, STATIONS } from "@/data/branch";
+import { INTERCHANGE } from "@/data/branch";
 
-// Cars for the Rutland interchange are spotted anywhere on the team track (T);
-// an empty pulled from a one-car spot westbound is set out on any track at the
-// end of the line. Neither is judged by a milepost.
+// Cars for the Rutland interchange are spotted anywhere on the team track (T),
+// not judged by a milepost.
 const ON_T = "lj-t";
 function judgedByTrack(c) {
   if (c.destIndustry === INTERCHANGE) return (u) => u.track === ON_T;
-  if (c.displaced) return (u) => !u.track && Math.abs(u.mp - STATIONS[c.dest].mp) < 0.4;
   return null;
 }
 
@@ -32,7 +30,7 @@ export function judgeSetOuts(stationKey, cars, units) {
   const left = [];
   const byTrackOut = [];
   for (const c of cars) {
-    if (c.dest !== stationKey || c.status !== "standing") continue;
+    if (c.dest !== stationKey || c.unloading || c.status !== "standing") continue;
     const u = byId.get(c.id);
     // Still on the train, or still rolling free: not left yet.
     if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
@@ -44,6 +42,19 @@ export function judgeSetOuts(stationKey, cars, units) {
     const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);
     const half = (u.len || 40) / 2 / 5280;
     left.push({ c, u, target, lo: u.mp - half, hi: u.mp + half });
+  }
+  // A car still unloading at a one-car spot, standing at rest here: the car
+  // billed to that spot is coupled to it, and the two are one cut, judged by
+  // where the unloading car stands — on its spot, the billed car is right.
+  for (const c of cars) {
+    if (!c.unloading || c.origin !== stationKey) continue;
+    const u = byId.get(c.id);
+    if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
+    // Its spot is the one the billed car's waybill names.
+    const bill = cars.find((b) => !b.unloading && b.dest === stationKey && b.destIndustry === c.originIndustry);
+    const target = bill?.destMp ?? industryMp(stationKey, { ...c, dest: c.origin, destIndustry: c.originIndustry });
+    const half = (u.len || 40) / 2 / 5280;
+    left.push({ c, u, target, lo: u.mp - half, hi: u.mp + half, anchor: true });
   }
 
   // Several cars for the same industry, left together on the same track, are
@@ -68,11 +79,14 @@ export function judgeSetOuts(stationKey, cars, units) {
 
   const out = [...byTrackOut];
   groups.forEach((g) => {
-    const flying = g.items.every((x) => x.u.flying);
-    const allowance = flying ? FLYING_SPOT_FT : SPOT_FT;
-    const centre = g.items.length > 1 ? (g.lo + g.hi) / 2 : g.items[0].u.mp;
+    const billed = g.items.filter((x) => !x.anchor);
+    if (!billed.length) return;
+    const anchor = g.items.find((x) => x.anchor);
+    const flying = billed.every((x) => x.u.flying);
+    const allowance = anchor ? SPOT_FT : flying ? FLYING_SPOT_FT : SPOT_FT;
+    const centre = anchor ? anchor.u.mp : billed.length > 1 ? (g.lo + g.hi) / 2 : billed[0].u.mp;
     const offFt = g.target == null ? Infinity : Math.abs(centre - g.target) * 5280;
-    g.items.forEach((x) =>
+    billed.forEach((x) =>
       out.push({ id: x.c.id, correct: offFt <= allowance, offFt, flying: !!x.u.flying, cut: g.items.length })
     );
   });
