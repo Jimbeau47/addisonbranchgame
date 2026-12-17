@@ -653,7 +653,20 @@ enum Logbook {
     private(set) static var crew: (name: String, position: String)?
 
     private static func all() -> [[String: Any]] {
-        UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
+        freshStart()
+        return UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
+    }
+
+    /// The fresh start for the game as it now plays (16 December 2026): pages
+    /// kept before then came from older rules and testing, so they are set aside
+    /// once, under a key of their own, and the logbook begins again.
+    private static let epoch = "2026-12-16"
+    private static func freshStart() {
+        let d = UserDefaults.standard
+        guard d.string(forKey: "addison_branch_fresh_start") != epoch else { return }
+        if let old = d.array(forKey: key) { d.set(old, forKey: "\(key)_before_\(epoch)") }
+        d.removeObject(forKey: key)
+        d.set(epoch, forKey: "addison_branch_fresh_start")
     }
 
     private static func append(_ e: [String: Any]) {
