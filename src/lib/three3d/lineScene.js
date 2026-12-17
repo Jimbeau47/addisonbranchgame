@@ -37,6 +37,12 @@ function nearBrook(x, z, within) {
 // The road crossing the Rutland and T just north of the brook, square to them.
 const LJ_ROAD = Array.from({ length: 111 }, (_, i) => ({ ...rutlandBeside(LJ_ROAD_FT, -1500 + i * 30), lat: -1500 + i * 30 }));
 
+// Whether a place lies within `within` ft of the wye's legs, the Rutland or T.
+function nearJunctionRails(x, z, within) {
+  const legs = [JUNCTION.wyeN.pts, JUNCTION.wyeS.pts];
+  return nearRutland(x, z, within + 14) || legs.some((pts) => pts.some((q) => Math.abs(q.x - x) < within && Math.abs(q.z - z) < within && Math.hypot(q.x - x, q.z - z) < within));
+}
+
 // Whether a place lies within `within` ft of the Rutland or T.
 let rutlandHash = null;
 function nearRutland(x, z, within = 70) {
@@ -655,7 +661,7 @@ function treeSpots(mp0, mp1) {
     if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) return false;
     if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) return false;
     const w = world(mp, lat, false);
-    if (nearRutland(w.x, w.z, 70) || nearBrook(w.x, w.z, 40)) return false;
+    if (nearJunctionRails(w.x, w.z, 56) || nearBrook(w.x, w.z, 40)) return false;
     return !CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.007);
   };
   const add = (r, mp, lat, tall, firShare = 0.1, brush = 0) => {
@@ -715,7 +721,7 @@ function plantTrees(chunk, mp0, mp1) {
       // the Rutland main and the team track, running north and south off the junction
       if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.012)) continue;
       const p = world(mp, lat, false);
-      if (nearRutland(p.x, p.z, 70) || nearBrook(p.x, p.z, 50)) continue;
+      if (nearJunctionRails(p.x, p.z, 56) || nearBrook(p.x, p.z, 50)) continue;
       if (kind < 0.62) {
         trunks.push(M(p.x, GROUND_Y + 1.5, p.z, 1, 1, 1));
         [0, 1, 2].forEach((j) => firs[j].push(M(p.x, GROUND_Y + 3 + tall * (0.22 + j * 0.24), p.z, tall * (0.3 - j * 0.07), tall * 0.42, tall * (0.3 - j * 0.07), i)));
@@ -1305,6 +1311,8 @@ export function buildLine() {
     const mp = clearOfRoads(step, 0, 1);
     if (mp > LEMON_FAIR.bridgeFrom - 70 / FT && mp < LEMON_FAIR.bridgeTo + 70 / FT) continue;
     const p = world(mp, -24, false);
+    // none on or beside the wye's legs or the Rutland; the wires span over them
+    if (nearJunctionRails(p.x, p.z, 16)) continue;
     const yaw = Math.atan2(-p.tz, p.tx);
     const foot = groundAt(p.x, p.z);
     d.position.set(p.x, foot + 11, p.z);
