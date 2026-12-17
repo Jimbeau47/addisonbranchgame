@@ -7,6 +7,7 @@ import { trackPointAt, headingAtMp } from "@/data/routeCoords";
 import { sidingPath, spurPath } from "@/data/shorehamSiding";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { trackKey } from "@/lib/routing";
+import { BRANCH_EAST_MP, WYE_N_BRANCH_MP } from "@/data/junctionYard";
 
 const SIDE_BY_ID = Object.fromEntries(SIDE_TRACKS.map((t) => [t.id, t]));
 const cache = new Map();
@@ -70,7 +71,11 @@ export function geoRailFor(trackId, mi) {
     // The main line — and any track the map draws from its own printed line (the
     // team track and the wye legs at Leicester) — is stood on the branch at the
     // milepost it reports, so a unit is never lost off the sheet.
-    rail = { positions: null, at: onBranch };
+    // The junction's own rails run on their own mileposts, a mile and more
+    // either way along the Rutland: on the branch's map they are shown at the
+    // junction, where the branch begins.
+    const atJunction = id != null && String(id).startsWith("lj-");
+    rail = { positions: null, at: atJunction ? (mp) => onBranch(Math.max(BRANCH_EAST_MP, Math.min(WYE_N_BRANCH_MP, mp))) : onBranch };
   } else {
     const offOf = track.offOf ? SIDE_BY_ID[track.offOf] : null;
     const path =

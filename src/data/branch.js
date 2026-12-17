@@ -43,7 +43,7 @@ export function nearestStation(mp) {
 export const STATION_INDUSTRIES = {
   leicester: [
     { name: "Leicester Junction interchange", mp: 0.0 },
-    { name: "Coal shed", mp: 0.05 }
+    { name: "Coal shed", mp: 0.05 - 430 / 5280 }
   ],
   whiting: [
     { name: "Crosby Feed", mp: 2.828 },

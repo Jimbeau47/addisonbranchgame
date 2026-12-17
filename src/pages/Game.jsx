@@ -18,7 +18,7 @@ import { unitLen } from "@/lib/consistUnits";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { createEngineSound } from "@/lib/engineSound";
 import { createClatter } from "@/lib/switchClatter";
-import { inYardLimits } from "@/data/branchLandmarks";
+import { inYardLimits, branchMpOf } from "@/data/branchLandmarks";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
 import CouplingFlash from "@/components/sim/CouplingFlash";
 import ControllerLayoutOverlay from "@/components/sim/ControllerLayoutOverlay";
@@ -51,13 +51,14 @@ import { keepScorecard } from "@/lib/pastScorecards";
 import { trainEnds } from "@/lib/scoreKeeper";
 import { ArrowLeft } from "lucide-react";
 import CrewStrip from "@/components/ops/CrewStrip";
+// TURN_MP: the lake end of the branch. Reaching it turns the train for home.
+import { madeUpAt, TURN_MP } from "@/lib/trainStart";
+import useRutlandFreights from "@/hooks/useRutlandFreights";
 
 // The rates the pad's right stick steps the branch clock through: real time in a
 // yard, 3× out on the line.
 const SPEED_RATES = [1, 3];
 
-// The lake end of the branch. Reaching this milepost turns the train for home.
-const TURN_MP = 13.49;
 // The eastbound departure the branch clock is set to at the turn.
 const RETURN_MINUTES = 9 * 60 + 25;
 // The leg the next game opens on: the other way from the last trip finished.
@@ -248,14 +249,17 @@ export default function Game() {
   // Point eastbound — whatever the length of the consist. The sim places the
   // engine by its centre, so the engine stands half its length plus every coupled
   // car and drawbar ahead of that milepost, in the direction of travel.
-  const isEastRun = legDir === "east";
-  const startPol = isEastRun ? -1 : 1;
+  // Westbound, No. 457 is made up on the team track at Leicester Junction
+  // station instead, its caboose at the station (lib/trainStart.js).
   const consistFt = yard.consistFt();
-  const startMp = (isEastRun ? TURN_MP : 0) + (startPol * consistFt) / 5280;
+  const made = useMemo(() => madeUpAt(legDir, consistFt, initTurnouts()), [legDir, consistFt]);
+  const startMp = made.mp;
+  const startPol = made.pol;
   const telemetry = useTrainSim({
     startMp,
     startPol,
-    seedPath: [{ track: null, from: startMp - startPol * 0.35, to: startMp }],
+    startTrack: made.track,
+    seedPath: made.path,
     controls: { throttle, reverser, brake, paused: paused || !signedIn, turnouts, limits: limitRef },
     timeScale,
     resetToken: runReset,
@@ -315,7 +319,7 @@ export default function Game() {
     engineSound.current?.update({
       on: soundOn && signedIn && !paused,
       moving,
-      inYard: inYardLimits(telemetry.mp),
+      inYard: inYardLimits(branchMpOf(telemetry.track, telemetry.mp)),
       mph: telemetry.v,
       throttle,
       timeScale
@@ -350,10 +354,9 @@ export default function Game() {
     // The fresh train is made up and the engine set down at the end of the line
     // at once, so not one frame is worked with the new cars at the old place.
     yard.reset(dir);
-    const pol = dir === "east" ? -1 : 1;
-    const mp = (dir === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
+    const m = madeUpAt(dir, yard.consistFt(), initTurnouts());
     const sim = simHandle.current;
-    if (sim) Object.assign(sim, { mp, v: 0, track: null, pol, path: [{ track: null, from: mp - pol * 0.35, to: mp }] });
+    if (sim) Object.assign(sim, { mp: m.mp, v: 0, track: m.track, pol: m.pol, path: m.path });
     setLegDir(dir);
     setTurnouts(initTurnouts());
     setOrders([]);
@@ -367,8 +370,8 @@ export default function Game() {
     toast({
       title: dir === "west" ? "New Westbound Run (LJ → LP)" : "New Eastbound Run (LP → LJ)",
       description: dir === "west"
-        ? "Made up on Line A at MP 0.0 · Reach MP 13.49 to record final score"
-        : "Made up on Line A at MP 13.49 · Reach MP 0.0 to record final score"
+        ? "Made up on the team track at Leicester Junction station · Reach MP 13.49 to record final score"
+        : "Made up on Line A at MP 13.49 · Spot the combine on the team track at Leicester Junction station, the interchange cars on T, to record final score"
     });
   }, [toast, yard]);
 
@@ -376,7 +379,7 @@ export default function Game() {
   const lastMp = useRef(telemetry.mp);
   useEffect(() => {
     completedRunRef.current = false;
-    lastMp.current = legDir === "east" ? TURN_MP : 0.12;
+    lastMp.current = legDir === "east" ? TURN_MP : 0;
   }, [runReset, legDir]);
 
   useEffect(() => {
@@ -390,8 +393,8 @@ export default function Game() {
       setThrottle(0);
       completeLeg("west");
     } else if (legDir === "east") {
-      // Eastbound ends with the interchange spotted on T and the engine, combine
-      // and caboose tied up at MP 0.0, turned to face west.
+      // Eastbound ends with the combine at Leicester Junction station on T and
+      // every interchange car on T.
       const end = yard.eastboundDone(telemetry);
       if (end.done) {
         completedRunRef.current = true;
@@ -440,7 +443,7 @@ export default function Game() {
     leg: legDir,
     cars,
     startMinutes: legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
-    startMp,
+    startMp: branchMpOf(made.track, startMp),
     regularFt: consistFt + unitLen("loco"),
     clock: clockMinutes,
     running: departed && !paused,
@@ -449,7 +452,7 @@ export default function Game() {
     placed,
     mph: telemetry.v,
     others: standing,
-    mp: telemetry.mp,
+    mp: branchMpOf(telemetry.track, telemetry.mp),
     onPickup: (stationKey, order) => {
       fileOrder(order);
       // The order is opened as soon as it is taken off the hook.
@@ -508,14 +511,24 @@ export default function Game() {
     el.volume = Math.min(1, extraLoud);
     if (el.paused) el.play().catch(() => {});
   }, [extraLoud]);
-  // Everything the views draw: the equipment about the train, and the work extra.
-  const shown = useMemo(() => [...equipment, ...work.units], [equipment, work.units]);
+  // The Rutland's through freights going by on the main at Leicester Junction.
+  const freights = useRutlandFreights({
+    runToken: runReset,
+    startMinutes: legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
+    clock: clockMinutes,
+    running: departed && !paused,
+    timeScale
+  });
+  // Everything the views draw: the equipment about the train, the work extra,
+  // and any Rutland freight going by.
+  const shown = useMemo(() => [...equipment, ...work.units, ...freights], [equipment, work.units, freights]);
 
   // Every car standing at an industry anywhere on the branch, described the same
   // way as the equipment around the train, so the map can set each one down on
   // the siding or spur it is really standing on and not only at this yard.
   const mapUnits = useMemo(
-    () => [...shown, ...yard.everything().slice(equipment.length)],
+    // (the Rutland's freights keep to the junction, and are left off the map)
+    () => [...shown.filter((u) => !u.freight), ...yard.everything().slice(equipment.length)],
     // The cars waiting at the other yards only change with the cars themselves.
     [shown, equipment, cars, yard]
   );
@@ -608,13 +621,14 @@ export default function Game() {
   // and car spots are reported to it as they happen.
   const scoring = useScoring({
     active: signedIn,
-    mp: telemetry.mp,
+    mp: branchMpOf(telemetry.track, telemetry.mp),
     mph: telemetry.v,
     stationKey,
     atStation,
     clockMinutes,
     direction: legDir,
-    ends: trainEnds(yard.placed)
+    ends: trainEnds(yard.placed),
+    lineLimit: work.lineLimit
   });
   scoringRef.current = scoring;
   const score = scoring.score;
@@ -765,7 +779,7 @@ export default function Game() {
   const playWhistle = () => {
     // The whistle is recorded whether or not the sound is turned up: the watch
     // reads it for the highway crossings either way.
-    scoring.blowWhistle(telemetry.mp);
+    scoring.blowWhistle(branchMpOf(telemetry.track, telemetry.mp));
     if (!soundOn) return;
     restartClip(whistleRef.current, timeScale);
   };

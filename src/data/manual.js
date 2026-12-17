@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.5";
-export const MANUAL_REVISED = "15 December 2026";
+export const MANUAL_RELEASE = "1.6";
+export const MANUAL_REVISED = "16 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.6",
+    date: "16 December 2026",
+    note:
+      "Leicester Junction laid as it really lies: the Rutland main (M) and the team track (T) run a mile past the wye each way along the Rutland's own route, with the road, the brook and the Rutland's bridge over it south of the station. Leicester Junction station now stands beside T, 0.1 mile south of the wye, and the siding, lead and coal shed are moved east to match. Westbound No. 457 is made up with its caboose at the station; eastbound No. 458 ends with the combine at the station on T and the interchange cars on T, with no turning on the wye. Rutland freights behind engines 83 and 91 pass on the main. A yard's speed holds from the engine's reaching the first board until the caboose passes the far one; no whistle post stands inside yard limits; and once an Extra has passed the train, the line limit is 20 mph unless an order waives it."
+  },
   {
     release: "1.5",
     date: "15 December 2026",
@@ -215,7 +221,10 @@ export const MANUAL_PARTS = [
             items: [
               "Every station has a YARD LIMIT board 0.05 mile out beyond its outermost track at each end: its last switch, or the end of a spur that runs on past it (at Hough's Crossing the board stands beyond the end of the creamery spur). The whole yard lies between its two boards, and between them the limit is 15 mph.",
               "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
+              "A yard's limit holds from the moment the engine reaches the first YARD LIMIT board until the caboose has passed the board at the far end.",
               "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard. Shoving cars ahead of the engine, the limit on the line is 20 mph.",
+              "Once an Extra has passed your train, you are held to 20 mph on the line behind it, to keep clear of it, unless your train order says you need not hold 20 mph behind it.",
+              "Whistle posts (W) stand only outside yard limits. A road crossing inside a yard is guarded by a crewman and needs no whistle, unless its whistle post would naturally stand outside the yard, 0.15 mile before the crossing; then the post stands there and the whistle is judged as anywhere else.",
               "The Shoreham covered bridge is 10 mph, with a 10 board on the engineer's side short of it each way.",
               "A coupling must be made at 5 mph or less.",
               "Each limit kept earns 10 points and each one broken loses 10: once for every pass through a yard, every run of line between yards, every crossing of the bridge and every coupling."
@@ -583,7 +592,7 @@ export const MANUAL_PARTS = [
               {
                 t: "p",
                 text:
-              "An eastbound trip is complete when the cars for the Rutland interchange have been spotted on the team track (T) and the engine, combine and caboose stand at MP 0.0, turned on the wye to face west for the next trip. Any other car still coupled there costs 10 points. Until then, stopping at MP 0.0 tells you what is still to be done.",
+              "A westbound trip begins on the team track (T) at Leicester Junction, the caboose at the station and the engine at the head of the train to the north; a long train reaches round the wye's south switch onto the branch. An eastbound trip is complete when the cars for the Rutland interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye's south switch. The train need not be turned. Any other car still coupled there costs 10 points. Until then, stopping on T tells you what is still to be done."
               },
               {
                 t: "p",

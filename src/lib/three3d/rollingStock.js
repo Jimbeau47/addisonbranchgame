@@ -35,6 +35,7 @@ import { unitLen } from "@/lib/consistUnits";
 import { WORK_CRANE } from "@/data/workTrain";
 
 const BLK = 0x2c3033;
+const BLK0 = BLK;
 const BLK2 = 0x222528;
 const IRON = 0x9aa2a8;
 const BRASS = 0xc19b45;
@@ -58,7 +59,13 @@ const ROAD_LETTERS = {
   "Nickel Plate Road": "NICKEL PLATE ROAD",
   "Whiting Milk Co.": "WHITING MILK CO.",
   "Sheffield Farms": "SHEFFIELD FARMS CO.",
-  "Delaware & Hudson": "D. & H."
+  "Delaware & Hudson": "D. & H.",
+  "Boston & Maine": "BOSTON AND MAINE",
+  "New York Central": "NEW YORK CENTRAL",
+  "Central Vermont": "CENTRAL VERMONT",
+  Pennsylvania: "PENNSYLVANIA",
+  Erie: "ERIE",
+  Lackawanna: "LACKAWANNA"
 };
 const lettersFor = (road) => ROAD_LETTERS[road] || (road || "RUTLAND").toUpperCase();
 
@@ -67,7 +74,7 @@ function rosterFor(u) {
   if (u.type === "combine") return { road: "Rutland", number: CAR_TYPES.combine.number || "260", color: "#2f6b3c" };
   if (u.type === "loco") return { road: "Rutland", number: u.number || LOCO.number || "145" };
   if (u.type === "crane") return { ...WORK_CRANE, color: u.color || WORK_CRANE.color };
-  return CAR_ROSTER.find((c) => c.number === u.number) || { road: "Rutland", number: u.number || "", color: u.color };
+  return CAR_ROSTER.find((c) => c.number === u.number) || { road: u.road || "Rutland", number: u.number || "", color: u.color };
 }
 
 // ---------------------------------------------------------------------------
@@ -191,9 +198,22 @@ const CROWN = 14.7;
 // Engine 74, the work extra's Ten-Wheeler (4-6-0), is drawn on the same frame
 // with a four-wheel engine truck under her cylinders in place of the pony truck.
 const TEN_WHEELERS = ["74"];
+// The Rutland's road engines that bring the through freights by Leicester
+// Junction, on the same frame: No. 83, a Pacific (4-6-2) in the Rutland's green
+// with yellow striping and a graphite smokebox, and No. 91, a black Mountain
+// (4-8-2) with a fourth pair of drivers. Both have a four-wheel engine truck and
+// a trailing truck under the cab.
+const ROAD_ENGINES = {
+  83: { body: 0x2c5a3c, smoke: 0x8e959b, stripe: 0xe2c25a, drivers: 3 },
+  91: { body: BLK, smoke: BLK2, stripe: null, drivers: 4 }
+};
 
 function buildEngine(number) {
-  const ten = TEN_WHEELERS.includes(String(number));
+  const road = ROAD_ENGINES[String(number)];
+  const ten = !!road || TEN_WHEELERS.includes(String(number));
+  const BODY = road ? road.body : BLK;
+  const SMOKE = road ? road.smoke : BLK2;
+  const CABC = road ? road.body : CAB;
   const { soot, grime } = textures();
   const piece = new THREE.Group();
   const loco = new THREE.Group();
@@ -234,11 +254,13 @@ function buildEngine(number) {
   [1, -1].forEach((s) => box(loco, 1.0, 0.18, 1.2, SIDE, 19.6, 2.3, s * 3.6, { t: 0.05 }));
 
   // boiler, bands, smokebox, its door, the number plate
-  cyl(loco, BR, BR, 18.4, BLK, 0.2, BY, 0, { axis: "x", tex: soot, rep: 3 });
+  cyl(loco, BR, BR, 18.4, BODY, 0.2, BY, 0, { axis: "x", tex: soot, rep: 3 });
   [-6.2, -1.6, 3.0, 7.4].forEach((x) => cyl(loco, BR + 0.05, BR + 0.05, 0.28, 0x5e656b, x, BY, 0, { axis: "x", t: 0.04 }));
-  cyl(loco, SBR, SBR, 7.2, BLK2, 13.0, BY, 0, { axis: "x", tex: soot });
-  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, BLK2, 9.55, BY, 0, { axis: "x", t: 0.05 });
-  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, BLK2, 16.45, BY, 0, { axis: "x", t: 0.05 });
+  cyl(loco, SBR, SBR, 7.2, SMOKE, 13.0, BY, 0, { axis: "x", tex: soot });
+  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, SMOKE, 9.55, BY, 0, { axis: "x", t: 0.05 });
+  cyl(loco, SBR + 0.06, SBR + 0.06, 0.3, SMOKE, 16.45, BY, 0, { axis: "x", t: 0.05 });
+  // the road engines' striping, along the boiler under the running board
+  if (road && road.stripe) [1, -1].forEach((s) => box(loco, 17.6, 0.22, 0.08, road.stripe, 0.6, BY - BR + 0.9, s * (BR + 0.02), { ol: false }));
   cyl(loco, SBR - 0.5, SBR - 0.5, 0.3, 0x30353a, 16.75, BY - 0.2, 0, { axis: "x" });
   rivets(
     loco,
@@ -352,7 +374,18 @@ function buildEngine(number) {
   });
   if (ten) [1, -1].forEach((s) => box(loco, 5.2, 0.7, 0.4, BLK2, 16.0, LR + 0.3, s * 1.55, { t: 0.04 }));
   else [1, -1].forEach((s) => box(loco, 2.6, 0.5, 0.4, BLK2, 16.0, 2.1, s * 1.2, { rz: 0.25, t: 0.04 }));
-  DRV.forEach((x) => {
+  // a Mountain's fourth pair of drivers, ahead of the others, and the trailing
+  // truck under the cab of both road engines
+  const drivers = road && road.drivers === 4 ? [-8.6, -2.9, 2.9, 8.6] : DRV;
+  if (road) {
+    [-15.4].forEach((x) => {
+      cyl(loco, 0.17, 0.17, 4.7, 0x1c1c1c, x, 1.6, 0, { axis: "z", ol: false });
+      wheel(loco, x, 2.35, 1.6, "lead");
+      wheel(loco, x, -2.35, 1.6, "lead");
+    });
+    [1, -1].forEach((s) => box(loco, 4.2, 0.7, 0.4, BLK2, -15.4, 2.0, s * 1.55, { t: 0.04 }));
+  }
+  drivers.forEach((x) => {
     cyl(loco, 0.2, 0.2, 4.7, 0x1c1c1c, x, DRIVER_R, 0, { axis: "z", ol: false });
     [1, -1].forEach((s) => {
       const w = wheel(loco, x, s * 2.35, DRIVER_R, "drv", PH[s]);
@@ -363,13 +396,13 @@ function buildEngine(number) {
   // the cab, built from panels so the crew shows through the windows
   const mid = (CX0 + CX1) / 2;
   const LEN = CX0 - CX1;
-  box(loco, 0.25, EAVE - CAB_LOW, 2 * CW, CAB, CX0, (EAVE + CAB_LOW) / 2, 0, { tex: grime });
+  box(loco, 0.25, EAVE - CAB_LOW, 2 * CW, CABC, CX0, (EAVE + CAB_LOW) / 2, 0, { tex: grime });
   [1, -1].forEach((s) => box(loco, 0.06, 1.7, 1.3, 0x9fb5bd, CX0 + 0.14, 12.1, s * 3.75, { ol: false }));
   [1, -1].forEach((s) => {
     const z = s * CW;
-    box(loco, LEN, SILL - CAB_LOW, 0.22, CAB, mid, (SILL + CAB_LOW) / 2, z, { tex: grime });
-    box(loco, LEN, EAVE - HEAD, 0.22, CAB, mid, (EAVE + HEAD) / 2, z, { tex: grime });
-    [[CX1 + 0.25, 0.5], [-13.0, 0.7], [CX0 + 0.8, 1.6]].forEach(([x, w]) => box(loco, w, HEAD - SILL, 0.22, CAB, x, (HEAD + SILL) / 2, z));
+    box(loco, LEN, SILL - CAB_LOW, 0.22, CABC, mid, (SILL + CAB_LOW) / 2, z, { tex: grime });
+    box(loco, LEN, EAVE - HEAD, 0.22, CABC, mid, (EAVE + HEAD) / 2, z, { tex: grime });
+    [[CX1 + 0.25, 0.5], [-13.0, 0.7], [CX0 + 0.8, 1.6]].forEach(([x, w]) => box(loco, w, HEAD - SILL, 0.22, CABC, x, (HEAD + SILL) / 2, z));
     box(loco, LEN + 0.1, 0.16, 0.36, 0x1c1e20, mid, SILL - 0.05, z, { t: 0.04 });
     box(loco, LEN + 0.1, 0.22, 0.3, 0x1c1e20, mid, CAB_LOW + 0.1, z * 1.01, { t: 0.04 });
     // the glass of the front window, slid back, and the rear one closed
@@ -415,9 +448,11 @@ function buildEngine(number) {
 // sills, the coal heaped in the bunker at the cab end.
 const TL = 20;
 const TENDER_CENTRE = CX1 - 0.8 - TL / 2;
-function buildTender() {
+function buildTender(number) {
   const { grime } = textures();
   const t = new THREE.Group();
+  const road = ROAD_ENGINES[String(number)];
+  const BLK = road ? road.body : BLK0;
   const H0 = 4.2;
   const H1 = 10.7;
   box(t, TL, H1 - H0, 9.2, BLK, 0, (H0 + H1) / 2, 0, { tex: grime });
@@ -432,7 +467,8 @@ function buildTender() {
     tube(t, [TL / 2 - 0.2, 4.0, s * 4.7], [TL / 2 - 0.2, 10.4, s * 4.7], 0.06, IRON, { t: 0.03 });
   });
   box(t, 0.2, 1.3, 8.6, BLK, TL / 2 - 0.1, H1 + 0.6, 0, { rz: -0.3 });
-  sides(t, paint([{ t: "RUTLAND", size: 0.78, y: 0.55, sp: 14 }], 10.2, 1.9), 10.2, 1.9, 0, 7.6, 4.63);
+  sides(t, paint([{ t: "RUTLAND", size: 0.78, y: 0.55, sp: 14 }], 10.2, 1.9, road && road.stripe ? { col: "#e2c25a" } : undefined), 10.2, 1.9, 0, 7.6, 4.63);
+  if (road && road.stripe) [1, -1].forEach((s) => box(t, TL - 0.4, 0.22, 0.08, road.stripe, 0, H0 + 0.5, s * 4.66, { ol: false }));
   coalHeap(t, TL / 2 - 10.2, TL / 2 - 0.6, 4.0, H1 - 0.1, 1.7, 220);
   cyl(t, 1.0, 1.0, 0.45, BLK2, -TL / 2 + 3.2, H1 + 0.25, 0);
   cyl(t, 1.1, 1.1, 0.12, 0x3a3e42, -TL / 2 + 3.2, H1 + 0.5, 0, { t: 0.04 });
@@ -966,7 +1002,7 @@ function prototypeFor(u) {
   if (u.color) spec.color = u.color;
   if (u.ink) spec.ink = u.ink;
   const len = u.len || unitLen(u.type);
-  const key = `${u.type}|${spec.number}|${spec.color}|${len}`;
+  const key = `${u.type}|${spec.road}|${spec.number}|${spec.color}|${len}`;
   if (protos.has(key)) return protos.get(key);
   let made;
   if (u.type === "loco") {
@@ -975,7 +1011,7 @@ function prototypeFor(u) {
     const shift = len / 2 - ENG_FRONT;
     made = [
       { obj: buildEngine(spec.number), offset: ENG_CENTRE + shift, half: 9.8, engine: true },
-      { obj: buildTender(), offset: TENDER_CENTRE + shift, half: TL / 2 - 4 }
+      { obj: buildTender(spec.number), offset: TENDER_CENTRE + shift, half: TL / 2 - 4 }
     ];
   } else {
     const build = BUILDERS[u.type] || buildBoxcar;

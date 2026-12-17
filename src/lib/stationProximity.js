@@ -29,8 +29,10 @@ function yardExtent(key) {
   // The junction tracks are measured along their own rails, so their mileposts
   // count toward the yard the plan covers: the plan must stay up while the train
   // is up the team track or out on the wye.
+  // (T and the Rutland main run a mile each way along their own axis, so only
+  // the wye's legs, which lie along the branch, widen it.)
   if (key === "leicester") {
-    for (const track of JUNCTION_TRACKS) mps.push(track.mp0, track.mp1);
+    for (const track of JUNCTION_TRACKS) if (track.id.startsWith("lj-wye")) mps.push(track.mp0, track.mp1);
   }
   return { lo: Math.min(...mps) - STATION_AREA_PAD_MP, hi: Math.max(...mps) + STATION_AREA_PAD_MP };
 }

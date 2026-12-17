@@ -17,16 +17,16 @@ import { mergeLimits } from "@/lib/workExtra";
 // drawbar that has come home closed. `controls.limits` then carries only the
 // extra stops laid on top of the yard's own (the work extra). `simHandle` is
 // given the live sim, so a cut is made where the train really is.
-export default function useTrainSim({ startMp, startPol = 1, seedPath = [], order = [], controls, timeScale, carCount, flip = 0, flipShift = 0, resetToken = 0, setDown = null, yard = null, simHandle = null }) {
-  const simRef = useRef({ mp: startMp, v: 0, track: null, pol: startPol, path: [...seedPath] });
+export default function useTrainSim({ startMp, startPol = 1, startTrack = null, seedPath = [], order = [], controls, timeScale, carCount, flip = 0, flipShift = 0, resetToken = 0, setDown = null, yard = null, simHandle = null }) {
+  const simRef = useRef({ mp: startMp, v: 0, track: startTrack, pol: startPol, path: [...seedPath] });
   if (simHandle) simHandle.current = simRef.current;
   const resetRef = useRef(resetToken);
   useEffect(() => {
     if (resetToken === resetRef.current) return;
     resetRef.current = resetToken;
-    simRef.current = { mp: startMp, v: 0, track: null, pol: startPol, path: [{ track: null, from: startMp - startPol * 0.35, to: startMp }] };
+    simRef.current = { mp: startMp, v: 0, track: startTrack, pol: startPol, path: seedPath.map((seg) => ({ ...seg })) };
     if (simHandle) simHandle.current = simRef.current;
-  }, [resetToken, startMp, startPol, simHandle]);
+  }, [resetToken, startMp, startPol, startTrack, simHandle]);
   // Turning the train on the turntable: the rails now run the other way under the
   // engine, the wheels are stopped, and the route behind it is the line it is
   // about to work east, so every car trails the locomotive on the new heading.
@@ -66,7 +66,7 @@ export default function useTrainSim({ startMp, startPol = 1, seedPath = [], orde
   const [telemetry, setTelemetry] = useState({
     mp: startMp,
     v: 0,
-    track: null,
+    track: startTrack,
     pol: 1,
     path: [...seedPath],
     slack: {},

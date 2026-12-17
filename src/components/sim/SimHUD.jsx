@@ -3,9 +3,9 @@ import { STATIONS } from "@/data/branch";
 import { stationDistance, formatStationDistance, stationTravelDirection } from "@/lib/stationDistance";
 import SpeedBadge from "@/components/sim/SpeedBadge";
 
-export default function SimHUD({ mp, mph, viewLabel, atStation, moves, reverser, stationKey = null, pol = 1 }) {
+export default function SimHUD({ mp, mph, viewLabel, atStation, moves, reverser, stationKey = null, pol = 1, track = null }) {
   const dir = stationTravelDirection(mph, reverser, pol);
-  const { station, feet, relation } = stationDistance(mp, stationKey, dir);
+  const { station, feet, relation } = stationDistance(mp, stationKey, dir, track);
   const dirLabel = Math.abs(mph) <= 0.2 ? "Standing" : dir > 0 ? "Westbound" : "Eastbound";
 
   return (

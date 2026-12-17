@@ -440,6 +440,19 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
           engine = entry;
           enginePiece = parts.find((p) => p.piece.engine);
         }
+        // a Rutland freight's engine working by, a puff at each exhaust
+        if (u.freight && u.type === "loco") {
+          const ep = parts.find((p) => p.piece.engine);
+          if (ep) {
+            const n = Math.floor((-entry.model.rot * 4) / (Math.PI * 2));
+            if (n !== entry.chuffs) {
+              entry.chuffs = n;
+              const obj = ep.piece.obj;
+              const stack = STACK_LOCAL.clone().applyQuaternion(obj.quaternion).add(obj.position);
+              emit(stack, new THREE.Vector3((Math.random() - 0.5) * 2, 9 + Math.random() * 3, (Math.random() - 0.5) * 2), "smoke");
+            }
+          }
+        }
       });
 
       // Smoke: four exhausts to a turn of the drivers, a lazy wisp when standing,

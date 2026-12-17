@@ -14,6 +14,7 @@ import { CAR_ROSTER, CABOOSES, inkFor } from "@/data/carRoster";
 import { PAINTERLY, realize } from "@/lib/three3d/look";
 import { treeKit, grassKit } from "@/lib/three3d/paintedScenery";
 import { WORK_CARS, WORK_CRANE } from "@/data/workTrain";
+import { FREIGHT_ENGINES, FREIGHT_CABOOSE, FREIGHT_CARS } from "@/lib/rutlandFreights";
 
 // The engine, the combine, each caboose and every freight car on the roster,
 // each lettered with its own number, so the app can draw any train the waybills
@@ -26,6 +27,11 @@ const UNITS = [
   ...WORK_CARS.map((c) => ({ name: `work-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color) } })),
   { name: "combine", unit: { id: "combine", type: "combine" } },
   ...CABOOSES.map((c) => ({ name: `caboose-${c.number}`, unit: { id: "caboose", type: "caboose", number: c.number, color: c.color, ink: inkFor(c.color) } })),
+  // The Rutland's through freights at Leicester Junction: engines 83 and 91,
+  // caboose 36, and every car they are made up of.
+  ...FREIGHT_ENGINES.map((n) => ({ name: `rf-${n}`, unit: { id: "loco", type: "loco", number: n } })),
+  { name: `caboose-${FREIGHT_CABOOSE.number}`, unit: { id: "caboose", type: "caboose", number: FREIGHT_CABOOSE.number, color: FREIGHT_CABOOSE.color, ink: inkFor(FREIGHT_CABOOSE.color) } },
+  ...FREIGHT_CARS.map((c) => ({ name: `rf-${c.number}`, unit: { id: `rf-${c.number}`, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color) } })),
   ...CAR_ROSTER.map((c) => ({ name: `car-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color), waybill: c.number } }))
 ];
 

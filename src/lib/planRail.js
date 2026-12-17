@@ -21,7 +21,7 @@ export function buildRail({ junction, side, stationMp, underY = MAIN_Y }) {
         // Past the end of the rails the drawn track carries on — the bleed at the
         // junction — so a train hanging off the end stays on the rails instead of
         // bunching at the last tie.
-        const dist = (f < 0 ? -f : f - 1) * junction.lengthFt;
+        const dist = (f < 0 ? -f : f - 1) * junction.drawnFt;
         const rad = (pos.angle * Math.PI) / 180;
         const way = f < 0 ? -1 : 1;
         return { x: pos.x + Math.cos(rad) * dist * way, y: pos.y + Math.sin(rad) * dist * way, angle: pos.angle };

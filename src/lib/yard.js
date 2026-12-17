@@ -28,7 +28,12 @@ import {
 } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
 import { judgeSetOuts } from "@/lib/setOuts";
-import { YARD_LIMIT_SPANS } from "@/data/branchLandmarks";
+import { YARD_LIMIT_SPANS, branchMpOf } from "@/data/branchLandmarks";
+import { LJ_STATION_T_MP } from "@/data/junctionYard";
+
+// How near the combine must stand to Leicester Junction station, on T, to end
+// the eastbound trip.
+const LJ_STATION_SPOT_FT = 60;
 import { carName } from "@/lib/waybills";
 
 const MOVING_MPH = 0.3;
@@ -125,7 +130,7 @@ export function createYard({ events = () => {} } = {}) {
       standing
     });
     const consistMp = placed.filter((u) => u.attached).reduce((sum, u) => sum + u.len, 0) / 5280;
-    const near = stationInDetailRange(sim.mp, consistMp);
+    const near = stationInDetailRange(branchMpOf(sim.track, sim.mp), consistMp);
     stationKey = near ? near.key : null;
     const waiting = spottedUnits(stationKey, cars.filter((c) => c.status === "waiting" && c.location === stationKey));
     const before = equipment.length;
@@ -288,24 +293,22 @@ export function createYard({ events = () => {} } = {}) {
       });
   }
 
-  // The eastbound trip ends with the Rutland's cars spotted on the team track and
-  // the engine, combine and caboose standing at MP 0.0, turned on the wye to face
-  // west for the next trip. `sim` is the engine's state: { mp, v, track, pol }.
-  // Returns { done } or { done: false, why } once the train is standing there.
+  // The eastbound trip ends with the combine standing on the team track (T) at
+  // Leicester Junction station and every car for the Rutland on T, for the
+  // Rutland's own crew to take on. `sim` is the engine's state: { mp, v, track,
+  // pol }. Returns { done } or { done: false, why } once the train is standing
+  // on T.
   function eastboundDone(sim) {
     if (direction !== "east" || Math.abs(sim.v || 0) > MOVING_MPH) return { done: false };
-    const train = placed.filter((u) => u.attached);
-    const ids = new Set(train.map((u) => u.id));
-    const onBranch = !sim.track && train.every((u) => !u.track);
-    const lo = Math.min(...train.map((u) => u.mp - u.len / 2 / 5280));
-    const hi = Math.max(...train.map((u) => u.mp + u.len / 2 / 5280));
-    if (!onBranch || !(lo <= 0.0005 && hi >= -0.0005)) return { done: false };
-    if ((sim.pol || 1) !== 1) return { done: false, why: "Turn the train on the wye: it must stand at MP 0.0 facing west." };
-    if (!ids.has("combine") || !ids.has("caboose")) return { done: false, why: "Couple up the combine and caboose before tying up at MP 0.0." };
+    const combine = placed.find((u) => u.id === "combine");
+    const onT = (u) => u && u.track === "lj-t";
+    if (!placed.some((u) => u.attached && onT(u))) return { done: false };
+    if (!onT(combine) || Math.abs(combine.mp - LJ_STATION_T_MP) * 5280 > LJ_STATION_SPOT_FT)
+      return { done: false, why: "Spot the combine on the team track at Leicester Junction station." };
     const forT = cars.filter((c) => c.direction === direction && c.destIndustry === INTERCHANGE);
     const missing = forT.filter((c) => {
       const u = placed.find((p) => p.id === c.id);
-      return !u || u.attached || u.track !== "lj-t";
+      return !onT(u) || u.attached;
     });
     if (missing.length) return { done: false, why: `Spot the interchange cars on the team track first: ${missing.map(carName).join(", ")}.` };
     return { done: true };

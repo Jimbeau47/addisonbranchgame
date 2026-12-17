@@ -5,7 +5,7 @@ import { createScoreKeeper } from "@/lib/scoreKeeper";
 // The trip score for the web game. The rules themselves live in
 // lib/scoreKeeper, shared with the Apple TV app; this hook feeds it each reading
 // of the run and keeps the score, the history and the bursts on screen.
-export default function useScoring({ active, mp, mph, stationKey, atStation, clockMinutes, direction = "west", ends = null }) {
+export default function useScoring({ active, mp, mph, stationKey, atStation, clockMinutes, direction = "west", ends = null, lineLimit = 25 }) {
   const [score, setScore] = useState(START_SCORE);
   const [events, setEvents] = useState([]);
   const [history, setHistory] = useState([]);
@@ -42,8 +42,8 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   );
 
   useEffect(() => {
-    keeper.current.update({ active, mp, mph, stationKey, atStation, clockMinutes, direction, ends: endsRef.current });
-  }, [active, mp, mph, stationKey, atStation, clockMinutes, direction]);
+    keeper.current.update({ active, mp, mph, stationKey, atStation, clockMinutes, direction, ends: endsRef.current, lineLimit });
+  }, [active, mp, mph, stationKey, atStation, clockMinutes, direction, lineLimit]);
 
   const add = useCallback((points, label) => keeper.current.add(points, label), []);
   const reset = useCallback(() => {

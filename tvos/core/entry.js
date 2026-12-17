@@ -8,7 +8,7 @@ import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
 import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
-import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
+import { centre, onTrack, sideTrackLines, world, junctionBeside, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
 import { createClatter } from "@/lib/switchClatter";
 import { rankForPlays } from "@/data/ranks";
@@ -24,7 +24,7 @@ import { createDispatcher } from "@/lib/dispatcher";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { stationMaps as buildStationMaps, MAP_INTRO } from "@/lib/stationMaps";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
-import { inYardLimits } from "@/data/branchLandmarks";
+import { inYardLimits, branchMpOf } from "@/data/branchLandmarks";
 
 let sim;
 let turnouts;
@@ -64,8 +64,10 @@ const yard = createYard({
 
 // The leg being run: westbound from Leicester Junction to the lake, then
 // eastbound back. A westbound trip is complete when the engine touches MP 13.49,
-// an eastbound one when it reaches MP 0.0, as in the web game.
-const TURN_MP = 13.49;
+// an eastbound one when the combine stands at Leicester Junction station on T
+// with the interchange spotted there, as in the web game.
+import { madeUpAt, TURN_MP } from "@/lib/trainStart";
+import { createRutlandFreights } from "@/lib/rutlandFreights";
 let leg = "west";
 let trip = null;
 let lastMp = null;
@@ -119,6 +121,7 @@ export function init(startMp, startLeg = "west") {
   trip = null;
   lastMp = null;
   clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
+  freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock });
   departed = false;
   jumped.clear();
   rate = 1;
@@ -131,12 +134,21 @@ function planWork() {
   book = [];
   orderDate = summerDate(testRng || Math.random);
   setBack = false;
-  work = createDispatcher({ leg, now: clock, regularMp: sim.mp, regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
+  work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
   if (!work.extra) work = null;
 }
 
 // The work extra's equipment on the rails, drawn with the models the exporter
 // names for it.
+// The Rutland's through freights going by on the main at Leicester Junction,
+// drawn with the models the exporter names for them: rf-83 and rf-91 for the
+// engines, rf-<number> for each car, caboose-36 on the rear.
+let freights = null;
+function freightUnits() {
+  if (!freights) return [];
+  return freights.units().map((u) => ({ ...u, model: u.type === "loco" ? `rf-${u.number}` : u.type === "caboose" ? `caboose-${u.number}` : `rf-${u.number}` }));
+}
+
 function workUnits() {
   if (!work) return [];
   return work.extra.units().map((u) => ({
@@ -151,9 +163,14 @@ function workUnits() {
 function makeUp(startMp) {
   endHint = "";
   yard.reset(leg);
-  const pol = leg === "east" ? -1 : 1;
-  const start = startMp > 0 ? startMp : (leg === "east" ? TURN_MP : 0) + (pol * yard.consistFt()) / 5280;
-  sim = { mp: start, v: 0, track: null, pol, path: [{ track: null, from: start - pol * 0.35, to: start }] };
+  // westbound on T at Leicester Junction station, eastbound at the end of the line
+  if (startMp > 0) {
+    const pol = leg === "east" ? -1 : 1;
+    sim = { mp: startMp, v: 0, track: null, pol, path: [{ track: null, from: startMp - pol * 0.35, to: startMp }] };
+  } else {
+    const m = madeUpAt(leg, yard.consistFt(), turnouts);
+    sim = { mp: m.mp, v: 0, track: m.track, pol: m.pol, path: m.path };
+  }
   picked = null;
   paidDepots = new Set();
   happened = [];
@@ -233,6 +250,7 @@ export function step(dt, throttle, brake, reverser) {
   if (moving && lastCard && !trip) lastCard = null;
   if (departed && !trip) {
     clock += span / 60;
+    if (freights) freights.step(span, clock);
     if (work) {
       const train = yard.placed.filter((u) => u.attached);
       const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) }, dt);
@@ -240,8 +258,8 @@ export function step(dt, throttle, brake, reverser) {
       extraSounds.push(...said.sounds);
     }
   }
-  watchOrder(lastMp, sim.mp);
-  drawn = [...drawn, ...workUnits()];
+  watchOrder(lastMp, branchMpOf(sim.track, sim.mp));
+  drawn = [...drawn, ...workUnits(), ...freightUnits()];
   const direction = leg;
   if (departed && st && !jumped.has(st)) {
     const sched = scheduledMinutes(st, direction);
@@ -250,7 +268,7 @@ export function step(dt, throttle, brake, reverser) {
       clock = sched;
     }
   }
-  keeper.update({ active: true, mp: sim.mp, mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction, ends: trainEnds(yard.placed) });
+  keeper.update({ active: true, mp: branchMpOf(sim.track, sim.mp), mph: sim.v, stationKey, atStation: st, clockMinutes: clock, direction, ends: trainEnds(yard.placed), lineLimit: work ? work.lineLimit : 25 });
   // The combine stopped at a depot along the way, as the web game pays it.
   if (!trip) {
     for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
@@ -262,9 +280,9 @@ export function step(dt, throttle, brake, reverser) {
   fresh = [];
 
   const prev = lastMp;
-  lastMp = sim.mp;
+  lastMp = branchMpOf(sim.track, sim.mp);
   if (!trip && prev != null) {
-    if (leg === "west" && prev < TURN_MP && sim.mp >= TURN_MP) finish();
+    if (leg === "west" && prev < TURN_MP && lastMp >= TURN_MP) finish();
     else if (leg === "east") {
       const end = yard.eastboundDone(sim);
       if (end.done) finish();
@@ -283,7 +301,7 @@ export function step(dt, throttle, brake, reverser) {
     yard: stationKey ? STATIONS[stationKey]?.name || "" : "",
     moving,
     // inside a station's yard limits: the engine is heard with its bell ringing
-    inYard: inYardLimits(sim.mp),
+    inYard: inYardLimits(branchMpOf(sim.track, sim.mp)),
     bang,
     score: keeper.score,
     clock,
@@ -498,7 +516,7 @@ export function orderBook() {
 
 // The crew pulls the whistle cord: the watch reads where it was blown.
 export function blowWhistle() {
-  keeper.blowWhistle(sim.mp);
+  keeper.blowWhistle(branchMpOf(sim.track, sim.mp));
 }
 
 export function startScore() {
@@ -690,7 +708,7 @@ export function cutPicked() {
   const ok = yard.uncouple(d.pair[0], d.pair[1], sim, turnouts);
   if (ok) {
     picked = null;
-    drawn = [...yard.everything(), ...workUnits()];
+    drawn = [...yard.everything(), ...workUnits(), ...freightUnits()];
   }
   return ok;
 }
@@ -774,7 +792,7 @@ export function brakemanAt() {
 // the car stands on its spot.
 export function spots() {
   return spotMarks(yard.cars, yard.placed, yard.direction, paidDepots).map((m) => {
-    const w = world(m.mp, m.lat);
+    const w = m.track ? junctionBeside(m.track, m.mp, -m.lat) : world(m.mp, m.lat);
     return { key: m.key, kind: m.kind, label: m.label, x: w.x, z: w.z, tx: w.tx, tz: w.tz, on: m.on };
   });
 }

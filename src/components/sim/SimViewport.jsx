@@ -34,7 +34,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
     return (
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-neutral-900 shadow-2xl ring-1 ring-white/10">
         <SchematicView mp={mp} atStation={atStation} cars={cars} />
-        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="SCHEMATIC · ADDISON BRANCH" atStation={atStation} moves={moves} reverser={reverser} />
+        <SimHUD stationKey={stationKey} pol={pol} track={track} mp={mp} mph={mph} viewLabel="SCHEMATIC · ADDISON BRANCH" atStation={atStation} moves={moves} reverser={reverser} />
       </section>
     );
   }
@@ -65,7 +65,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
         ) : (
           <BranchLineSchematic mp={mp} units={units} onOpenDocument={onOpenDocument} orderCount={orderCount} />
         )}
-        <SimHUD stationKey={stationKey} pol={pol}
+        <SimHUD stationKey={stationKey} pol={pol} track={track}
           mp={mp}
           mph={mph}
           viewLabel={stationKey ? "STATION · TRACK SCHEMATIC" : "LINE · TRACK SCHEMATIC"}
@@ -100,7 +100,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
           <WeatherFX condition={condition} mode="tint" />
           <WeatherFX condition={condition} mode="particles" />
         </div>
-        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="3D · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
+        <SimHUD stationKey={stationKey} pol={pol} track={track} mp={mp} mph={mph} viewLabel="3D · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
         <SlowDownWarning mph={mph} />
       </section>
     );
@@ -110,7 +110,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
     return (
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-neutral-900 shadow-2xl ring-1 ring-white/10">
         <SatelliteView mp={mp} units={mapUnits} />
-        <SimHUD stationKey={stationKey} pol={pol} mp={mp} mph={mph} viewLabel="MAP · ADDISON BRANCH" atStation={atStation} moves={moves} reverser={reverser} />
+        <SimHUD stationKey={stationKey} pol={pol} track={track} mp={mp} mph={mph} viewLabel="MAP · ADDISON BRANCH" atStation={atStation} moves={moves} reverser={reverser} />
       </section>
     );
   }
@@ -142,7 +142,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
           <WeatherFX condition={condition} mode="tint" />
           <WeatherFX condition={condition} mode="particles" />
         </div>
-        <SimHUD stationKey={stationKey} pol={pol}
+        <SimHUD stationKey={stationKey} pol={pol} track={track}
           mp={mp}
           mph={mph}
           viewLabel={VIEW_LABELS.ahead}
@@ -170,7 +170,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
           </div>
           <WeatherFX condition={condition} mode="tint" />
         </div>
-        <SimHUD stationKey={stationKey} pol={pol}
+        <SimHUD stationKey={stationKey} pol={pol} track={track}
           mp={rearMp}
           mph={mph}
           viewLabel={VIEW_LABELS.rear}
@@ -218,7 +218,7 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
         <WeatherFX condition={condition} mode="tint" />
         {view !== "cab" && view !== "rear" && <WeatherFX condition={condition} mode="particles" />}
       </div>
-      <SimHUD stationKey={stationKey} pol={pol}
+      <SimHUD stationKey={stationKey} pol={pol} track={track}
         mp={view === "rear" ? rearMp : mp}
         mph={mph}
         viewLabel={view === "rear" ? VIEW_LABELS.rear : stationKey ? "STN \u00B7 THE YARD AHEAD" : VIEW_LABELS[view] || "LINE \u00B7 THE ROAD AHEAD"}

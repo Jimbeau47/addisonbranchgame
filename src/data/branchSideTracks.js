@@ -6,6 +6,8 @@
 import { STATIONS } from "@/data/branch";
 
 const FT_PER_MI = 5280;
+// How far east Leicester Junction's siding, lead and coal shed were moved.
+export const LJ_SHIFT_MP = 430 / FT_PER_MI;
 
 export const SIDE_TRACKS = [
   // Leicester Junction: the south-side siding ("B") at the throat of the branch,
@@ -13,8 +15,10 @@ export const SIDE_TRACKS = [
   // southeast 800 ft, ending 200 ft west of the station. `offOf` names the
   // siding its switch stands on, so the lead is drawn off that siding, not the
   // main line.
-  { id: "leicester-siding", kind: "siding", switchMps: [0.1, 0.2], side: "south", offsetFt: 14, easementMp: 0.012, spotStation: "leicester" },
-  { id: "leicester-lead", kind: "spur", switchMp: 0.19, endMp: 0.19 - 800 / FT_PER_MI, side: "south", offsetFt: 34, offOf: "leicester-siding", easementMp: 0.012 },
+  // Both stand 430 ft further east than they once did, closer in to the wye, as
+  // the station did when it moved onto the team track (LJ_SHIFT_MP).
+  { id: "leicester-siding", kind: "siding", switchMps: [0.1 - LJ_SHIFT_MP, 0.2 - LJ_SHIFT_MP], side: "south", offsetFt: 14, easementMp: 0.012, spotStation: "leicester" },
+  { id: "leicester-lead", kind: "spur", switchMp: 0.19 - LJ_SHIFT_MP, endMp: 0.19 - LJ_SHIFT_MP - 800 / FT_PER_MI, side: "south", offsetFt: 34, offOf: "leicester-siding", easementMp: 0.012 },
 
   // Whiting: the creamery siding south of the main line.
   { id: "whiting-siding", kind: "siding", switchMps: [2.79, 3.04], side: "south", offsetFt: 14, easementMp: 0.02, spotStation: "whiting" },

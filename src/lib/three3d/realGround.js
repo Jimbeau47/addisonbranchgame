@@ -264,7 +264,9 @@ const meanOf = (v, w) =>
 //  yards  - [{x, z, r}] farmyards, levelled at their own ground
 //  flats  - [{x, z, r}] station grounds, level with the rails
 //  bridge - { mp0, mp1 } the covered bridge's span
-export function realGround({ track, grade, roads = [], river = [], yards = [], flats = [], bridge = null }) {
+//  streams - [{ pts: [{x, z}], t, hw }] brooks cut `t` ft below the rails, `hw`
+//           ft either side of their course, through everything else
+export function realGround({ track, grade, roads = [], river = [], yards = [], flats = [], bridge = null, streams = [] }) {
   const railEnd = grade.end;
   // the lake's surface, and where the line's grade sits by the shore
   const lakeY = RELIEF * (DEM.lake - railEnd) * M;
@@ -319,6 +321,7 @@ export function realGround({ track, grade, roads = [], river = [], yards = [], f
   });
   const riverAt = lineSet([riverLine], 450);
   const yardLv = yards.map((y) => ({ ...y, t: natural(y.x, y.z, nearOf(y.x, y.z)) }));
+  const brooks = streams.map((st) => ({ ...st, at: lineSet([st.pts.map((p) => ({ x: p.x, z: p.z, t: st.t }))], 150) }));
 
   // the land shaped round the railroad and the farms, given its natural height
   const shape = (x, z, g, near) => {
@@ -342,6 +345,10 @@ export function realGround({ track, grade, roads = [], river = [], yards = [], f
     if (near) {
       const under = bridge && near.mp > bridge.mp0 && near.mp < bridge.mp1;
       g = under ? Math.min(g, shelf(g, -17, near.d, 22, 1.2, 1.2)) : shelf(g, 0, near.d, 20, 1.5, 2);
+    }
+    for (const b of brooks) {
+      const sd = b.at(x, z);
+      if (sd) g = Math.min(g, shelf(g, b.t, sd.d, b.hw, 1.3, 1.6));
     }
     return g;
   };

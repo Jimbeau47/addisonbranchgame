@@ -46,10 +46,12 @@ const CODES = { leicester: "LJ", whiting: "WH", shoreham: "SH", orwell: "OR", ho
 // What the crew needs to know about each station's trackage, in plain words.
 const NOTES = {
   leicester: [
-    "The siding south of the main line has a switch at each end. The lead to the coal shed leaves the siding at MP 0.19 and runs east to its end.",
+    "Leicester Junction station stands beside the team track (T), 0.1 mile south of the wye's south switch. Westbound No. 457 is made up there, its caboose at the station; eastbound No. 458 ends there, the combine at the station and every car for the Rutland on T.",
+    "T and the Rutland main run a mile past the wye each way. Rutland freights pass on the main without warning: keep off it.",
+    "The siding south of the main line has a switch at each end. The lead to the coal shed leaves the siding at MP 0.11 and runs east to its end.",
     "The lead's points face west, so a train moving east (an eastbound train coming home) meets them facing: the car for the coal shed must be ahead of the engine. Run around it on the siding, or turn the train on the wye.",
     "A westbound train starting here meets the lead trailing: pull west clear of the switch and back the car in.",
-    "The wye turns the whole train, engine and cars together, so cars that were behind the engine end up ahead of it."
+    "The wye turns the whole train, engine and cars together, so cars that were behind the engine end up ahead of it. The trip no longer needs the train turned at the end."
   ],
   whiting: [
     "One siding south of the main line, with a switch at each end. Crosby Feed, the creamery and the freight house all stand on it.",
@@ -225,7 +227,7 @@ function buildMap(key) {
       const mps = t.kind === "spur" ? [t.switchMp, t.endMp] : t.switchMps;
       return !t.angleDeg && ind.mp >= Math.min(...mps) - 0.002 && ind.mp <= Math.max(...mps) + 0.002 && t.kind === "spur";
     }) || tracks.find((t) => t.kind === "siding" && ind.mp >= Math.min(...t.switchMps) && ind.mp <= Math.max(...t.switchMps));
-    if (ind.mp >= 13.48) return;
+    if (ind.mp >= 13.48 || ind.name === "Leicester Junction interchange") return;
     const side = on ? on.side : "north";
     const out = side === "north" ? -1 : 1;
     const ty = on ? drawn[on.id].y : MAIN_Y;
@@ -243,11 +245,12 @@ function buildMap(key) {
   // The depot.
   const depot = (STATION_GROUNDS[key] || []).find((b) => b.kind === "depot");
   const dside = depot?.side === "south" ? 1 : -1;
-  const dx = x(st.mp);
-  const dy = MAIN_Y + dside * 14;
+  // Leicester Junction's stands beside T, below the wye's south switch.
+  const dx = key === "leicester" ? x(-T_X / 5280) - 50 : x(st.mp);
+  const dy = key === "leicester" ? MAIN_Y + 120 : MAIN_Y + dside * 14;
   box(dx - 40, dside > 0 ? dy : dy - 26, 80, 26, { fill: MAP_BLUE, stroke: MAP_BLUE });
   text(dx, dside > 0 ? dy + 19 : dy - 7, "Depot", { size: 14, bold: true, color: "#f4ecd8" });
-  text(dx, dside > 0 ? dy + 46 : dy - 34, `Station MP ${st.mp.toFixed(2)}`, { size: 13, color: MAP_BLUE });
+  text(dx, dside > 0 ? dy + 46 : dy - 34, key === "leicester" ? "Station, on T" : `Station MP ${st.mp.toFixed(2)}`, { size: 13, color: MAP_BLUE });
 
   // Compass and the way to each end of the line.
   text(PAD - 40, MAP_H - 14, "← West · to Larrabee's Point", { size: 15, anchor: "start", color: MAP_GREY });

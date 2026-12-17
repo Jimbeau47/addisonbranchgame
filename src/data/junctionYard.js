@@ -14,20 +14,30 @@ export const T_X = 430;
 export const ML_X = 440;
 export const BRANCH_EAST_X = 300;
 export const BRANCH_EAST_MP = -BRANCH_EAST_X / FT_PER_MI;
-const WYE_N_BRANCH_X = -1412;
+// The north leg joins the branch where the real north connection did.
+const WYE_N_BRANCH_X = -Math.round(0.317 * FT_PER_MI);
 export const WYE_N_BRANCH_MP = -WYE_N_BRANCH_X / FT_PER_MI;
 
-// T and the Rutland main run 0.15 mile on past each of the wye's switches, south
-// and north; the drawn track carries on past the usable rails. The team track's
-// mileposts are kept where they were at the two switches, so the work along it
-// is measured as before.
+// T and the Rutland main run a full mile on past each of the wye's switches,
+// south and north. The two switches stand as far apart on T as the real wye's
+// did, and the legs are as long as they really were: the world places them on
+// the real ground (lib/three3d/junctionWorld.js, whose lengths these match).
 const T_SWITCH_SOUTH_DY = 112;
-const T_SWITCH_NORTH_DY = -250;
-const T_BEYOND_FT = 0.15 * FT_PER_MI;
+export const WYE_SWITCH_SPACING_FT = 2392;
+const T_SWITCH_NORTH_DY = T_SWITCH_SOUTH_DY - WYE_SWITCH_SPACING_FT;
+const T_BEYOND_FT = FT_PER_MI;
+const WYE_S_LENGTH_FT = 149;
+const WYE_N_LENGTH_FT = 1481;
 const T_BOTTOM_DY = T_SWITCH_SOUTH_DY + T_BEYOND_FT;
 const T_TOP_DY = T_SWITCH_NORTH_DY - T_BEYOND_FT;
 const T_MP_AT_SOUTH_SWITCH = -0.28 + (306 - T_SWITCH_SOUTH_DY) / FT_PER_MI;
 const T_MP_SOUTH = T_MP_AT_SOUTH_SWITCH - (T_BOTTOM_DY - T_SWITCH_SOUTH_DY) / FT_PER_MI;
+// T's milepost at its south switch, and at Leicester Junction station, which
+// stands beside T 0.1 mile south of that switch.
+export const T_MP_SOUTH_SWITCH = T_MP_AT_SOUTH_SWITCH;
+export const LJ_STATION_FT_SOUTH = 528;
+export const LJ_STATION_T_MP = T_MP_AT_SOUTH_SWITCH - LJ_STATION_FT_SOUTH / FT_PER_MI;
+export const LJ_STATION_DY = T_SWITCH_SOUTH_DY + LJ_STATION_FT_SOUTH;
 
 // A: the south leg, leaving T just north of the station and straightening into
 // the branch main line. It comes off T on the tangent of the team track and eases
@@ -51,43 +61,30 @@ const WYE_S = [
   [BRANCH_EAST_X, 0]
 ];
 
-// The north leg: down from T in a long southwesterly curve to rejoin the branch
-// beyond the siding's west switch.
-const WYE_N = [
-  [T_X, T_SWITCH_NORTH_DY],
-  [429, -212],
-  [425, -176],
-  [418, -142],
-  [407, -110],
-  [393, -82],
-  [375, -60],
-  [352, -44],
-  [324, -34],
-  [290, -30],
-  [250, -32],
-  [200, -38],
-  [130, -46],
-  [40, -54],
-  [-80, -60],
-  [-220, -64],
-  [-380, -66],
-  [-560, -66],
-  [-740, -64],
-  [-910, -58],
-  [-1060, -48],
-  [-1190, -34],
-  [-1300, -18],
-  [-1380, -4],
-  [WYE_N_BRANCH_X, 0]
-];
+// The north leg: down from T's north switch in a long southwesterly curve to
+// rejoin the branch beyond the siding's west switch, drawn as a cubic whose ends
+// lie square along the rails they join.
+const WYE_N = (() => {
+  const a = [T_X, T_SWITCH_NORTH_DY];
+  const d = [WYE_N_BRANCH_X, 0];
+  const b = [T_X, T_SWITCH_NORTH_DY * 0.15];
+  const c = [WYE_N_BRANCH_X + (T_X - WYE_N_BRANCH_X) * 0.55, 0];
+  return Array.from({ length: 41 }, (_, i) => {
+    const t = i / 40;
+    const k = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+    return [0, 1].map((j) => Math.round((k[0] * a[j] + k[1] * b[j] + k[2] * c[j] + k[3] * d[j]) * 10) / 10);
+  });
+})();
 
 const lengthOf = (points) =>
   points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
 
-function makeTrack({ id, label, width, points, mpAtStart, mpAtEnd, bleed = false, labelAt, rotate, anchor }) {
-  const lengthFt = lengthOf(points);
+// `lengthFt`, where given, is the track's real length in the world; the plan
+// draws its shape, and a milepost on it stands the same share of the way along.
+function makeTrack({ id, label, width, points, mpAtStart, mpAtEnd, bleed = false, labelAt, rotate, anchor, lengthFt: realFt }) {
+  const lengthFt = realFt || lengthOf(points);
   const mp0 = mpAtStart != null ? mpAtStart : mpAtEnd - lengthFt / FT_PER_MI;
-  return { id, label, width, points, lengthFt, mp0, mp1: mp0 + lengthFt / FT_PER_MI, bleed, labelAt, rotate, anchor };
+  return { id, label, width, points, lengthFt, drawnFt: lengthOf(points), mp0, mp1: mp0 + lengthFt / FT_PER_MI, bleed, labelAt, rotate, anchor };
 }
 
 export const JUNCTION_TRACKS = [
@@ -96,7 +93,7 @@ export const JUNCTION_TRACKS = [
     label: "Rutland main line (ML)",
     width: 6,
     points: [[ML_X, T_BOTTOM_DY], [ML_X, T_TOP_DY]],
-    mpAtStart: T_MP_SOUTH - 0.01,
+    mpAtStart: T_MP_SOUTH,
     bleed: true,
     labelAt: [ML_X + 18, -200],
     rotate: true
@@ -116,6 +113,7 @@ export const JUNCTION_TRACKS = [
     label: "A · Addison branch",
     width: 5,
     points: WYE_S,
+    lengthFt: WYE_S_LENGTH_FT,
     mpAtEnd: BRANCH_EAST_MP,
     labelAt: [366, 46]
   }),
@@ -124,20 +122,18 @@ export const JUNCTION_TRACKS = [
     label: "Wye · north leg",
     width: 5,
     points: WYE_N,
+    lengthFt: WYE_N_LENGTH_FT,
     mpAtEnd: WYE_N_BRANCH_MP,
-    labelAt: [-420, -86]
+    labelAt: [-300, Math.round(T_SWITCH_NORTH_DY * 0.3)]
   })
 ];
 
 // The lengths of T and the main line that run off the top and bottom of the
 // sheet. They are drawn, so the crew can see the rails carry on, but they are not
 // track the train can use: the yard limit is the edge of the plan.
-export const JUNCTION_BLEED = [
-  { id: "lj-t-bleed-s", width: 5, points: [[T_X, T_BOTTOM_DY + 360], [T_X, T_BOTTOM_DY]] },
-  { id: "lj-t-bleed-n", width: 5, points: [[T_X, T_TOP_DY], [T_X, T_TOP_DY - 360]] },
-  { id: "lj-ml-bleed-s", width: 6, points: [[ML_X, T_BOTTOM_DY + 360], [ML_X, T_BOTTOM_DY]] },
-  { id: "lj-ml-bleed-n", width: 6, points: [[ML_X, T_TOP_DY], [ML_X, T_TOP_DY - 360]] }
-];
+// (T and the main now carry on a mile each way as real track, so nothing more
+// is drawn past them.)
+export const JUNCTION_BLEED = [];
 
 export const JUNCTION_TRACK_BY_ID = Object.fromEntries(JUNCTION_TRACKS.map((t) => [t.id, t]));
 
@@ -162,7 +158,7 @@ export function pointAtMp(track, mp) {
 
 export function pointAtFraction(track, f) {
   const pts = track.points;
-  const target = Math.max(0, Math.min(1, f)) * track.lengthFt;
+  const target = Math.max(0, Math.min(1, f)) * track.drawnFt;
   let acc = 0;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
@@ -186,7 +182,7 @@ export function tangentAt(track, f) {
   const pts = track.points;
   const clamped = Math.max(0, Math.min(1, f));
   let acc = 0;
-  const target = clamped * track.lengthFt;
+  const target = clamped * track.drawnFt;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];

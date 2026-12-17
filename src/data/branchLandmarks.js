@@ -114,46 +114,6 @@ export function clearOfRoads(mp, away = 0, halfFt = 2) {
   return out;
 }
 
-// The whistle post for a train running `dir` (+1 westbound, rising mileposts;
-// -1 eastbound), standing ahead of `crossingMp` on that train's approach.
-function postAhead(crossingMp, dir) {
-  let mp = crossingMp - dir * WHISTLE_POST_OFFSET_MP;
-  const yard = YARD_SPANS.find((y) => mp >= y.lo && mp <= y.hi);
-  if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
-  // never on another road: set further back on the approach
-  mp = clearOfRoads(mp, -dir);
-  return Math.max(0, Math.min(LAKE_END_MP, mp));
-}
-
-// Every whistle post on the branch. Each one governs trains running one way: it
-// stands on the engineer's side of the rails on that approach and shows its W to
-// those trains only. Where a second crossing comes up before a board for it could
-// stand clear of the first, the one board covers both — one whistle for the pair.
-//
-//   mp         where the board stands
-//   dir        the way the trains it governs run (+1 westbound, -1 eastbound)
-//   crossings  the crossing mileposts it governs, in the order the train meets them
-//   crossing   the first of them
-export const WHISTLE_POSTS = [1, -1].flatMap((dir) => {
-  const ordered = [...ROAD_CROSSINGS].sort((a, b) => dir * a - dir * b);
-  const posts = [];
-  ordered.forEach((mp) => {
-    const last = posts[posts.length - 1];
-    const prevCrossing = last && last.crossings[last.crossings.length - 1];
-    if (last && (mp - prevCrossing) * dir < WHISTLE_POST_OFFSET_MP) {
-      last.crossings.push(mp);
-      return;
-    }
-    posts.push({ dir, mp: postAhead(mp, dir), crossing: mp, crossings: [mp] });
-  });
-  return posts;
-});
-
-// The board that governs a train running `dir` over the crossing at `crossingMp`.
-export function whistlePostFor(crossingMp, dir) {
-  return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
-}
-
 // Every yard limit sign: two to a station, one out beyond each end of its
 // switches, so the whole yard lies between them and no sign stands in it.
 // None stands in a road, and none past the bumper at the lake: the end of the
@@ -183,6 +143,90 @@ export function inYardLimits(mp) {
 /** The station whose yard limits take in milepost `mp`, or null out on the line. */
 export function yardAt(mp) {
   return YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi)?.station || null;
+}
+
+/**
+ * The station whose yard limits the train is in: from the moment its leading
+ * end reaches a yard limit board until its rear end has passed the board at the
+ * other end. `lo` and `hi` are the mileposts of the two ends of the train; the
+ * yard the engine stands in comes first.
+ */
+export function yardOver(lo, hi, engineMp = null) {
+  if (engineMp != null) {
+    const here = yardAt(engineMp);
+    if (here) return here;
+  }
+  return YARD_LIMIT_SPANS.find((y) => hi > y.lo && lo < y.hi)?.station || null;
+}
+
+// Every rail at the junction (the team track, the Rutland main and the wye) lies
+// inside Leicester Junction's yard limits. A place on one of them is read as a
+// milepost well inside that yard, for the yard limits and the line watch.
+export const LJ_YARD_MP = (() => {
+  const y = YARD_LIMIT_SPANS.find((s) => s.station === "leicester");
+  return y ? (y.lo + y.hi) / 2 : 0;
+})();
+export const onJunctionTrack = (track) => typeof track === "string" && track.startsWith("lj-");
+export const branchMpOf = (track, mp) => (onJunctionTrack(track) ? LJ_YARD_MP : mp);
+
+// Where the whistle post for a train running `dir` (+1 westbound, rising
+// mileposts; -1 eastbound) would naturally stand: 0.15 mi ahead of the crossing
+// on that train's approach.
+const naturalPost = (crossingMp, dir) => crossingMp - dir * WHISTLE_POST_OFFSET_MP;
+
+// The yard limits a milepost lies inside, or null.
+const spanAt = (mp) => YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi) || null;
+
+// A whistle post never stands inside any yard limits. One that would fall inside
+// a yard is set back on the approach to just outside that yard's limit board,
+// and never on another road.
+function postAhead(crossingMp, dir) {
+  let mp = naturalPost(crossingMp, dir);
+  const yard = spanAt(mp);
+  if (yard) mp = (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP;
+  mp = clearOfRoads(mp, -dir);
+  return Math.max(0, Math.min(LAKE_END_MP, mp));
+}
+
+// Whether a train running `dir` must whistle for a crossing. Out on the line it
+// always must. A road crossing inside yard limits is guarded by one of the crew
+// standing flag there, so it needs a whistle only where its post would
+// naturally stand outside those yard limits.
+export function needsWhistle(crossingMp, dir) {
+  const yard = spanAt(crossingMp);
+  if (!yard) return true;
+  const post = naturalPost(crossingMp, dir);
+  return post <= yard.lo || post >= yard.hi;
+}
+
+// Every whistle post on the branch. Each one governs trains running one way: it
+// stands on the engineer's side of the rails on that approach and shows its W to
+// those trains only. Where a second crossing comes up before a board for it could
+// stand clear of the first, the one board covers both — one whistle for the pair.
+//
+//   mp         where the board stands
+//   dir        the way the trains it governs run (+1 westbound, -1 eastbound)
+//   crossings  the crossing mileposts it governs, in the order the train meets them
+//   crossing   the first of them
+export const WHISTLE_POSTS = [1, -1].flatMap((dir) => {
+  const ordered = ROAD_CROSSINGS.filter((mp) => needsWhistle(mp, dir)).sort((a, b) => dir * a - dir * b);
+  const posts = [];
+  ordered.forEach((mp) => {
+    const last = posts[posts.length - 1];
+    const prevCrossing = last && last.crossings[last.crossings.length - 1];
+    if (last && (mp - prevCrossing) * dir < WHISTLE_POST_OFFSET_MP) {
+      last.crossings.push(mp);
+      return;
+    }
+    posts.push({ dir, mp: postAhead(mp, dir), crossing: mp, crossings: [mp] });
+  });
+  return posts;
+});
+
+// The board that governs a train running `dir` over the crossing at `crossingMp`,
+// or null where the crossing is guarded by a flagman instead.
+export function whistlePostFor(crossingMp, dir) {
+  return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
 }
 
 /** True while milepost `mp` is on the covered bridge, where 10 mph is the limit. */

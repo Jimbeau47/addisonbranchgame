@@ -6,7 +6,8 @@
 // between parallel tracks is schematic so the plan stays readable, while the
 // train itself is drawn to scale.
 import { STATIONS } from "@/data/branch";
-import { SIDE_TRACKS } from "@/data/branchSideTracks";
+import { SIDE_TRACKS, LJ_SHIFT_MP } from "@/data/branchSideTracks";
+import { T_X, LJ_STATION_DY } from "@/data/junctionYard";
 import { STATION_EXTRAS } from "@/data/stationExtras";
 import { ANGLED_KNEE } from "@/data/shorehamSiding";
 import { sidingPointsFor, slopeAtX, yAtX } from "@/lib/turnoutGeometry";
@@ -25,12 +26,12 @@ const BOUNDS_PAD_FT = 90;
 // Structures by milepost. `side` is the side of the main line it stands on,
 // w/d its footprint in feet. Every name the plan shows carries its own MP.
 export const STATION_GROUNDS = {
-  // The depot stands on the south side of the branch main line (A) at the head of
-  // the junction, and the coal shed down the spur that serves it. Both are pinned
-  // against the rail they work instead of taking the usual track-side offsets.
+  // The depot stands beside the team track (T), 0.1 mile south of the wye's south
+  // switch, facing the Rutland; the coal shed down the lead that serves it. Both
+  // are pinned against the rail they work instead of taking the usual offsets.
   leicester: [
-    { kind: "depot", name: "Leicester Junction station", mp: STATIONS.leicester.mp, side: "south", w: 78, d: 30, dy: 23 },
-    { kind: "coal", name: "Coal shed", mp: 0.05, side: "south", w: 46, d: 22, dy: 85 }
+    { kind: "depot", name: "Leicester Junction station", mp: -(T_X - 43) / FT_PER_MI, side: "south", w: 40, d: 78, dy: LJ_STATION_DY - 39, onT: true },
+    { kind: "coal", name: "Coal shed", mp: 0.05 - LJ_SHIFT_MP, side: "south", w: 46, d: 22, dy: 85 }
   ],
   whiting: [
     { kind: "depot", name: "Whiting station", mp: STATIONS.whiting.mp, side: "north", w: 80, d: 28 },

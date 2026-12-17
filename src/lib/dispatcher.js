@@ -19,9 +19,11 @@ import {
   createOrderWatch,
   pickedUpAt,
   clearRoom,
-  travelMinutes
+  travelMinutes,
+  BEHIND_EXTRA_MPH
 } from "@/lib/workExtra";
 import { STATIONS } from "@/data/branch";
+import { LINE_SPEED_LIMIT } from "@/data/scoring";
 
 // The longest an extra may hold the regular, in real seconds.
 const MAX_HOLD_REAL_S = 6 * 60;
@@ -118,6 +120,14 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     // Stations whose hooks carry an order still to be picked up.
     get hooks() {
       return orders.filter((o) => !o.picked).flatMap((o) => o.hungAt);
+    },
+    // The speed allowed on the line between yards: 20 mph once a work extra has
+    // gone by the regular and until it has tied up or left the branch, unless
+    // the order waived it; 25 otherwise.
+    get lineLimit() {
+      const st = extra?.state;
+      const ahead = plan?.kind === "pass" && st?.cleared && !["done", "gone", "returning"].includes(st.phase);
+      return ahead && !plan.waive20 ? BEHIND_EXTRA_MPH : LINE_SPEED_LIMIT;
     },
     // True while the regular holds an order for a meet at `key` that is not made.
     meetPending(key) {

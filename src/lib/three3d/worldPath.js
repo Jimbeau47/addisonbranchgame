@@ -12,7 +12,8 @@
 import { trackPointAt, TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, MAIN_Y } from "@/data/stationSchematic";
-import { JUNCTION_TRACK_BY_ID } from "@/data/junctionYard";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, WYE_N_BRANCH_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH, fractionAtMp } from "@/data/junctionYard";
+import { layJunction, BRANCH_JOIN_MP, T_OFFSET_FT } from "@/lib/three3d/junctionWorld";
 import { buildRail } from "@/lib/planRail";
 
 export const FT = 5280;
@@ -66,9 +67,9 @@ const TZ = new Float64Array(N);
   }
 }
 
-// A point on the main line's centre, and the way the line runs there (toward
-// rising mileposts).
-export function centre(mp) {
+// A point on the branch's traced centre line, and the way the line runs there
+// (toward rising mileposts).
+function tracedCentre(mp) {
   const f = Math.max(0, Math.min(N - 1.001, ((mp - LO) * FT) / STEP_FT));
   const i = Math.floor(f);
   const t = f - i;
@@ -85,6 +86,55 @@ export function centre(mp) {
   }
   return { x, z, tx: tx / len, tz: tz / len };
 }
+
+// Leicester Junction on the real ground: the Rutland main and the team track
+// on the Rutland's traced route, the wye, and the branch's first stretch beside
+// T and away round its curve (lib/three3d/junctionWorld.js).
+const toWorldLatLng = ([lat, lng]) => ({ x: (lng - ORIGIN.lng) * FT_PER_DEG * COS, z: -(lat - ORIGIN.lat) * FT_PER_DEG });
+export const JUNCTION = layJunction(tracedCentre, toWorldLatLng, { branchEastMp: BRANCH_EAST_MP, wyeNorthMp: WYE_N_BRANCH_MP });
+
+// A point on the branch main line's centre, and the way the line runs there
+// (toward rising mileposts): at Leicester Junction its own laid route, beyond
+// that the traced one.
+export function centre(mp) {
+  if (mp < BRANCH_JOIN_MP) return JUNCTION.branchAt(mp);
+  return tracedCentre(mp);
+}
+
+// How far south along the Rutland a milepost on T (or the Rutland main, which
+// is measured the same way) stands.
+const rutlandFt = (mp) => JUNCTION.dS - (mp - T_MP_SOUTH_SWITCH) * FT;
+
+// Where a milepost on one of the junction's rails stands in the world, and the
+// way the rails run there toward rising mileposts.
+export function junctionPoint(trackId, mp) {
+  const track = JUNCTION_TRACK_BY_ID[trackId];
+  if (trackId === "lj-t" || trackId === "lj-ml") {
+    const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? T_OFFSET_FT : 0);
+    // rising mileposts run north, against the Rutland's southward measure
+    return { x: p.x, z: p.z, tx: -p.tx, tz: -p.tz };
+  }
+  const curve = trackId === "lj-wye-s" ? JUNCTION.wyeS : JUNCTION.wyeN;
+  const f = fractionAtMp(track, mp);
+  const p = curve.at(f * curve.length);
+  // past either end the rails carry straight on
+  const over = f < 0 ? f * curve.length : f > 1 ? (f - 1) * curve.length : 0;
+  return { x: p.x + p.tx * over, z: p.z + p.tz * over, tx: p.tx, tz: p.tz };
+}
+
+// A place `westFt` to the west of a milepost on T or the Rutland main, square
+// to the rails, and the way they run there toward rising mileposts.
+export function junctionBeside(trackId, mp, westFt = 0) {
+  const p = JUNCTION.beside(rutlandFt(mp), (trackId === "lj-t" ? T_OFFSET_FT : 0) + westFt);
+  return { x: p.x, z: p.z, tx: -p.tx, tz: -p.tz };
+}
+
+// Leicester Junction station, beside T 0.1 mile south of the wye's south
+// switch; and the road and the brook that cross the Rutland 0.2 mile south of it.
+export const LJ_STATION_WORLD = JUNCTION.beside(JUNCTION.dS + LJ_STATION_FT_SOUTH, T_OFFSET_FT);
+export const LJ_ROAD_FT = JUNCTION.dS + 1056;
+export const LJ_BROOK_FT = JUNCTION.dS + 1150;
+export const rutlandBeside = (ft, west = 0) => JUNCTION.beside(ft, west);
 
 // Close the plan's schematic track spacing to real track centres: the first
 // track off the main line stands 14 ft from it, and the spacing beyond is
@@ -141,6 +191,7 @@ export function planPoint(trackId, mp) {
 }
 
 export function onTrack(trackId, mp) {
+  if (trackId && JUNCTION_TRACK_BY_ID[trackId]) return junctionPoint(trackId, mp);
   const p = planPoint(trackId, mp);
   return world(p.mp, p.lat);
 }

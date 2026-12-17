@@ -6,12 +6,22 @@ import { STATIONS } from "@/data/branch";
 import { SPOT_FT } from "@/data/scoring";
 import { legCars } from "@/lib/waybills";
 import { industryBuilding, depotBuilding, industryMp } from "@/lib/spotPlacement";
+import { LJ_STATION_T_MP } from "@/data/junctionYard";
 
 // A marker stands this far in front of the building, toward the rails.
 const SET_BACK_FT = 9;
 
 const laneOf = (b) => (b ? b.face - Math.sign(b.face || -1) * SET_BACK_FT : -14);
-const within = (u, mp) => u && Math.abs(u.mp - mp) * 5280 <= SPOT_FT;
+// `track`, where given, is the rail the spot is on (null for the main line).
+const within = (u, mp, track) => u && (track === undefined || (u.track || null) === track) && Math.abs(u.mp - mp) * 5280 <= SPOT_FT;
+
+// Where the passenger car is spotted for a station's depot: on the main line at
+// its milepost, except at Leicester Junction, whose depot stands beside the
+// team track (T) south of the wye.
+export function depotSpot(key) {
+  if (key === "leicester") return { mp: LJ_STATION_T_MP, track: "lj-t" };
+  return { mp: STATIONS[key].mp, track: null };
+}
 
 // The car that rides for the passengers: the combine, or the caboose without it.
 export function passengerCar(placed) {
@@ -28,7 +38,10 @@ export function passengerSpots(placed, dir, done, mph) {
   const car = passengerCar(placed);
   if (!car) return [];
   return Object.entries(STATIONS)
-    .filter(([key, st]) => key !== originOf(dir) && !done.has(key) && within(car, st.mp))
+    .filter(([key]) => {
+      const at = depotSpot(key);
+      return key !== originOf(dir) && !done.has(key) && within(car, at.mp, at.track);
+    })
     .map(([key, st]) => ({ key, name: st.name, label: car.id === "combine" ? "Combine" : "Caboose" }));
 }
 
@@ -57,10 +70,12 @@ export function spotMarks(cars, placed, dir, done = new Set()) {
   }
   out.push(...shared.values());
   const car = passengerCar(placed);
-  for (const [key, st] of Object.entries(STATIONS)) {
+  for (const key of Object.keys(STATIONS)) {
     if (key === originOf(dir) || done.has(key)) continue;
     const depot = depotBuilding(key);
-    out.push({ key: `depot-${key}`, kind: "depot", label: car && car.id === "caboose" ? "Caboose" : "Combine", mp: st.mp, lat: laneOf(depot), on: within(car, st.mp) });
+    const at = depotSpot(key);
+    // beside T the marker stands between the rails and the depot, to the west
+    out.push({ key: `depot-${key}`, kind: "depot", label: car && car.id === "caboose" ? "Caboose" : "Combine", mp: at.mp, track: at.track, lat: at.track ? -14 : laneOf(depot), on: within(car, at.mp, at.track) });
   }
   return out;
 }

@@ -3,8 +3,8 @@
 // card and camera at the same places.
 import { STATIONS } from "@/data/branch";
 import { stationTracks, MAIN_Y } from "@/data/stationSchematic";
-import { JUNCTION_SWITCHES } from "@/data/junctionYard";
-import { world, squeeze, planToWorld, FT } from "@/lib/three3d/worldPath";
+import { JUNCTION_SWITCHES, JUNCTION_LINKS, JUNCTION_TRACK_BY_ID, WYE_N_BRANCH_MP } from "@/data/junctionYard";
+import { world, squeeze, junctionBeside, FT } from "@/lib/three3d/worldPath";
 
 // A station's switch by name: "Shoreham siding, east end", "Leicester Junction spur".
 function stationSwitchName(key, trackId, switchId, kind) {
@@ -31,10 +31,22 @@ export function switchStands() {
       })
     );
   });
-  const lj = STATIONS.leicester.mp;
+  // The junction's stands where its switches really lie: each T switch's stand
+  // 8 ft west of T, 16 ft back from the points on the side nothing diverges;
+  // the north leg's on the branch, 20 ft to its south.
+  const tMp = (id) => {
+    const link = JUNCTION_LINKS.find((l) => l.id === id);
+    const t = JUNCTION_TRACK_BY_ID[link.a.track];
+    return t.mp0 + (t.mp1 - t.mp0) * link.a.f;
+  };
+  const WORLD_AT = {
+    "lj-t-south": () => junctionBeside("lj-t", tMp("lj-t-south") - 16 / FT, 8),
+    "lj-t-north": () => junctionBeside("lj-t", tMp("lj-t-north") + 16 / FT, 8),
+    "lj-wye-n": () => world(WYE_N_BRANCH_MP, 20, false)
+  };
   JUNCTION_SWITCHES.forEach((s) => {
-    if (!s.at) return;
-    out.push({ id: s.id, name: `Leicester Junction ${s.name.charAt(0).toLowerCase()}${s.name.slice(1)}`, ...planToWorld(lj, s.at[0], MAIN_Y + s.at[1]) });
+    if (!WORLD_AT[s.id]) return;
+    out.push({ id: s.id, name: `Leicester Junction ${s.name.charAt(0).toLowerCase()}${s.name.slice(1)}`, ...WORLD_AT[s.id]() });
   });
   cache = out;
   return out;

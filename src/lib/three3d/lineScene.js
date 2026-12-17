@@ -13,16 +13,49 @@ import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
 import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { JUNCTION_TRACKS, JUNCTION_BLEED, JUNCTION_SWITCHES, BRANCH_EAST_MP, ML_X } from "@/data/junctionYard";
+import { JUNCTION_TRACKS, JUNCTION_SWITCHES, BRANCH_EAST_MP, LJ_STATION_T_MP, T_X } from "@/data/junctionYard";
 
-// Where the Rutland main line crosses the branch's milepost axis at Leicester
-// Junction, and points along it (and the team track beside it) out past both
-// ends of their rails, for keeping the ground level and the woods clear.
-const RUTLAND_MP = STATIONS.leicester.mp - ML_X / 5280;
-function rutlandLine() {
+// Points along the Rutland main line and the team track beside it at
+// Leicester Junction, out past both ends of their rails, for keeping the
+// ground level and the woods clear.
+function rutlandLine(step = 150) {
   const out = [];
-  for (let dy = -1450; dy <= 1300; dy += 150) out.push(world(RUTLAND_MP, dy, false));
+  for (let d = JUNCTION.dN - FT - 400; d <= JUNCTION.dS + FT + 400; d += step) out.push(rutlandBeside(d, 7));
   return out;
+}
+// The brook that runs west under the Rutland 0.2 mile south of the wye, on
+// toward Otter Creek, wandering a little across the flats: `w` is feet west of
+// the main line (east is negative).
+const brookAt = (w) => {
+  const ramp = Math.min(1, Math.abs(w) / 400);
+  return rutlandBeside(LJ_BROOK_FT + 50 * Math.sin(w / 280) * ramp + 0.06 * Math.abs(w), w);
+};
+const BROOK = Array.from({ length: 181 }, (_, i) => brookAt(-1600 + i * 25));
+function nearBrook(x, z, within) {
+  return BROOK.some((p) => Math.abs(p.x - x) < within && Math.abs(p.z - z) < within && Math.hypot(p.x - x, p.z - z) < within);
+}
+// The road crossing the Rutland and T just north of the brook, square to them.
+const LJ_ROAD = Array.from({ length: 111 }, (_, i) => ({ ...rutlandBeside(LJ_ROAD_FT, -1500 + i * 30), lat: -1500 + i * 30 }));
+
+// Whether a place lies within `within` ft of the Rutland or T.
+let rutlandHash = null;
+function nearRutland(x, z, within = 70) {
+  if (!rutlandHash) {
+    rutlandHash = new Map();
+    rutlandLine(20).forEach((p) => {
+      const key = `${Math.floor(p.x / 200)},${Math.floor(p.z / 200)}`;
+      if (!rutlandHash.has(key)) rutlandHash.set(key, []);
+      rutlandHash.get(key).push(p);
+    });
+  }
+  const cx = Math.floor(x / 200);
+  const cz = Math.floor(z / 200);
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      const list = rutlandHash.get(`${cx + i},${cz + j}`);
+      if (list && list.some((p) => Math.hypot(p.x - x, p.z - z) < within)) return true;
+    }
+  return false;
 }
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
@@ -31,7 +64,7 @@ import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } 
 import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
 import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
-import { FT, centre, world, squeeze, sideTrackLines, planToWorld } from "@/lib/three3d/worldPath";
+import { FT, centre, world, squeeze, sideTrackLines, planToWorld, onTrack, junctionBeside, rutlandBeside, JUNCTION, LJ_ROAD_FT, LJ_BROOK_FT, LJ_STATION_WORLD as LJ_STATION } from "@/lib/three3d/worldPath";
 import { switchStands } from "@/lib/switchStands";
 
 export const GROUND_Y = -1.6;
@@ -621,7 +654,8 @@ function treeSpots(mp0, mp1) {
     if (Math.abs(lat) < 34) return false;
     if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) return false;
     if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) return false;
-    if (Math.abs(mp - RUTLAND_MP) < 70 / FT && Math.abs(lat) < 1900) return false;
+    const w = world(mp, lat, false);
+    if (nearRutland(w.x, w.z, 70) || nearBrook(w.x, w.z, 40)) return false;
     return !CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.007);
   };
   const add = (r, mp, lat, tall, firShare = 0.1, brush = 0) => {
@@ -679,9 +713,9 @@ function plantTrees(chunk, mp0, mp1) {
       if (mp > LEMON_FAIR.southFrom - 0.1 && mp < LEMON_FAIR.northTo + 0.4 && Math.abs(lat) < 120) continue;
       if (nearAnyStation(mp, 0.12) && Math.abs(lat) < 220) continue;
       // the Rutland main and the team track, running north and south off the junction
-      if (Math.abs(mp - RUTLAND_MP) < 70 / FT && Math.abs(lat) < 1900) continue;
       if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 0.012)) continue;
       const p = world(mp, lat, false);
+      if (nearRutland(p.x, p.z, 70) || nearBrook(p.x, p.z, 50)) continue;
       if (kind < 0.62) {
         trunks.push(M(p.x, GROUND_Y + 1.5, p.z, 1, 1, 1));
         [0, 1, 2].forEach((j) => firs[j].push(M(p.x, GROUND_Y + 3 + tall * (0.22 + j * 0.24), p.z, tall * (0.3 - j * 0.07), tall * 0.42, tall * (0.3 - j * 0.07), i)));
@@ -984,10 +1018,13 @@ export function buildLine() {
     b.rotation.y = Math.atan2(-dz, dx);
     yard.add(b);
   });
-  const lj = STATIONS.leicester.mp;
-  [...JUNCTION_TRACKS, ...JUNCTION_BLEED].forEach((t) => {
-    const pts = t.points.map(([x, dy]) => ({ mp: lj - x / FT, lat: dy }));
-    laySpan(yard, densify(pts));
+  // The junction's tracks where they really lie: the Rutland main and T a mile
+  // past the wye each way, and the wye's two legs.
+  JUNCTION_TRACKS.forEach((t) => {
+    const n = Math.max(2, Math.ceil(((t.mp1 - t.mp0) * FT) / 4));
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(onTrack(t.id, t.mp0 + ((t.mp1 - t.mp0) * i) / n));
+    laySpan(yard, pts);
   });
   root.add(yard);
 
@@ -1106,6 +1143,38 @@ export function buildLine() {
     farmsteads.push(new THREE.Vector3(30, 0, 20).applyMatrix4(f.matrixWorld));
     farms[farms.length - 1].yard = farmsteads[farmsteads.length - 1];
   });
+  // The road across the Rutland and T south of Leicester Junction station:
+  // inside the junction's yard limits, so the crew guards it, no whistle post.
+  {
+    level.push(...LJ_ROAD);
+    const road = new THREE.Mesh(sweep(LJ_ROAD.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]], 10), mat(0xb7a98a));
+    road.receiveShadow = true;
+    fixed.add(road);
+    roads.push({ mesh: road, mp: BRANCH_EAST_MP, pts: LJ_ROAD });
+    const t = (west) => {
+      const p = rutlandBeside(LJ_ROAD_FT, west);
+      return { ...p, yaw: Math.atan2(-p.tz, p.tx) };
+    };
+    [0, 14].forEach((west) => {
+      const planks = new THREE.Group();
+      box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
+      const p = t(west);
+      planks.position.set(p.x, GROUND_Y, p.z);
+      planks.rotation.y = p.yaw;
+      fixed.add(planks);
+    });
+    // a crossbuck each side of the road, east of the main and west of T
+    [
+      [-16, -13],
+      [16, 27]
+    ].forEach(([along, west]) => {
+      const p = rutlandBeside(LJ_ROAD_FT + along, west);
+      const cb = crossbuck();
+      cb.position.set(p.x, GROUND_Y, p.z);
+      cb.rotation.y = Math.atan2(-p.tz, p.tx);
+      fixed.add(cb);
+    });
+  }
 
   // The Lemon Fair's course
   const river = RIVER.map(([mp, lat]) => ({ ...world(mp, lat, false), mp }));
@@ -1135,15 +1204,21 @@ export function buildLine() {
       flats: [
         ...Object.keys(STATIONS).map((k) => ({ ...world(STATIONS[k].mp, 0, false), r: k === "leicester" ? 520 : 360 })),
         ...spurFlats(),
-        ...rutlandLine().map((p) => ({ ...p, r: 110 }))
+        ...rutlandLine().map((p) => ({ ...p, r: 110 })),
+        { ...LJ_STATION, r: 160 }
       ],
-      bridge: { mp0: LEMON_FAIR.bridgeFrom, mp1: LEMON_FAIR.bridgeTo }
+      bridge: { mp0: LEMON_FAIR.bridgeFrom, mp1: LEMON_FAIR.bridgeTo },
+      streams: [{ pts: BROOK, t: -9, hw: 9 }]
     });
     // stations and farmsteads stand in the open
     const open = Object.values(STATIONS).map((st) => ({ ...world(st.mp, 0, false), r: 650 }));
     farmsteads.forEach((f) => open.push({ x: f.x, z: f.z, r: 170 }));
     // the Rutland main and the team track, out to the end of their rails
-    rutlandLine().forEach((p) => open.push({ ...p, r: 120 }));
+    // the Otter Creek flats the Rutland crosses here are open farmland: the
+    // woods stand well back from the main and T, and from the wye
+    rutlandLine().forEach((p) => open.push({ ...p, r: 380 }));
+    open.push({ ...LJ_STATION, r: 450 });
+    [JUNCTION.wyeN, JUNCTION.wyeS].forEach((leg) => leg.pts.forEach((p, i) => i % 40 || open.push({ x: p.x, z: p.z, r: 400 })));
     hills = paintedTerrain({ flatPts: flat, groundY: GROUND_Y, ground, strip: { mp0: LINE_START, mp1: LINE_END, at: CROSSINGS.map((c) => c.mp) }, open, nearLine });
     root.add(hills);
     groundAt = hills.userData.heightAt;
@@ -1261,6 +1336,18 @@ export function buildLine() {
       list = [];
     }
     list.forEach((b) => {
+      // Leicester Junction's depot stands beside T, facing it across the platform.
+      if (b.onT) {
+        // the plan draws it `T_X - b.x` ft west of T
+        const at = junctionBeside("lj-t", LJ_STATION_T_MP, T_X - b.x);
+        const g = depot(st.name, b.d, b.w, 1, key);
+        const keep = solid(g);
+        g.position.set(at.x, GROUND_Y, at.z);
+        g.rotation.y = Math.atan2(-at.tz, at.tx);
+        keep(g);
+        fixed.add(g);
+        return;
+      }
       // no building stands in a road
       const mp = b.kind === "turn" ? st.mp - b.x / FT : clearOfRoads(st.mp - b.x / FT, 0, (b.w || 20) / 2);
       if (mp > LINE_END + 0.05) return;
@@ -1290,6 +1377,38 @@ export function buildLine() {
       fixed.add(g);
     });
   });
+
+  // The brook south of Leicester Junction in its channel, and the Rutland's
+  // plate-girder bridge carrying the main and T over it.
+  {
+    const brookWater = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });
+    brookWater.userData.water = true;
+    const bw = new THREE.Mesh(sweep(BROOK, [[-6, GROUND_Y + 0.09], [6, GROUND_Y + 0.09]], 20), brookWater);
+    root.add(bw);
+    if (PAINTERLY) {
+      const a = bw.geometry.attributes.position;
+      for (let k = 0; k < a.count; k++) a.setY(k, groundAt(a.getX(k), a.getZ(k)) + 1.2);
+      a.needsUpdate = true;
+    }
+    const g = new THREE.Group();
+    const SPAN = 44;
+    const steel = 0x3b3f42;
+    // each track on its own pair of deck girders; the main at -7, T at +7
+    [-7, 7].forEach((z) =>
+      [-1, 1].forEach((s) => {
+        box(g, SPAN, 5.2, 0.5, steel, 0, -3.4, z + s * 3.2);
+        box(g, SPAN + 1, 0.4, 1.6, steel, 0, -0.95, z + s * 3.2, { ol: false });
+        for (let x = -SPAN / 2 + 4; x < SPAN / 2 - 2; x += 5.5) box(g, 0.25, 4.6, 0.7, 0x2f3335, x, -3.4, z + s * 3.45, { ol: false });
+      })
+    );
+    // stone abutments at either end, down into the brook's banks
+    [-1, 1].forEach((e) => box(g, 6, 14, 32, 0x8d8a80, (e * SPAN) / 2, -7.6, 0));
+    // the bridge stands where the brook passes under the main line
+    const at = rutlandBeside(LJ_BROOK_FT, 7);
+    g.position.set(at.x, GROUND_Y + 0.8, at.z);
+    g.rotation.y = Math.atan2(-at.tz, at.tx);
+    fixed.add(g);
+  }
 
   // The covered bridge over the Lemon Fair, and the river under it
   const water = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });

@@ -421,6 +421,7 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
         <StationSchematicPanel
           stationKey={stationKey}
           mp={mp}
+          track={trainTrack}
           trainOn={junction ? junction.label : ridden ? `${ridden.side} ${ridden.label.toLowerCase()}` : null}
           onYard={!!junction}
           onOpenDocument={onOpenDocument}

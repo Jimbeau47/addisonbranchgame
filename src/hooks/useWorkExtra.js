@@ -19,7 +19,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
   const stateRef = useRef(null);
   const live = useRef({});
   live.current = { clock, running, timeScale, train, placed, mph, others, cars, regularFt, onPickup, onIssued, onBreach, onFoul, onHeld, onNote, onSound };
-  const empty = { units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0 };
+  const empty = { units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0, lineLimit: 25 };
   const [snap, setSnap] = useState(empty);
 
   const publish = () => {
@@ -33,7 +33,8 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
             plan: d.plan,
             status: d.orders.some((o) => o.picked) ? d.extra.status(live.current.clock) : null,
             nearFt: d.extra.state.nearFt,
-            mph: d.extra.state.mph
+            mph: d.extra.state.mph,
+            lineLimit: d.lineLimit
           }
         : empty
     );

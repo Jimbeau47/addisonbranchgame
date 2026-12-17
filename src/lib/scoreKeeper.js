@@ -16,17 +16,21 @@ import {
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
-import { yardAt, onCoveredBridge } from "@/data/branchLandmarks";
+import { yardAt, yardOver, onCoveredBridge, branchMpOf } from "@/data/branchLandmarks";
 import { STATIONS } from "@/data/branch";
 
 const nameOf = (key) => STATIONS[key]?.name || key || "";
 
 // The mileposts of the two ends of the train [low, high], from its placed units
 // ({ mp, len, attached }); null when it has none.
+// A unit on the junction's own rails (the team track, the Rutland main, the wye)
+// is read as standing inside Leicester Junction's yard limits.
 export function trainEnds(placed = []) {
   const train = placed.filter((u) => u.attached);
   if (!train.length) return null;
-  return [Math.min(...train.map((u) => u.mp - u.len / 2 / 5280)), Math.max(...train.map((u) => u.mp + u.len / 2 / 5280))];
+  const mp = (u) => branchMpOf(u.track, u.mp);
+  const half = (u) => (mp(u) === u.mp ? u.len / 2 / 5280 : 0);
+  return [Math.min(...train.map((u) => mp(u) - half(u))), Math.max(...train.map((u) => mp(u) + half(u)))];
 }
 
 // The trip score, kept by watching the run as it is walked: the yard limits and
@@ -98,10 +102,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (!seg.open) return;
     line = { open: false, over: false, fromMp: 0 };
     if (Math.abs(mp - seg.fromMp) < MIN_LINE_MP) return;
-    if (seg.over) add(-SPEED_POINTS, `Over 25 mph on the line${run}`, "line");
+    // Following a work extra that has gone by, the line is 20 mph (seg.limit).
+    const lim = seg.limit || LINE_SPEED_LIMIT;
+    const behind = lim < LINE_SPEED_LIMIT ? " behind the work extra" : "";
+    if (seg.over) add(-SPEED_POINTS, `Over ${lim} mph on the line${behind}${run}`, "line");
     else if (seg.shoveOver) add(-SPEED_POINTS, `Over 20 mph shoving${run}`, "line");
     else if (seg.shoved) add(SPEED_POINTS, `Held 20 mph shoving${run}`, "line");
-    else add(SPEED_POINTS, `Held 25 mph on the line${run}`, "line");
+    else add(SPEED_POINTS, `Held ${lim} mph on the line${behind}${run}`, "line");
   }
 
   // Passing a station's yard limit sign inward and back out: slow before it, then
@@ -178,10 +185,14 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let lastDir = 1;
   const leadOf = (mp, dir) => (lastEnds ? (dir > 0 ? lastEnds[1] : lastEnds[0]) : mp);
 
-  function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null }) {
+  // `lineLimit` is the speed allowed on the line between yards: 25 mph, or 20
+  // once a work extra has gone by the train (unless an order waives it).
+  function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null, lineLimit = LINE_SPEED_LIMIT }) {
     lastEnds = ends;
     note(mp, clockMinutes);
-    const key = yardAt(mp);
+    // In yard limits from the moment the leading end reaches a yard limit board
+    // until the rear end has passed the board at the far end.
+    const key = ends ? yardOver(ends[0], ends[1], mp) : yardAt(mp);
 
     if (fresh || key !== lastKey || active !== lastActive) {
       if (active) {
@@ -197,7 +208,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (active) {
       const v = Math.abs(mph);
       if (key && visit && v > STATION_SPEED_LIMIT) visit.over = true;
-      if (!key && line.open && !onCoveredBridge(mp) && v > LINE_SPEED_LIMIT) line.over = true;
+      if (!key && line.open) line.limit = Math.min(line.limit || LINE_SPEED_LIMIT, lineLimit);
+      if (!key && line.open && !onCoveredBridge(mp) && v > lineLimit) line.over = true;
       // Shoving cars ahead of the engine between yards: 20 mph.
       const lead = lastEnds ? (lastDir > 0 ? lastEnds[1] - mp : mp - lastEnds[0]) * 5280 : 0;
       if (!key && line.open && !onCoveredBridge(mp) && v > 1 && lead > SHOVE_LEAD_FT) {

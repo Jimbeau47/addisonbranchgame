@@ -28,6 +28,7 @@ import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { YARD_LIMITS, YARD_LIMIT_SPANS, LAKE_END_MP, onCoveredBridge } from "@/data/branchLandmarks";
 import { TRACK_MIN_MP } from "@/data/routeCoords";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, T_MP_SOUTH_SWITCH } from "@/data/junctionYard";
 import { scheduledMinutes } from "@/data/scoring";
 import { formatClock } from "@/data/timetable";
 import { unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
@@ -38,13 +39,29 @@ const FT = 5280;
 
 export const ORDER_PENALTY = -25;
 
+// How often a pass order waives the 20 mph the regular otherwise keeps on the
+// line behind the extra once it has gone by.
+const WAIVE_20_CHANCE = 0.35;
+export const BEHIND_EXTRA_MPH = 20;
+
 // The stations with a passing track long enough to meet or pass at.
 export const MEET_STATIONS = ["whiting", "shoreham", "orwell"];
 
 const SIDINGS = Object.fromEntries(SIDE_TRACKS.filter((t) => t.kind === "siding").map((t) => [t.spotStation, t]));
 
 // Where an extra off the Rutland comes onto the branch, and leaves it.
-const OFF_BRANCH_MP = TRACK_MIN_MP;
+// The extra comes onto the branch from the Rutland main at Leicester Junction,
+// round the wye's south leg, and leaves the same way: beyond the end of the
+// branch it is on the leg, then on the main, out of sight a half mile south.
+const OFF_BRANCH_MP = -0.6;
+const WYE_S = JUNCTION_TRACK_BY_ID["lj-wye-s"];
+// Where a place on the extra's way, measured on as if the branch ran on, is on
+// the junction's rails: on the branch, on the south leg, or on the Rutland main.
+function junctionPlace(mp) {
+  if (mp >= BRANCH_EAST_MP) return { mp, track: null };
+  if (mp >= WYE_S.mp0) return { mp, track: "lj-wye-s" };
+  return { mp: T_MP_SOUTH_SWITCH - (WYE_S.mp0 - mp), track: "lj-ml" };
+}
 // Larrabee's Point passing track, where a work extra stands before it starts out
 // and ties up when its work is done.
 const LP = SIDINGS.larrabee;
@@ -247,13 +264,18 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   // An order to hold until the extra has passed names no time, so the dispatcher
   // adds when it is looked for.
   const expect = formatClock(Math.round(pick.target));
+  // Once an extra has gone by the regular, the regular keeps to 20 mph on the
+  // line, to stay clear of it, unless the order waives that.
+  const waive20 = pick.kind === "pass" && rng() < WAIVE_20_CHANCE;
   const lines = [
     `No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
     byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} is clear.`,
+    ...(waive20 ? [`No. ${reg.no} need not hold 20 MPH behind ${extraName}.`] : []),
     ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
   ];
   return {
     leg,
+    waive20,
     kind: pick.kind,
     stationKey: pick.key,
     stationName: st.name,
@@ -317,6 +339,7 @@ export function replanWorkExtra(old, { now, regularMp, regularFt, extraHead, ext
       ...(annuls != null ? [`Order No. ${annuls} is annulled.`] : []),
       `No. ${reg.no} hold ${track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
       byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} is clear.`,
+      ...(old.waive20 ? [`No. ${reg.no} need not hold 20 MPH behind ${old.extraName}.`] : []),
       ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
     ];
     return {
@@ -655,8 +678,9 @@ export function createWorkExtra(plan) {
       const centre = back + lens[i] / 2;
       back += lens[i] + DRAW_GAP_FT;
       const mp = state.head - (dir * centre) / FT;
-      if (mp < TRACK_MIN_MP + 0.005) return;
-      out.push({ ...u, mp, track: trackAt(mp), pol: dir, len: lens[i] });
+      if (mp < OFF_BRANCH_MP + 0.005) return;
+      const on = mp < BRANCH_EAST_MP ? junctionPlace(mp) : { mp, track: trackAt(mp) };
+      out.push({ ...u, mp: on.mp, track: on.track, pol: dir, len: lens[i] });
     });
     return out;
   }
