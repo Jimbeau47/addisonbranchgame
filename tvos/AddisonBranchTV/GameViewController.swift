@@ -78,6 +78,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var last: TimeInterval = 0
     /// A switch to work at the next frame: "throw" it over, or line it "left" or "right".
     private var pendingLine: String?
+    /// The opening title card, while it is up.
+    private var titleCard: TitleCard?
     private var message = ""
     private var messageUntil = Date.distantPast
 
@@ -122,7 +124,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         input.onLine = { [weak self] hand in self?.pendingLine = hand }
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
-        input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true }
+        input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true || self?.titleCard != nil }
         input.onDocuments = { [weak self] in
             guard let self, !self.paused else { return }
             self.toggleDocuments()
@@ -151,6 +153,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // website; with the run paused, any of them carries on.
         input.onDocument = { [weak self] name in
             guard let self else { return }
+            if self.titleCard != nil { self.skipTitle(); return }
             if self.paused { self.setPaused(false); self.flash("Carrying on"); return }
             let pages: [String: Paperwork.Page] = ["orders": .orders, "waybills": .waybills, "timetable": .timetable, "menu": .menu]
             guard let page = pages[name] else { return }
@@ -160,7 +163,10 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
                 self.paperwork.toggle(page)
             }
         }
-        input.onCycleDocument = { [weak self] d in self?.paperwork.cycleDocument(d) }
+        input.onCycleDocument = { [weak self] d in
+            if self?.titleCard != nil { self?.skipTitle(); return }
+            self?.paperwork.cycleDocument(d)
+        }
         input.onPause = { [weak self] in
             guard let self, !self.paperwork.isOpen else { return }
             self.setPaused(!self.paused)
@@ -221,7 +227,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if let name = env["AB_SIGNED"] {
             DispatchQueue.main.async { self.paperwork.sign(name) }
         } else if env["AB_DOCS"] == nil && env["AB_CREW"] == nil {
-            DispatchQueue.main.async { self.paperwork.openSignIn() }
+            // The logbook opens beneath the title card, which a press lifts away.
+            DispatchQueue.main.async {
+                self.paperwork.openSignIn()
+                if env["AB_NO_TITLE"] == nil { self.showTitle() }
+            }
         }
 
         // A test run can open on a document: AB_DOCS=orders
@@ -242,6 +252,26 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if ProcessInfo.processInfo.environment["AB_CREW"] != nil {
             DispatchQueue.main.async { self.toggleCrew() }
         }
+    }
+
+    /// The opening title card, over everything until a press skips it.
+    private func showTitle() {
+        let card = TitleCard()
+        view.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            card.topAnchor.constraint(equalTo: view.topAnchor),
+            card.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        titleCard = card
+    }
+
+    /// Skip: the title card fades away onto the dispatcher's logbook.
+    private func skipTitle() {
+        guard let card = titleCard else { return }
+        titleCard = nil
+        UIView.animate(withDuration: 0.5, animations: { card.alpha = 0 }) { _ in card.removeFromSuperview() }
     }
 
     /// A new page in the logbook: the TV's keyboard takes the crew member's name.
@@ -337,7 +367,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         click()
     }
 
+    /// Presses that skipped the title card: their ends are dropped too.
+    private var titlePresses = Set<UIPress.PressType>()
+
     override func pressesEnded(_ allPresses: Set<UIPress>, with event: UIPressesEvent?) {
+        if allPresses.contains(where: { titlePresses.remove($0.type) != nil }) { return }
         // The ends of the gamepad's echoes are dropped with their beginnings.
         // So are any others the pad made: a press whose start was missed must not
         // turn the view on its own.
@@ -394,6 +428,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var echoed = Set<UIPress.PressType>()
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        // Any press, the remote's or the pad's, skips the title card and does nothing else.
+        if titleCard != nil {
+            titlePresses.formUnion(presses.map(\.type))
+            skipTitle()
+            return
+        }
         if paperwork.isOpen {
             // The pad's echoes work the paperwork, all but its own Menu button,
             // which brings up the waybills instead.
