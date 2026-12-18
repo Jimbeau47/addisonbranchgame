@@ -5041,7 +5041,8 @@ var AB = (function(exports) {
 			whistle = {
 				blows: [],
 				judged: /* @__PURE__ */ new Map(),
-				armed: {}
+				armed: {},
+				live: {}
 			};
 			lastLead = null;
 			fresh = true;
@@ -5121,13 +5122,20 @@ var AB = (function(exports) {
 			ROAD_CROSSINGS.forEach((crossing) => {
 				const post = whistlePostFor(crossing, dir);
 				if (!post || post.crossing !== crossing) return;
-				if (passed(post.mp - dir * .028409090909090908)) w.armed[`${dir}:${post.mp}`] = w.blows.length;
+				if (passed(post.mp - dir * .028409090909090908)) {
+					w.armed[`${dir}:${post.mp}`] = w.blows.length;
+					w.live[`${dir}:${post.mp}`] = true;
+				}
 			});
 			ROAD_CROSSINGS.forEach((crossing) => {
 				if (!passed(crossing) || w.judged.has(`${dir}:${crossing}`)) return;
 				w.judged.set(`${dir}:${crossing}`, engineMp);
 				const post = whistlePostFor(crossing, dir);
 				if (!post) return;
+				const key = `${dir}:${post.mp}`;
+				const last = crossing === post.crossings[post.crossings.length - 1];
+				if (inYardLimits$1(crossing) && !w.live[key]) return;
+				if (last) w.live[key] = false;
 				const since = w.armed[`${dir}:${post.mp}`] || 0;
 				if (crossing === post.crossings[post.crossings.length - 1]) w.armed[`${dir}:${post.mp}`] = w.blows.length;
 				const from = post.mp - dir * WHISTLE_GRACE_MP;
@@ -5570,14 +5578,19 @@ var AB = (function(exports) {
 		return (key) => shut.has(key) ? 0 : sidingFt(key);
 	}
 	function planForCars(args, cars) {
-		return planWorkExtra({
+		const lpWork = (cars || []).some((c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || c.status === "waiting" && c.location === "larrabee"));
+		const a = {
 			...args,
+			lpWork
+		};
+		return planWorkExtra({
+			...a,
 			clearFt: clearRoom(cars, true)
 		}) || planWorkExtra({
-			...args,
+			...a,
 			clearFt: clearRoom(cars, false)
 		}) || planWorkExtra({
-			...args,
+			...a,
 			clearFt: sidingFt
 		});
 	}
@@ -5593,7 +5606,7 @@ var AB = (function(exports) {
 		}
 	};
 	var wordFor = (dir) => dir > 0 ? "North" : "South";
-	function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random }) {
+	function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random, lpWork = false }) {
 		const legDir = leg === "east" ? -1 : 1;
 		const units = makeUpWorkTrain(rng);
 		const extraFt = trainFt(units);
@@ -5640,7 +5653,7 @@ var AB = (function(exports) {
 				const fromLP = dir < 0;
 				const originMp = fromLP ? LP.switchMps[0] + .015 : OFF_BRANCH_MP;
 				const depart = target - travelMinutes(originMp, st.mp);
-				if (depart >= now + 3 && lpRoom) tracks.forEach((track) => options.push({
+				if (depart >= now + 3 && lpRoom && !(dir > 0 && lpWork)) tracks.forEach((track) => options.push({
 					kind: "pass",
 					key,
 					dir,
@@ -6519,7 +6532,7 @@ var AB = (function(exports) {
 	];
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
-		[10, "Sound the whistle between the W sign on the right of the track, 900 ft out, and the road or farm crossing it guards: begun no more than 100 ft past the W sign, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands."],
+		[10, "Sound the whistle between the W sign on the right of the track, 900 ft out, and the road or farm crossing it guards: begun no more than 100 ft past the W sign, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands. The whistle is judged only for a train that has come past a W sign outside yard limits, and only on that pass; switching back and forth over a crossing inside a yard needs no whistle, and blowing there is the crew's choice."],
 		[10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -6554,6 +6567,8 @@ var AB = (function(exports) {
 		"Rutland freights pass on the main line (M) at LJ at 25 to 50 mph, the longer the slower. The branch's trains never go on M.",
 		"Running with cars shoved ahead of the engine, as the facing-point spurs at Orwell, Hough's Crossing and LJ may need (see the Station maps), is allowed, at 20 mph or less on the line.",
 		"A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. Once the meet order has been read, the Extra may enter its own track at the meeting station and wait there for the train; until then it stays outside the station's yard limits. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
+		"On a westbound trip with cars to set out or pick up at Larrabee's Point, the Extra never ties up there, where it would stand in the train's way: it comes east from Larrabee's Point to meet the train, or meets it twice, going out and coming back.",
+		"At the end of a trip the scorecard shows a map of each station where cars were left, every car drawn where it came to rest with its number: green if set out as billed, red if its work was not done, grey if it is still being unloaded, blue for the engine, combine and caboose.",
 		"Now and then the dispatcher also holds the train at a station with a hold order (a section gang at work, cattle on the track, a late passenger). It is picked up at that station, and holds the train until the time it names, or six real minutes from its reading, whichever comes first. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on later arrivals.",
 		"If a car of the train stands on a switch, the next switch beyond it, following the rails as that switch is lined, is the one the crew works: standing on a siding switch lined for the siding, that is the next switch inside the siding. A switch more than 1,000 ft off is out of reach and cannot be worked from the cab.",
 		"Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
@@ -6570,6 +6585,7 @@ var AB = (function(exports) {
 	var MAP_INK = "#2e251e";
 	var MAP_BLUE = "#1a3d5c";
 	var MAP_RED = "#8a1c1c";
+	var MAP_GREEN = "#1e4d2b";
 	var MAP_GREY = "#8a8178";
 	var SPUR_NAMES = {
 		"leicester-lead": "the coal shed lead",
@@ -6639,7 +6655,7 @@ var AB = (function(exports) {
 		if (track.kind !== "spur") return null;
 		return track.endMp > track.switchMp ? "west" : "east";
 	}
-	function buildMap(key) {
+	function buildMap(key, stock = null) {
 		const st = STATIONS[key];
 		const { lo, hi } = windowFor(key);
 		const x = (mp) => PAD + (hi - mp) / (hi - lo) * 860;
@@ -6909,6 +6925,58 @@ var AB = (function(exports) {
 			anchor: "end",
 			color: MAP_GREY
 		});
+		if (stock) {
+			const pxPerFt = 860 / ((hi - lo) * 5280);
+			const tx = x(-430 / 5280);
+			const rows = [];
+			stock.forEach((u) => {
+				const tk = u.track && u.track !== "main" ? u.track : null;
+				let cx;
+				let cy;
+				let vertical = false;
+				if (tk && tk.startsWith("lj-")) {
+					vertical = true;
+					cx = tx;
+					if (tk === "lj-t") cy = Math.min(390, Math.max(40, 270 + (T_MP_SOUTH_SWITCH - u.mp) * 900));
+					else cy = tk.includes("wye-n") ? 110 : 240;
+				} else {
+					cx = x(u.mp);
+					cy = tk && drawn[tk] ? drawn[tk].y : MAIN_Y;
+				}
+				const long = Math.min(60, Math.max(14, (u.len || 40) * pxPerFt));
+				if (vertical) box(cx - 8, cy - long / 2, 16, long, {
+					fill: u.color,
+					stroke: MAP_INK
+				});
+				else box(cx - long / 2, cy - 8, long, 16, {
+					fill: u.color,
+					stroke: MAP_INK
+				});
+				if (vertical) {
+					text(cx + 14, cy + 5, u.label, {
+						size: 14,
+						bold: true,
+						color: u.color,
+						anchor: "start"
+					});
+					return;
+				}
+				const up = cy < MAIN_Y ? 1 : -1;
+				let row = 0;
+				while (rows.some((r) => r.y === cy && r.row === row && Math.abs(r.x - cx) < 54)) row += 1;
+				rows.push({
+					x: cx,
+					y: cy,
+					row
+				});
+				const ly = cy + up * (18 + row * 17) + (up > 0 ? 10 : 0);
+				text(cx, ly, u.label, {
+					size: 14,
+					bold: true,
+					color: u.color
+				});
+			});
+		}
 		return {
 			key,
 			code: CODES[key],
@@ -6922,7 +6990,56 @@ var AB = (function(exports) {
 		};
 	}
 	function stationMaps$1() {
-		return STATION_KEYS.map(buildMap);
+		return STATION_KEYS.map((key) => buildMap(key));
+	}
+	var END_COLORS = {
+		done: MAP_GREEN,
+		undone: MAP_RED,
+		unloading: MAP_GREY,
+		train: MAP_BLUE
+	};
+	var END_LEGEND = "Green: delivered as billed · Red: work not done · Grey: still unloading · Blue: engine, combine and caboose";
+	function tripEndStock(units = [], cars = []) {
+		const byId = new Map(cars.map((c) => [c.id, c]));
+		const TRAIN = {
+			loco: "Engine",
+			combine: "Combine",
+			caboose: "Caboose"
+		};
+		const at = (u) => {
+			if (typeof u.track === "string" && u.track.startsWith("lj-")) return "leicester";
+			return STATION_KEYS.find((key) => {
+				const w = windowFor(key);
+				return u.mp >= w.lo && u.mp <= w.hi;
+			});
+		};
+		const byStation = /* @__PURE__ */ new Map();
+		const billedAt = /* @__PURE__ */ new Set();
+		units.forEach((u) => {
+			const car = byId.get(u.id);
+			const train = TRAIN[u.id];
+			if (!car && !train) return;
+			const key = at(u);
+			if (!key) return;
+			const color = train ? END_COLORS.train : car.unloading ? END_COLORS.unloading : car.status === "delivered" ? END_COLORS.done : END_COLORS.undone;
+			const label = train || String(car.number ?? car.id);
+			if (car && !car.unloading) billedAt.add(key);
+			if (train) billedAt.add(key);
+			byStation.set(key, [...byStation.get(key) || [], {
+				label,
+				color,
+				track: u.track || null,
+				mp: Math.round(u.mp * 1e5) / 1e5,
+				len: Math.round(u.len || 40)
+			}]);
+		});
+		return STATION_KEYS.filter((key) => billedAt.has(key)).map((key) => ({
+			key,
+			stock: byStation.get(key)
+		}));
+	}
+	function tripEndMap(entry) {
+		return STATION_KEYS.includes(entry?.key) ? buildMap(entry.key, entry.stock || []) : null;
 	}
 	// src/data/media.js
 	var WHISTLE_SOUND = "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/49b9a71d5_whistle.wav";
@@ -7673,6 +7790,7 @@ var AB = (function(exports) {
 			clock: formatClock(clock)
 		};
 		trip.card = scorecard();
+		trip.card.ends = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === leg));
 	}
 	function currentLeg() {
 		return leg;
@@ -7714,6 +7832,12 @@ var AB = (function(exports) {
 				points: e.points,
 				total: e.total
 			}))
+		};
+	}
+	function endMaps(ends) {
+		return {
+			legend: END_LEGEND,
+			maps: (Array.isArray(ends) ? ends : []).map(tripEndMap).filter(Boolean)
 		};
 	}
 	function timetable() {
@@ -8099,6 +8223,7 @@ var AB = (function(exports) {
 	exports.currentLeg = currentLeg;
 	exports.cutPicked = cutPicked;
 	exports.drawList = drawList;
+	exports.endMaps = endMaps;
 	exports.init = init;
 	exports.lineAhead = lineAhead;
 	exports.mainLine = mainLine;
