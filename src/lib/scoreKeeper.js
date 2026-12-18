@@ -20,6 +20,7 @@ import {
   WHISTLE_JUMP_MP,
   WHISTLE_REARM_MP,
   WHISTLE_SECONDS,
+  WHISTLE_LATE_MP,
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
@@ -182,10 +183,18 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const since = w.armed[`${dir}:${post.mp}`] || 0;
       if (crossing === post.crossings[post.crossings.length - 1]) w.armed[`${dir}:${post.mp}`] = w.blows.length;
       const from = post.mp - dir * WHISTLE_GRACE_MP;
-      // Begun on the approach, and sounded right through before the road.
+      // Begun between 50 yards short of the board and 100 ft past it, and
+      // sounded right through before the road.
+      const until = post.mp + dir * WHISTLE_LATE_MP;
       const blown = w.blows
         .slice(since)
-        .some((b) => (b.mp - from) * dir >= 0 && typeof b.end === "number" && (crossing - b.end) * dir >= 0);
+        .some(
+          (b) =>
+            (b.mp - from) * dir >= 0 &&
+            (until - b.mp) * dir >= 0 &&
+            typeof b.end === "number" &&
+            (crossing - b.end) * dir >= 0
+        );
       if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
       else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`, "whistle");
     });

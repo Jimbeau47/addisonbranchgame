@@ -40,12 +40,13 @@ export const CROSSINGS = [
 // The mileposts alone, for whatever only needs to know where a road crosses.
 export const ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 
-// A whistle post stands a quarter mile ahead of the crossing it guards, on the
-// approach, room enough for the whole crossing signal at line speed. (Which
+// A whistle post stands 900 ft ahead of the crossing it guards, on the approach:
+// room for the whole crossing signal at line speed when it is begun at the
+// board, but not when it is begun 100 ft past it. (Which
 // crossings inside a yard need one at all is still read from 0.15 mi out.) A yard limit sign stands 0.05 mi out beyond the first switch at each
 // end of a station, and a "15 MPH AHEAD" sign 0.15 mi out, warning the engineer
 // of the yard limit to come.
-export const WHISTLE_POST_OFFSET_MP = 0.25;
+export const WHISTLE_POST_OFFSET_MP = 900 / 5280;
 const WHISTLE_NEED_MP = 0.15;
 export const YARD_LIMIT_OFFSET_MP = 0.05;
 export const SLOW_AHEAD_OFFSET_MP = 0.15;

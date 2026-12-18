@@ -4,7 +4,7 @@ import UIKit
 /// branch, gold on the deep green of the banner, with a Skip button. Any press of
 /// the remote or the gamepad skips it to the dispatcher's logbook beneath.
 final class TitleCard: UIView {
-    static let text = "From 1871 to 1951 the Addison branch of the Rutland Railroad served six stations in Vermont, transporting agricultural products and miscellaneous freight, as well as passengers and mail, through 13 miles of maintained farmland scenery.\n\nClimb aboard and see what it was like nearly a century ago to drive those trains."
+    static let text = "From 1871 to 1951 the Addison branch of the Rutland Railroad served six stations in Vermont, transporting agricultural products and miscellaneous freight, as well as passengers and mail, through 13 miles of farmland scenery.\n\nClimb aboard and see what it was like nearly a century ago to drive those trains."
 
     private static let gold = UIColor(red: 0.93, green: 0.80, blue: 0.47, alpha: 1)
     private static let green = UIColor(red: 0.07, green: 0.16, blue: 0.11, alpha: 1)

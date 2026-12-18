@@ -1798,7 +1798,7 @@ var AB = (function(exports) {
 		}
 	].sort((a, b) => a.mp - b.mp);
 	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
-	var WHISTLE_POST_OFFSET_MP = .25;
+	var WHISTLE_POST_OFFSET_MP = 900 / 5280;
 	var WHISTLE_NEED_MP = .15;
 	var YARD_LIMIT_OFFSET_MP = .05;
 	var SLOW_AHEAD_OFFSET_MP = .15;
@@ -1905,7 +1905,7 @@ var AB = (function(exports) {
 		ordered.forEach((mp) => {
 			const last = posts[posts.length - 1];
 			const prevCrossing = last && last.crossings[last.crossings.length - 1];
-			if (last && (mp - prevCrossing) * dir < .25) {
+			if (last && (mp - prevCrossing) * dir < .17045454545454544) {
 				last.crossings.push(mp);
 				return;
 			}
@@ -4217,6 +4217,7 @@ var AB = (function(exports) {
 	}
 	var WHISTLE_GRACE_MP = 150 / 5280;
 	var WHISTLE_SECONDS = 22.7;
+	var WHISTLE_LATE_MP = 100 / 5280;
 	function runOutFine(hit) {
 		if (!hit) return null;
 		const mph = Math.abs(hit.mph || 0);
@@ -5130,7 +5131,8 @@ var AB = (function(exports) {
 				const since = w.armed[`${dir}:${post.mp}`] || 0;
 				if (crossing === post.crossings[post.crossings.length - 1]) w.armed[`${dir}:${post.mp}`] = w.blows.length;
 				const from = post.mp - dir * WHISTLE_GRACE_MP;
-				if (w.blows.slice(since).some((b) => (b.mp - from) * dir >= 0 && typeof b.end === "number" && (crossing - b.end) * dir >= 0)) add(10, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
+				const until = post.mp + dir * WHISTLE_LATE_MP;
+				if (w.blows.slice(since).some((b) => (b.mp - from) * dir >= 0 && (until - b.mp) * dir >= 0 && typeof b.end === "number" && (crossing - b.end) * dir >= 0)) add(10, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
 				else add(-10, `No whistle for crossing (MP ${crossing.toFixed(2)})`, "whistle");
 			});
 		}
@@ -6517,7 +6519,7 @@ var AB = (function(exports) {
 	];
 	var RULE_ADDED = [
 		[5, "Arrival on time at any station."],
-		[10, "Sound the whistle between the W sign on the right of the track, a quarter mile out, and the road or farm crossing it guards, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands."],
+		[10, "Sound the whistle between the W sign on the right of the track, 900 ft out, and the road or farm crossing it guards: begun no more than 100 ft past the W sign, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing is scored, forward or backing up, each needing its own whistle; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands."],
 		[10, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning)."],
 		[5, "Each car that is correctly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at 5 mph or less."],
@@ -6526,7 +6528,7 @@ var AB = (function(exports) {
 	];
 	var RULE_SUBTRACTED = [
 		[10, "Late Arrival at any station."],
-		[10, "Failure to sound the whole whistle signal between 50 yards short of the W sign and the road."],
+		[10, "Failure to begin the whistle between 50 yards short of the W sign and 100 ft past it, or to finish the whole signal before the road."],
 		[10, "Exceed 15 mph upon entering or while operating inside yard limits."],
 		[10, "Each car that is incorrectly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at more than 5 mph."],

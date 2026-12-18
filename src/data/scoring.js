@@ -62,6 +62,8 @@ export const WHISTLE_GRACE_MP = 150 / 5280;
 // end reaches the road: one cut short by a fresh pull of the cord, or still
 // sounding as the train goes over, does not.
 export const WHISTLE_SECONDS = 22.7;
+// A signal begun more than this far past the W board is begun too late, at any speed.
+export const WHISTLE_LATE_MP = 100 / 5280;
 // Further than this between two readings of the engine's milepost is not a move
 // over the rails — a new run being set up, or the train turned at the lake — so
 // no crossing is judged across it. It is set well clear of any real move: at 3×
