@@ -22,7 +22,7 @@ import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { createDispatcher } from "@/lib/dispatcher";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
-import { stationMaps as buildStationMaps, MAP_INTRO } from "@/lib/stationMaps";
+import { stationMaps as buildStationMaps, MAP_INTRO, tripEndStock, tripEndMap, END_LEGEND } from "@/lib/stationMaps";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
 import { inYardLimits, branchMpOf } from "@/data/branchLandmarks";
 
@@ -445,6 +445,8 @@ function finish() {
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
   trip.card = scorecard();
+  // Where every car came to rest, for the scorecard's station pictures.
+  trip.card.ends = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === leg));
 }
 
 // The leg being run: "west" or "east".
@@ -494,6 +496,12 @@ export function scorecard() {
       .reverse()
       .map((e) => ({ clock: formatClock(e.clockMinutes), mp: e.mp.toFixed(2), label: e.label, points: e.points, total: e.total }))
   };
+}
+
+// The station pictures for a finished scorecard, drawn from the places kept with
+// it (its `ends`), and the words that say what the colours mean.
+export function endMaps(ends) {
+  return { legend: END_LEGEND, maps: (Array.isArray(ends) ? ends : []).map(tripEndMap).filter(Boolean) };
 }
 
 // The printed time table and the rulebook, for the paperwork pages.

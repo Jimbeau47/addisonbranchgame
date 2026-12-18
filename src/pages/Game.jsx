@@ -10,6 +10,7 @@ import useTrainSim from "@/hooks/useTrainSim";
 import useKeyboardControls from "@/hooks/useKeyboardControls";
 import useGamepad from "@/hooks/useGamepad";
 import { STATIONS, stationAt } from "@/data/branch";
+import { tripEndStock } from "@/lib/stationMaps";
 import { initTurnouts, TURNOUTS } from "@/data/turnouts";
 import { createYard } from "@/lib/yard";
 import { switchFouled } from "@/lib/switchFouling";
@@ -686,8 +687,10 @@ export default function Game() {
     });
     const final = score + setOutPoints.current;
     const at = new Date();
+    // Where every car came to rest, for the scorecard's station pictures.
+    const maps = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === dir));
     setPaused(true);
-    setTripReport({ dir, score: final, at });
+    setTripReport({ dir, score: final, at, maps });
     try {
       localStorage.setItem(NEXT_LEG_KEY, dir === "west" ? "east" : "west");
     } catch {}
@@ -714,7 +717,7 @@ export default function Game() {
   // (cars left undone at the end of the line) are on the books.
   useEffect(() => {
     if (!tripReport) return;
-    keepScorecard({ at: tripReport.at, name: crewName, position: crewPosition, dir: tripReport.dir, score: tripReport.score, history: scoring.history });
+    keepScorecard({ at: tripReport.at, name: crewName, position: crewPosition, dir: tripReport.dir, score: tripReport.score, history: scoring.history, maps: tripReport.maps });
   }, [tripReport, scoring.history, crewName, crewPosition]);
 
   const closeTripReport = () => {
@@ -1180,7 +1183,7 @@ export default function Game() {
       </PlanDocumentViewer>
 
       <PlanDocumentViewer open={docView === "scorecard"} title="Scorecard" subtitle="Running score & event log · Addison Branch" onClose={() => setDocView(null)}>
-        <ScorecardDocument score={score} history={scoring.history} direction={legDir} name={crewName} />
+        <ScorecardDocument score={score} history={scoring.history} direction={legDir} name={crewName} maps={tripReport?.maps} />
       </PlanDocumentViewer>
 
       <PlanDocumentViewer open={docView === "pastCards"} title="Past scorecards" subtitle="Finished trips kept in this browser · Addison Branch" onClose={() => setDocView(null)}>

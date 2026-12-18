@@ -3,6 +3,7 @@
 // once the book is full.
 const KEY = "addison_branch_scorecards";
 const KEEP = 200;
+const MAPS_KEPT = 20;
 
 export function pastScorecards() {
   try {
@@ -13,7 +14,7 @@ export function pastScorecards() {
   }
 }
 
-export function keepScorecard({ at, name, position, dir, score, history }) {
+export function keepScorecard({ at, name, position, dir, score, history, maps }) {
   try {
     const raw = localStorage.getItem(KEY);
     const list = raw ? JSON.parse(raw) : [];
@@ -22,8 +23,13 @@ export function keepScorecard({ at, name, position, dir, score, history }) {
     // The same trip saved again (its last fines came in) replaces its card.
     const i = list.findIndex((c) => c.at === stamp);
     if (i >= 0) list.splice(i, 1);
-    list.push({ at: stamp, name: name || "Crew member", position: position || "", dir, score, history: history || [] });
-    localStorage.setItem(KEY, JSON.stringify(list.slice(-KEEP)));
+    list.push({ at: stamp, name: name || "Crew member", position: position || "", dir, score, history: history || [], ...(maps ? { maps } : {}) });
+    // The station pictures are kept with the newest cards only, to spare the store.
+    const kept = list.slice(-KEEP);
+    kept.forEach((c, n) => {
+      if (n < kept.length - MAPS_KEPT) delete c.maps;
+    });
+    localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
     // A full or blocked store only means this card is not kept.
   }

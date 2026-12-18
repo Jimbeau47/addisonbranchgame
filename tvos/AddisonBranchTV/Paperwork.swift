@@ -397,6 +397,7 @@ final class Paperwork: UIView {
             summaryRows(s, c["summary"] as? [[Any]] ?? [])
         }
         scoreRows(s, c["rows"] as? [[String: Any]] ?? [])
+        if finished { endPictures(s, c["ends"]) }
         hint.text = "Up / down to scroll · Menu for the documents"
     }
 
@@ -426,6 +427,32 @@ final class Paperwork: UIView {
         add(s, "Final score  \(c["score"] ?? "")\n", size: 36, bold: true, color: Paperwork.blue, align: .center, space: 16)
         summaryRows(s, c["summary"] as? [[Any]] ?? [])
         scoreRows(s, c["rows"] as? [[String: Any]] ?? [])
+        endPictures(s, c["ends"])
+    }
+
+    /// Where the cars ended up: a station map for each station where the trip
+    /// left cars, every car drawn where it came to rest with its number.
+    private func endPictures(_ s: NSMutableAttributedString, _ ends: Any?) {
+        guard let ends, !(ends is NSNull) else { return }
+        let all = core.endMaps(ends)
+        let maps = all["maps"] as? [[String: Any]] ?? []
+        guard !maps.isEmpty else { return }
+        add(s, "\nWhere the cars ended up\n", size: 34, bold: true, color: Paperwork.blue, align: .center, space: 4)
+        add(s, "\(all["legend"] as? String ?? "")\n", size: 22, italic: true, align: .center, space: 14)
+        for m in maps {
+            add(s, "\(m["code"] as? String ?? "")  \(m["name"] as? String ?? "")\n", size: 28, bold: true, align: .center, space: 6)
+            let image = Paperwork.drawMap(m, width: 1400)
+            let attach = NSTextAttachment()
+            attach.image = image
+            attach.bounds = CGRect(origin: .zero, size: image.size)
+            let pic = NSMutableAttributedString(attachment: attach)
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            para.paragraphSpacing = 22
+            pic.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: pic.length))
+            s.append(pic)
+            add(s, "\n", size: 10)
+        }
     }
 
     /// The point events, one line each: time, milepost, what, points and total.
@@ -631,6 +658,7 @@ final class Paperwork: UIView {
             add(s, "Scorecard\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
             summaryRows(s, card["summary"] as? [[Any]] ?? [])
             scoreRows(s, card["rows"] as? [[String: Any]] ?? [])
+            endPictures(s, card["ends"])
             add(s, "\n", size: 12)
         }
         let tabs: [CGFloat] = [0, 360, 680, 900]

@@ -187,11 +187,19 @@ export function clearRoom(cars = [], strict = true) {
 // cars out on where it can. Where there is no other way, it uses one the
 // regular is only billed to set out on; and failing that, one holding a car the
 // regular is to pick up, which it will have cleared on arriving there first.
+// A westbound regular with work at Larrabee's Point (a car to set out or pick
+// up there) must have the passing track and the end of the line to itself, so
+// the extra is never sent up behind it to tie up there: it comes down from
+// Larrabee's Point instead and meets the regular on the way.
 export function planForCars(args, cars) {
+  const lpWork = (cars || []).some(
+    (c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || (c.status === "waiting" && c.location === "larrabee"))
+  );
+  const a = { ...args, lpWork };
   return (
-    planWorkExtra({ ...args, clearFt: clearRoom(cars, true) }) ||
-    planWorkExtra({ ...args, clearFt: clearRoom(cars, false) }) ||
-    planWorkExtra({ ...args, clearFt: sidingFt })
+    planWorkExtra({ ...a, clearFt: clearRoom(cars, true) }) ||
+    planWorkExtra({ ...a, clearFt: clearRoom(cars, false) }) ||
+    planWorkExtra({ ...a, clearFt: sidingFt })
   );
 }
 
@@ -207,7 +215,7 @@ const wordFor = (dir) => (dir > 0 ? "North" : "South");
 // ("west" from Leicester Junction, "east" back), `now` the branch clock,
 // `regularMp` where the regular's engine stands, `regularFt` how long its train
 // is, and `clearFt(key)` how much of a station's passing track stands empty.
-export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random }) {
+export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random, lpWork = false }) {
   const legDir = leg === "east" ? -1 : 1;
   const units = makeUpWorkTrain(rng);
   const extraFt = trainFt(units);
@@ -251,7 +259,8 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       const depart = target - travelMinutes(originMp, st.mp);
       // It must set out behind the regular, a few minutes after it, and have
       // room to tie up at Larrabee's Point (or to start from there).
-      if (depart >= now + 3 && lpRoom) {
+      // Never up behind a westbound regular that has work at Larrabee's Point.
+      if (depart >= now + 3 && lpRoom && !(dir > 0 && lpWork)) {
         tracks.forEach((track) => options.push({ kind: "pass", key, dir, target, start: { mp: originMp, minutes: depart, standing: fromLP }, track }));
       }
     }

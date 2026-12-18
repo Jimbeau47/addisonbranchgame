@@ -24,7 +24,7 @@ import {
   MIN_LINE_MP,
   scheduledMinutes
 } from "@/data/scoring";
-import { yardAt, yardOver, onCoveredBridge, branchMpOf } from "@/data/branchLandmarks";
+import { yardAt, yardOver, onCoveredBridge, branchMpOf, inYardLimits } from "@/data/branchLandmarks";
 import { STATIONS } from "@/data/branch";
 
 const nameOf = (key) => STATIONS[key]?.name || key || "";
@@ -88,7 +88,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     line = { open: false, over: false, fromMp: 0 };
     arrived = new Set();
     heldMinutes = 0;
-    whistle = { blows: [], judged: new Map(), armed: {} };
+    whistle = { blows: [], judged: new Map(), armed: {}, live: {} };
     lastLead = null;
     fresh = true;
   }
@@ -168,7 +168,10 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     ROAD_CROSSINGS.forEach((crossing) => {
       const post = whistlePostFor(crossing, dir);
       if (!post || post.crossing !== crossing) return;
-      if (passed(post.mp - dir * WHISTLE_GRACE_MP)) w.armed[`${dir}:${post.mp}`] = w.blows.length;
+      if (passed(post.mp - dir * WHISTLE_GRACE_MP)) {
+        w.armed[`${dir}:${post.mp}`] = w.blows.length;
+        w.live[`${dir}:${post.mp}`] = true;
+      }
     });
 
     ROAD_CROSSINGS.forEach((crossing) => {
@@ -176,6 +179,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       w.judged.set(`${dir}:${crossing}`, engineMp);
       const post = whistlePostFor(crossing, dir);
       if (!post) return;
+      // A road inside yard limits is judged only on a train come in past its W
+      // board from outside the yard: switching back and forth over it, a
+      // whistle is the crew's own choice.
+      const key = `${dir}:${post.mp}`;
+      const last = crossing === post.crossings[post.crossings.length - 1];
+      if (inYardLimits(crossing) && !w.live[key]) return;
+      if (last) w.live[key] = false;
       // Only a blow made on this approach, from just short of the board up to
       // the road itself; the next pass over the road needs a blow of its own.
       // One board for a pair of crossings: the one whistle serves both, so the

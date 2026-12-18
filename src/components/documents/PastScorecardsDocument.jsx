@@ -49,7 +49,7 @@ export default function PastScorecardsDocument() {
             </button>
           </div>
         </div>
-        <ScorecardDocument score={c.score} history={c.history} direction={c.dir} name={c.name} at={c.at} />
+        <ScorecardDocument score={c.score} history={c.history} direction={c.dir} name={c.name} at={c.at} maps={c.maps} />
       </div>
     );
   }

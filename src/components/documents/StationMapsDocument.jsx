@@ -3,7 +3,7 @@ import { stationMaps, MAP_INTRO } from "@/lib/stationMaps";
 
 // One station's track diagram, drawn from the shapes the shared map module lays
 // out, so the website and the Apple TV app print the same maps.
-function MapDrawing({ map }) {
+export function MapDrawing({ map }) {
   return (
     <svg viewBox={`0 0 ${map.width} ${map.height}`} className="block h-auto w-full" role="img" aria-label={`${map.name} track map`}>
       <rect x="0" y="0" width={map.width} height={map.height} fill="#efe6d2" />

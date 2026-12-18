@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.6";
-export const MANUAL_REVISED = "16 December 2026";
+export const MANUAL_RELEASE = "1.8";
+export const MANUAL_REVISED = "18 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.8",
+    date: "18 December 2026",
+    note:
+      "Switching inside yard limits needs no whistle: a crossing in a yard is judged only for the pass that comes in past a W sign outside the yard. On a westbound trip with work at Larrabee's Point the Extra no longer ties up there in the train's way; it comes east from Larrabee's Point, or meets the train twice. A finished trip's scorecard, and every saved one, shows a map of each station where cars were left, with each car drawn where it came to rest and numbered: green delivered, red undone, grey unloading."
+  },
   {
     release: "1.7",
     date: "17 December 2026",

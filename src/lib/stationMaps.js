@@ -17,7 +17,7 @@ import { STATIONS, STATION_INDUSTRIES } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { ROAD_CROSSINGS } from "@/data/branchLandmarks";
 import { STATION_GROUNDS } from "@/data/stationSchematic";
-import { WYE_N_BRANCH_MP, BRANCH_EAST_MP, T_X } from "@/data/junctionYard";
+import { WYE_N_BRANCH_MP, BRANCH_EAST_MP, T_X, T_MP_SOUTH_SWITCH } from "@/data/junctionYard";
 
 export const MAP_W = 1000;
 export const MAP_H = 440;
@@ -110,7 +110,9 @@ export function facingFor(track) {
   return track.endMp > track.switchMp ? "west" : "east";
 }
 
-function buildMap(key) {
+// `stock`, when given, is the equipment standing at this station at the end of a
+// trip: each { label, color, track, mp, len }, drawn on its rails with its number.
+function buildMap(key, stock = null) {
   const st = STATIONS[key];
   const { lo, hi } = windowFor(key);
   const x = (mp) => PAD + ((hi - mp) / (hi - lo)) * (MAP_W - 2 * PAD);
@@ -259,6 +261,45 @@ function buildMap(key) {
   text(PAD - 40, MAP_H - 14, "← West · to Larrabee's Point", { size: 15, anchor: "start", color: MAP_GREY });
   text(MAP_W - PAD + 40, MAP_H - 14, "to Leicester Junction · East →", { size: 15, anchor: "end", color: MAP_GREY });
 
+  // The equipment where it came to rest, each piece a block on its own rails
+  // with its number beside it; numbers that would run into one another are set
+  // a row further off the track.
+  if (stock) {
+    const pxPerFt = (MAP_W - 2 * PAD) / ((hi - lo) * 5280);
+    const tx = x(-T_X / 5280);
+    const rows = [];
+    stock.forEach((u) => {
+      const tk = u.track && u.track !== "main" ? u.track : null;
+      let cx;
+      let cy;
+      let vertical = false;
+      if (tk && tk.startsWith("lj-")) {
+        // On the junction's tracks: T runs up and down the map past the wye.
+        vertical = true;
+        cx = tx;
+        if (tk === "lj-t") cy = Math.min(MAP_H - 50, Math.max(40, MAIN_Y + 70 + (T_MP_SOUTH_SWITCH - u.mp) * 900));
+        else cy = tk.includes("wye-n") ? MAIN_Y - 90 : MAIN_Y + 40;
+      } else {
+        cx = x(u.mp);
+        cy = tk && drawn[tk] ? drawn[tk].y : MAIN_Y;
+      }
+      const long = Math.min(60, Math.max(14, (u.len || 40) * pxPerFt));
+      if (vertical) box(cx - 8, cy - long / 2, 16, long, { fill: u.color, stroke: MAP_INK });
+      else box(cx - long / 2, cy - 8, long, 16, { fill: u.color, stroke: MAP_INK });
+      // the number: beside T, or above a track (below one north of the main)
+      if (vertical) {
+        text(cx + 14, cy + 5, u.label, { size: 14, bold: true, color: u.color, anchor: "start" });
+        return;
+      }
+      const up = cy < MAIN_Y ? 1 : -1;
+      let row = 0;
+      while (rows.some((r) => r.y === cy && r.row === row && Math.abs(r.x - cx) < 54)) row += 1;
+      rows.push({ x: cx, y: cy, row });
+      const ly = cy + up * (18 + row * 17) + (up > 0 ? 10 : 0);
+      text(cx, ly, u.label, { size: 14, bold: true, color: u.color });
+    });
+  }
+
   return {
     key,
     code: CODES[key],
@@ -274,5 +315,45 @@ function buildMap(key) {
 
 // All six maps, from Leicester Junction west to Larrabee's Point.
 export function stationMaps() {
-  return STATION_KEYS.map(buildMap);
+  return STATION_KEYS.map((key) => buildMap(key));
+}
+
+export const END_COLORS = { done: MAP_GREEN, undone: MAP_RED, unloading: MAP_GREY, train: MAP_BLUE };
+export const END_LEGEND = "Green: delivered as billed · Red: work not done · Grey: still unloading · Blue: engine, combine and caboose";
+
+// Where everything stood when the trip ended, for each station where a car of
+// the trip's waybills came to rest (and the station the train finished at): a
+// short list kept with the scorecard, from which tripEndMap draws the picture.
+// `units` are the equipment on the rails, each { id, type, track, mp, len };
+// `cars` the trip's cars, each { id, number, status, unloading }.
+export function tripEndStock(units = [], cars = []) {
+  const byId = new Map(cars.map((c) => [c.id, c]));
+  const TRAIN = { loco: "Engine", combine: "Combine", caboose: "Caboose" };
+  const at = (u) => {
+    if (typeof u.track === "string" && u.track.startsWith("lj-")) return "leicester";
+    return STATION_KEYS.find((key) => {
+      const w = windowFor(key);
+      return u.mp >= w.lo && u.mp <= w.hi;
+    });
+  };
+  const byStation = new Map();
+  const billedAt = new Set();
+  units.forEach((u) => {
+    const car = byId.get(u.id);
+    const train = TRAIN[u.id];
+    if (!car && !train) return;
+    const key = at(u);
+    if (!key) return;
+    const color = train ? END_COLORS.train : car.unloading ? END_COLORS.unloading : car.status === "delivered" ? END_COLORS.done : END_COLORS.undone;
+    const label = train || String(car.number ?? car.id);
+    if (car && !car.unloading) billedAt.add(key);
+    if (train) billedAt.add(key);
+    byStation.set(key, [...(byStation.get(key) || []), { label, color, track: u.track || null, mp: Math.round(u.mp * 1e5) / 1e5, len: Math.round(u.len || 40) }]);
+  });
+  return STATION_KEYS.filter((key) => billedAt.has(key)).map((key) => ({ key, stock: byStation.get(key) }));
+}
+
+// One station's picture at the end of a trip, from an entry of tripEndStock.
+export function tripEndMap(entry) {
+  return STATION_KEYS.includes(entry?.key) ? buildMap(entry.key, entry.stock || []) : null;
 }

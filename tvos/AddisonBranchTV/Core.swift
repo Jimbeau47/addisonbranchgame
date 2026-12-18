@@ -110,6 +110,8 @@ final class Core {
     func timetable() -> [String: Any] { object("timetable") }
     func rulebook() -> [String: Any] { object("rulebook") }
     func stationMaps() -> [String: Any] { object("stationMaps") }
+    /// A finished scorecard's station pictures, from the places kept with it.
+    func endMaps(_ ends: Any?) -> [String: Any] { object("endMaps", [ends ?? NSNull()]) }
     func scorecard() -> [String: Any] { object("scorecard") }
     func orderSheet() -> [String: Any] { object("orderSheet") }
     func orderBook() -> [[String: Any]] {

@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { START_SCORE } from "@/data/scoring";
 import { scoreSummary } from "@/lib/scoreKeeper";
 import { printScorecard } from "@/lib/printScorecard";
+import { MapDrawing } from "@/components/documents/StationMapsDocument";
+import { END_LEGEND, tripEndMap } from "@/lib/stationMaps";
 
 function formatClock(minutes) {
   if (minutes == null || Number.isNaN(minutes)) return "--:--";
@@ -11,12 +13,14 @@ function formatClock(minutes) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "", at = null }) {
+export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "", at = null, maps = null }) {
   // A card from Past scorecards carries the time its trip finished.
   const finished = at != null;
   const isWest = direction !== "east";
   const rows = [...history].reverse();
   const summary = scoreSummary(history);
+  // The station pictures, drawn from where each car stood at the trip's end.
+  const pictures = useMemo(() => (maps || []).map(tripEndMap).filter(Boolean), [maps]);
 
   return (
     <div className="space-y-4 text-neutral-100">
@@ -99,6 +103,22 @@ export default function ScorecardDocument({ score = START_SCORE, history = [], d
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {pictures.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <div className="font-serif text-lg font-bold text-amber-200">Where the cars ended up</div>
+            <div className="text-xs text-neutral-400">{END_LEGEND}</div>
+          </div>
+          {pictures.map((m) => (
+            <div key={m.key} className="overflow-hidden rounded-lg border border-white/10">
+              <div className="bg-neutral-950/70 px-3 py-1.5 text-xs font-semibold text-neutral-200">
+                {m.code} · {m.name}
+              </div>
+              <MapDrawing map={m} />
+            </div>
+          ))}
         </div>
       )}
     </div>
