@@ -10,7 +10,7 @@ export const LOCO = { label: "Mogul", number: "145", photo: PUBLIC + "669bfb1d2_
 export const CAR_TYPES = {
   milk: { label: "Milk Refrigerator", photo: IMG + "d0747a9c6_generated_image.png" },
   boxcar: { label: "Boxcar", photo: IMG + "da205da7f_generated_image.png" },
-  tank: { label: "Milk Tank", photo: IMG + "e0b24f59a_generated_image.png" },
+  tank: { label: "Tank car", photo: IMG + "e0b24f59a_generated_image.png" },
   hopper: { label: "Hopper", photo: IMG + "da205da7f_generated_image.png" },
   gondola: { label: "Gondola", photo: IMG + "da205da7f_generated_image.png" },
   flat: { label: "Flatcar", photo: IMG + "da205da7f_generated_image.png" },

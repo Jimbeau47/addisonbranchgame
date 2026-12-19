@@ -4357,7 +4357,7 @@ var AB = (function(exports) {
 			photo: IMG + "da205da7f_generated_image.png"
 		},
 		tank: {
-			label: "Milk Tank",
+			label: "Tank car",
 			photo: IMG + "e0b24f59a_generated_image.png"
 		},
 		hopper: {
