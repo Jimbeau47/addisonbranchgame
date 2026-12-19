@@ -663,6 +663,7 @@ export default function Game() {
     if (!signedIn) return;
     for (const s of passengerSpots(placed, legDir, combineSpottedStations.current, telemetry.v)) {
       combineSpottedStations.current.add(s.key);
+      scoring.arrive(s.key);
       scoring.add(5, `${s.label} spotted at ${s.name}`);
       toast({
         title: `${s.label} spotted (+5 pts)`,

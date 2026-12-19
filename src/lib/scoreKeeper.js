@@ -80,6 +80,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let prevMp = null;
   let seq = 0;
   let at = { mp: 0, clockMinutes: 0 };
+  let legDirection = "west";
+  const originOf = (dir) => (dir === "east" ? "larrabee" : "leicester");
 
   function reset() {
     score = START_SCORE;
@@ -128,8 +130,31 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
   // Passing a station's yard limit sign inward and back out: slow before it, then
   // hold 15 mph for as long as the train is between the signs.
+  // The arrival at a station is the combine's (or the caboose's, with no
+  // combine) coming to a stand at the depot, judged once per station per leg
+  // against the timetable. Early is on time: the train may stand there until
+  // its time. Late is more than five minutes past it, less any time the
+  // dispatcher held the train.
+  function arrive(stationKey, clockMinutes) {
+    if (!stationKey || arrived.has(stationKey)) return;
+    arrived.add(stationKey);
+    const sched = scheduledMinutes(stationKey, legDirection);
+    if (sched == null) return;
+    const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
+    const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
+    const late = Math.round(effective - sched);
+    if (effective - sched <= ON_TIME_MINUTES) add(ON_TIME_POINTS, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
+    else add(-LATE_POINTS, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive");
+  }
+
   function yards(key, mp, mph) {
     const prev = visit;
+    // Leaving a station's yard without the combine ever standing at its depot:
+    // the train did not arrive there, and is scored late.
+    if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
+      arrived.add(prev.key);
+      add(-LATE_POINTS, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive");
+    }
     if (prev && (!key || key !== prev.key)) {
       if (now() - prev.t > 2000) {
         if (prev.over) add(-SPEED_POINTS, `Over 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
@@ -223,7 +248,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   }
 
   // One reading of the run. The yard limits are read from the engine's milepost;
-  // `atStation` is the station it stands at (or null), `direction` "west" or
+  // `direction` is "west" or
   // "east" for the timetable.
   // The leading end of the train, by the way it last moved: `ends` is the
   // milepost of each end of the train [low, high], when the caller knows it.
@@ -233,8 +258,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
   // `lineLimit` is the speed allowed on the line between yards: 25 mph, or 20
   // once a work extra has gone by the train (unless an order waives it).
-  function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null, lineLimit = LINE_SPEED_LIMIT }) {
+  function update({ active, mp, mph, clockMinutes, direction = "west", ends = null, lineLimit = LINE_SPEED_LIMIT }) {
     lastEnds = ends;
+    legDirection = direction;
     note(mp, clockMinutes);
     // A blow whose signal has run out finished where the leading end last stood.
     const t = now();
@@ -270,20 +296,6 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       coveredBridge(mp, mph);
     }
 
-    // Arrivals are judged against the printed timetable, once per station per leg.
-    if (active && atStation && !arrived.has(atStation)) {
-      arrived.add(atStation);
-      const sched = scheduledMinutes(atStation, direction);
-      if (sched != null) {
-        // Time held for the work extra is allowed: only lateness beyond it counts.
-        const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
-        if (clockMinutes < sched) at = { ...at, clockMinutes: sched };
-        const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
-        const late = Math.round(effective - sched);
-        if (Math.abs(effective - sched) <= ON_TIME_MINUTES) add(ON_TIME_POINTS, `Arrived on time at ${nameOf(atStation)}${allowed}`, "arrive");
-        else add(-LATE_POINTS, `Late at ${nameOf(atStation)}, ${late} min${allowed}`, "arrive");
-      }
-    }
 
     const prev = prevMp;
     prevMp = mp;
@@ -341,6 +353,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     get heldMinutes() {
       return heldMinutes;
     },
+    arrive,
     hasArrived(key) {
       return arrived.has(key);
     }

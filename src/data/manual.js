@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.8";
-export const MANUAL_REVISED = "18 December 2026";
+export const MANUAL_RELEASE = "1.9";
+export const MANUAL_REVISED = "19 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.9",
+    date: "19 December 2026",
+    note:
+      "The arrival at a station is the combine's coming to a stand at the depot, not the train's entering the yard. Arriving early is on time, however long the train stands there; more than five minutes past the timetable is late; and leaving a station without the combine having stood at it is scored late. Tank cars are called tank cars. The Apple TV app no longer builds every car afresh each time it comes into view, which used up its memory over a long run and closed the game."
+  },
   {
     release: "1.8",
     date: "18 December 2026",

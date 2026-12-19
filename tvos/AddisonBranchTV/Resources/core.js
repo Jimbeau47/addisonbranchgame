@@ -5027,6 +5027,8 @@ var AB = (function(exports) {
 			mp: 0,
 			clockMinutes: 0
 		};
+		let legDirection = "west";
+		const originOf = (dir) => dir === "east" ? "larrabee" : "leicester";
 		function reset() {
 			score = 100;
 			visit = null;
@@ -5086,8 +5088,23 @@ var AB = (function(exports) {
 			else if (seg.shoved) add(10, `Held 20 mph shoving${run}`, "line");
 			else add(10, `Held ${lim} mph on the line${behind}${run}`, "line");
 		}
+		function arrive(stationKey, clockMinutes) {
+			if (!stationKey || arrived.has(stationKey)) return;
+			arrived.add(stationKey);
+			const sched = scheduledMinutes(stationKey, legDirection);
+			if (sched == null) return;
+			const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
+			const allowed = heldMinutes && clockMinutes - sched > 5 ? ` (${heldMinutes} min held for orders allowed)` : "";
+			const late = Math.round(effective - sched);
+			if (effective - sched <= 5) add(5, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
+			else add(-10, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive");
+		}
 		function yards(key, mp, mph) {
 			const prev = visit;
+			if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
+				arrived.add(prev.key);
+				add(-10, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive");
+			}
 			if (prev && (!key || key !== prev.key)) {
 				if (now() - prev.t > 2e3) {
 					if (prev.over) add(-10, `Over 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
@@ -5157,8 +5174,9 @@ var AB = (function(exports) {
 		let lastEnds = null;
 		let lastDir = 1;
 		const leadOf = (mp, dir) => lastEnds ? dir > 0 ? lastEnds[1] : lastEnds[0] : mp;
-		function update({ active, mp, mph, atStation, clockMinutes, direction = "west", ends = null, lineLimit = 25 }) {
+		function update({ active, mp, mph, clockMinutes, direction = "west", ends = null, lineLimit = 25 }) {
 			lastEnds = ends;
+			legDirection = direction;
 			note(mp, clockMinutes);
 			const t = now();
 			whistle.blows.forEach((b) => {
@@ -5184,21 +5202,6 @@ var AB = (function(exports) {
 					if (v > 20) line.shoveOver = true;
 				}
 				coveredBridge(mp, mph);
-			}
-			if (active && atStation && !arrived.has(atStation)) {
-				arrived.add(atStation);
-				const sched = scheduledMinutes(atStation, direction);
-				if (sched != null) {
-					const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
-					if (clockMinutes < sched) at = {
-						...at,
-						clockMinutes: sched
-					};
-					const allowed = heldMinutes && clockMinutes - sched > 5 ? ` (${heldMinutes} min held for orders allowed)` : "";
-					const late = Math.round(effective - sched);
-					if (Math.abs(effective - sched) <= 5) add(5, `Arrived on time at ${nameOf(atStation)}${allowed}`, "arrive");
-					else add(-10, `Late at ${nameOf(atStation)}, ${late} min${allowed}`, "arrive");
-				}
 			}
 			const prev = prevMp;
 			prevMp = mp;
@@ -5249,6 +5252,7 @@ var AB = (function(exports) {
 			get heldMinutes() {
 				return heldMinutes;
 			},
+			arrive,
 			hasArrived(key) {
 				return arrived.has(key);
 			}
@@ -6519,7 +6523,7 @@ var AB = (function(exports) {
 		["MP", "Milepost. They are posted throughout the game, from 0.0 on the branch at the wye at LJ to 13.49 at the end of the line at Lake Champlain. LJ station, on T, is at about MP -0.34."],
 		["STD", "Station Detail Graphic."],
 		["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
-		["Arrival on time", "+/- 5 minutes from timetable scheduled time at any station."],
+		["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there is scored late."],
 		["Spot", "Uncouple from a freight car on a siding or spur."],
 		["Departure", "A train has left a station once its combine and caboose are both past the station's far yard limit in the direction of travel. Set-outs are judged then."],
 		["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
@@ -7627,6 +7631,7 @@ var AB = (function(exports) {
 		});
 		if (!trip) for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
 			paidDepots.add(s.key);
+			keeper.arrive(s.key, clock);
 			keeper.add(5, `${s.label} spotted at ${s.name}`);
 		}
 		const events = fresh;

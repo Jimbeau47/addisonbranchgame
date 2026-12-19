@@ -13,7 +13,7 @@ export const RULE_DEFINITIONS = [
   ["MP", "Milepost. They are posted throughout the game, from 0.0 on the branch at the wye at LJ to 13.49 at the end of the line at Lake Champlain. LJ station, on T, is at about MP -0.34."],
   ["STD", "Station Detail Graphic."],
   ["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
-  ["Arrival on time", "+/- 5 minutes from timetable scheduled time at any station."],
+  ["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there is scored late."],
   ["Spot", "Uncouple from a freight car on a siding or spur."],
   ["Departure", "A train has left a station once its combine and caboose are both past the station's far yard limit in the direction of travel. Set-outs are judged then."],
   ["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],

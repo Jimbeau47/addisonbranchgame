@@ -276,12 +276,49 @@ final class UnitModel {
             self.half = half
             self.engine = engine
         }
+
+        /// A copy that shares the template's geometry and materials: only the
+        /// nodes are new, so a car coming back into view costs no new meshes.
+        func copy() -> Piece {
+            let n = node.clone()
+            let c = Piece(node: n, offset: offset, half: half, engine: engine)
+            c.spinners = spinners.map { (Piece.follow(Piece.path(to: $0.node, in: node), in: n), $0.r) }
+            c.rods = rods.map { (Piece.follow(Piece.path(to: $0.node, in: node), in: n), $0.s, $0.part) }
+            return c
+        }
+
+        /// The child indices leading from `root` down to `target`.
+        private static func path(to target: SCNNode, in root: SCNNode) -> [Int] {
+            var out: [Int] = []
+            var n = target
+            while n !== root, let parent = n.parent, let i = parent.childNodes.firstIndex(of: n) {
+                out.insert(i, at: 0)
+                n = parent
+            }
+            return out
+        }
+
+        private static func follow(_ path: [Int], in root: SCNNode) -> SCNNode {
+            path.reduce(root) { $0.childNodes[$1] }
+        }
     }
     let pieces: [Piece]
     /// The drivers' turn, in radians, as the browser keeps it.
     var rot: Float = 0
 
+    /// Each kind of unit is built once from its file; every unit of that kind on
+    /// the rails is a copy of it. Building afresh each time a car came into view
+    /// (a Rutland freight passing, a station's cars) made new meshes and
+    /// materials every time, and the Apple TV ran out of memory over a long run.
+    private static var templates: [String: UnitModel] = [:]
+
     init?(_ name: String) {
+        if UnitModel.templates[name] == nil, let t = UnitModel(building: name) { UnitModel.templates[name] = t }
+        guard let t = UnitModel.templates[name] else { return nil }
+        pieces = t.pieces.map { $0.copy() }
+    }
+
+    private init?(building name: String) {
         guard let a = Asset(name), let ps = a.manifest.pieces else { return nil }
         pieces = ps.map { p in
             let piece = Piece(node: a.node(p.meshes), offset: p.offset, half: p.half, engine: p.engine)

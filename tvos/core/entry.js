@@ -289,6 +289,7 @@ export function step(dt, throttle, brake, reverser) {
   if (!trip) {
     for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
       paidDepots.add(s.key);
+      keeper.arrive(s.key, clock);
       keeper.add(5, `${s.label} spotted at ${s.name}`);
     }
   }

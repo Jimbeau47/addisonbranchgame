@@ -32,6 +32,8 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   endsRef.current = ends;
   // Events paid from the crew's own actions are stamped with the run as it is now.
   keeper.current.note(mp, clockMinutes);
+  const clockRef = useRef(clockMinutes);
+  clockRef.current = clockMinutes;
 
   useEffect(
     () => () => {
@@ -56,8 +58,10 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const coupled = useCallback((speedMph) => keeper.current.coupled(speedMph), []);
   const spotted = useCallback((correct, what) => keeper.current.spotted(correct, what), []);
   const fine = useCallback((points, label, kind) => keeper.current.fine(points, label, kind), []);
+  // The combine has come to a stand at a station's depot: the arrival.
+  const arrive = useCallback((key) => keeper.current.arrive(key, clockRef.current), []);
   const hasArrived = useCallback((key) => keeper.current.hasArrived(key), []);
   const creditHeld = useCallback((minutes) => keeper.current.creditHeld(minutes), []);
 
-  return { score, events, history, add, blowWhistle, coupled, spotted, fine, hasArrived, creditHeld, reset };
+  return { score, events, history, add, arrive, blowWhistle, coupled, spotted, fine, hasArrived, creditHeld, reset };
 }
