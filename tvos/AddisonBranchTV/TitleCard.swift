@@ -17,7 +17,11 @@ final class TitleCard: UIView {
         return .italicSystemFont(ofSize: size)
     }
 
-    init() {
+    private static let red = UIColor(red: 0.82, green: 0.12, blue: 0.10, alpha: 1)
+
+    /// `perfect`: the card that goes up over the logbook at the end of a trip
+    /// without a point lost, the banner over PERFECT GAME in red.
+    init(perfect: Bool = false, score: Int = 0) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = TitleCard.green
@@ -62,18 +66,34 @@ final class TitleCard: UIView {
         shadow.shadowColor = UIColor.black.withAlphaComponent(0.85)
         shadow.shadowOffset = CGSize(width: 0, height: 3)
         shadow.shadowBlurRadius = 6
-        words.attributedText = NSAttributedString(string: TitleCard.text, attributes: [
-            .font: TitleCard.serif(38),
-            .foregroundColor: TitleCard.gold,
-            .paragraphStyle: para,
-            .shadow: shadow,
-        ])
+        if perfect {
+            let text = NSMutableAttributedString(string: "Perfect Game\n", attributes: [
+                .font: TitleCard.serif(150, italic: false),
+                .foregroundColor: TitleCard.red,
+                .paragraphStyle: para,
+                .shadow: shadow,
+            ])
+            text.append(NSAttributedString(string: "Not a point lost all the way · final score \(score)", attributes: [
+                .font: TitleCard.serif(40),
+                .foregroundColor: TitleCard.gold,
+                .paragraphStyle: para,
+                .shadow: shadow,
+            ]))
+            words.attributedText = text
+        } else {
+            words.attributedText = NSAttributedString(string: TitleCard.text, attributes: [
+                .font: TitleCard.serif(38),
+                .foregroundColor: TitleCard.gold,
+                .paragraphStyle: para,
+                .shadow: shadow,
+            ])
+        }
         addSubview(words)
 
         // Skip: a gold-edged plate, lit as the button in focus.
         let skip = PaddedLabel()
         skip.translatesAutoresizingMaskIntoConstraints = false
-        skip.text = "Skip  ▸"
+        skip.text = perfect ? "Logbook  ▸" : "Skip  ▸"
         skip.font = TitleCard.serif(34, italic: false)
         skip.textColor = TitleCard.green
         skip.backgroundColor = TitleCard.gold

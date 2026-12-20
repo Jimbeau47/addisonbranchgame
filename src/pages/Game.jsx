@@ -80,7 +80,7 @@ export default function Game() {
   const facing = startKey === "ticonderoga" ? -1 : 1;
 
   const [throttle, setThrottle] = useState(0);
-  const [reverser, setReverser] = useState(() => (startKey === "ticonderoga" || savedNextLeg() === "east" && !params.get("scene") ? -1 : 1));
+  const [reverser, setReverser] = useState(() => (startKey === "ticonderoga" ? -1 : 1));
   const [brake, setBrake] = useState(0);
   const [view, setView] = useState("cab");
   // The station plan is drawn enlarged and panned about; Fit lays the whole sheet
@@ -364,7 +364,7 @@ export default function Game() {
     setOrders([]);
     setThrottle(0);
     setBrake(0);
-    setReverser(dir === "east" ? -1 : 1);
+    setReverser(1);
     setClockReset((n) => n + 1);
     earlyAdjustedRef.current = new Set();
     setRunReset((n) => n + 1);
@@ -480,11 +480,12 @@ export default function Game() {
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `No. ${info.regular} is set back at ${info.stationName} to hold as the order says.` });
     },
-    onHoldDone: (minutes, early, order) => {
+    onHoldDone: (minutes, early, order, annul) => {
       if (minutes > 0) scoringRef.current?.creditHeld?.(minutes);
+      if (annul) fileOrder(annul);
       const at = STATIONS[order.stationKey]?.name || "";
       toast({
-        title: early ? `Order No. ${order.no} annulled: proceed from ${at}` : `Order No. ${order.no}: hold at ${at} is over`,
+        title: early ? `Train order No. ${annul?.no ?? ""}: order No. ${order.no} annulled, proceed from ${at}` : `Order No. ${order.no}: hold at ${at} is over`,
         description: minutes > 0 ? `${minutes} min held is allowed on your later arrivals.` : "The train may proceed."
       });
     },
@@ -691,7 +692,9 @@ export default function Game() {
     // Where every car came to rest, for the scorecard's station pictures.
     const maps = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === dir));
     setPaused(true);
-    setTripReport({ dir, score: final, at, maps });
+    // Not a point lost all trip, the last look over the cars included.
+    const perfect = setOutPoints.current === 0 && scoring.history.every((e) => e.points >= 0);
+    setTripReport({ dir, score: final, at, maps, perfect });
     try {
       localStorage.setItem(NEXT_LEG_KEY, dir === "west" ? "east" : "west");
     } catch {}
@@ -699,7 +702,7 @@ export default function Game() {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir });
+        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir, perfect });
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}

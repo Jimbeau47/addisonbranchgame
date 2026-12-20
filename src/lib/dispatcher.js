@@ -171,7 +171,8 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     //   { kind: "foul", place, stationName, extra, regular }  not where the order
     //                                       puts it when the extra came up: put at `place`
     //   { kind: "held", minutes, order }    the meet made; `order` the run-late order
-    //   { kind: "holdDone", minutes, early, order }  a hold order has let the train go
+    //   { kind: "holdDone", minutes, early, order, annul }  a hold order has let the
+    //                                       train go; `annul` the order calling it off early
     observe({ prevMp, mp, clock, train, all, mph, regularFt, cars: nowCars }) {
       const out = [];
       if (prevMp == null) return out;
@@ -189,7 +190,25 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
       if (holdWatch && !holdWatch.state.released) {
         const e = holdWatch.step({ clock, all: all || train, mph });
         if (e?.kind === "breach") out.push({ kind: "breach", place: e.place, stationName: holdPlan.stationName, regular: holdPlan.regular });
-        else if (e?.kind === "released") out.push({ kind: "holdDone", minutes: e.minutes, early: e.early, order: holdOrder });
+        else if (e?.kind === "released") {
+          // A hold called off before its time is annulled by an order of its
+          // own, handed up at the station, as every change to an order is.
+          const annul = e.early
+            ? put({
+                kind: "annul",
+                lines: [`Order No. ${holdOrder.no} is annulled.`, `No. ${holdPlan.regular} proceed from ${holdPlan.stationName}.`],
+                stationKey: holdPlan.stationKey,
+                regular: holdPlan.regular,
+                direction: holdPlan.direction,
+                hungAt: [],
+                madeAt: formatClock(clock),
+                picked: true,
+                pickedAt: formatClock(clock),
+                pickedAtName: holdPlan.stationName
+              })
+            : null;
+          out.push({ kind: "holdDone", minutes: e.minutes, early: e.early, order: holdOrder, annul });
+        }
       }
       if (!extra) return out;
       if (!watch.watch.released) {

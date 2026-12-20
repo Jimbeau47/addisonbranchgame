@@ -33,6 +33,9 @@ export default function TripLogbookDialog({ report, name, position, history = []
           <h3 className="mt-3 text-center font-serif text-sm font-bold uppercase tracking-[0.14em] text-[#1a3d5c]">
             Trip Complete
           </h3>
+          {report.perfect && (
+            <p className="mt-2 text-center font-serif text-4xl font-bold italic text-[#b22222]">Perfect Game</p>
+          )}
           <p className="mt-1 text-center font-serif text-[12px] italic">
             {legName(report.dir)} · {ends.from} to {ends.to}
           </p>

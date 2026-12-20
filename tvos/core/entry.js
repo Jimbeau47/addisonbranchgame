@@ -11,7 +11,7 @@ import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, junctionBeside, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
 import { createClatter } from "@/lib/switchClatter";
-import { rankForPlays } from "@/data/ranks";
+import { rankForTrips } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
@@ -406,9 +406,13 @@ function watchOrder(prev, mp) {
       notes.push(`Against the order: ${ORDER_PENALTY}. ${e.extra} has arrived at ${e.stationName}. No. ${e.regular} is put where the order says it must stand.`);
     } else if (e.kind === "holdDone") {
       if (e.minutes > 0) keeper.creditHeld(e.minutes);
+      if (e.annul) {
+        file(e.annul);
+        openOrders = true;
+      }
       const at = STATIONS[e.order.stationKey]?.name || "";
       notes.push(
-        (e.early ? `Order No. ${e.order.no} annulled: proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) +
+        (e.early ? `Train order No. ${e.annul?.no ?? ""}: order No. ${e.order.no} annulled, proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) +
           (e.minutes > 0 ? ` ${e.minutes} min held is allowed on your later arrivals.` : "")
       );
     } else if (e.kind === "held" && e.minutes > 0) {
@@ -445,6 +449,8 @@ function finish() {
   yard.leftAttached().forEach((u) => keeper.fine(ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
   const ends = legEnds(leg);
   trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
+  // A perfect game: not one point lost on the whole trip.
+  trip.perfect = history.every((e) => e.points >= 0);
   trip.card = scorecard();
   // Where every car came to rest, for the scorecard's station pictures.
   trip.card.ends = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === leg));
@@ -870,6 +876,7 @@ export function stationNote() {
 
 // The crew ladder posted at Leicester Junction: the position a crew member signs
 // in at, by how many pages of the logbook already carry their name.
-export function rank(plays) {
-  return rankForPlays(plays);
+// The rank earned by a crew member's finished trips, [{ score, perfect }].
+export function rank(trips) {
+  return rankForTrips(Array.isArray(trips) ? trips : []);
 }

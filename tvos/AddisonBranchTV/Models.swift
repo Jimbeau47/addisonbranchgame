@@ -1,4 +1,5 @@
 import SceneKit
+import ImageIO
 import simd
 
 // The browser game's own 3D, exported by tvos/export: a .json manifest of toon
@@ -97,6 +98,26 @@ private final class Asset {
     static func isPainted(_ f: Manifest.Material) -> Bool { f.kind == "paint" }
 
     private static var images: [String: UIImage] = [:]
+
+    /// The longest side a picture is kept at. The scenery's pictures come at up
+    /// to 1024 by 1317; held at full size they took close to half a gigabyte,
+    /// twice over on the Apple TV (once read, once for drawing), and with the
+    /// rest of the scene ran it out of memory on a long trip. At 640 they take
+    /// well under half that, and on the TV across the room look the same.
+    static let maxSide = 640
+
+    /// A picture read straight to its kept size, never decoded at full size.
+    private static func loadImage(_ url: URL) -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
     /// Set while loading a painterly item, so its unlit materials take the haze too.
     static var paintedBasics = false
 
@@ -104,7 +125,7 @@ private final class Asset {
         let image = f.map.flatMap { name -> UIImage? in
             if let i = images[name] { return i }
             guard let url = Bundle.main.url(forResource: name, withExtension: nil),
-                  let i = UIImage(contentsOfFile: url.path) else { return nil }
+                  let i = Asset.loadImage(url) else { return nil }
             images[name] = i
             return i
         }
@@ -450,6 +471,10 @@ final class LineScene {
     /// Grow the stretches the camera is near, one at a time off the render
     /// thread, and put away those it has left.
     func update(eye: SIMD2<Float>) {
+        if trimSoon {
+            trimSoon = false
+            trim(eye: eye)
+        }
         lock.lock()
         let done = ready
         ready.removeAll()
@@ -479,6 +504,18 @@ final class LineScene {
                 s.grown = nil
                 s.far.forEach { $0.isHidden = false }
             }
+        }
+    }
+
+    /// Low on memory: put away every grown stretch but those right about the
+    /// camera, now rather than when it has gone a long way past them.
+    /// Set from the main thread on a memory warning; done at the next frame.
+    var trimSoon = false
+    private func trim(eye: SIMD2<Float>) {
+        for s in stretches where s.grown != nil && simd_distance(s.centre, eye) > LineScene.growWithin {
+            s.grown?.removeFromParentNode()
+            s.grown = nil
+            s.far.forEach { $0.isHidden = false }
         }
     }
 

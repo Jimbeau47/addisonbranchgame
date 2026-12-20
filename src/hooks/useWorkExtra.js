@@ -98,7 +98,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
         s.lastMp = e.place.mp;
         c.onFoul?.(e.place, e);
       } else if (e.kind === "held") c.onHeld?.(e.minutes, s.d.plan, e.order);
-      else if (e.kind === "holdDone") c.onHoldDone?.(e.minutes, e.early, e.order);
+      else if (e.kind === "holdDone") c.onHoldDone?.(e.minutes, e.early, e.order, e.annul);
     });
     if (events.length) publish();
   }, [mp, clock]);

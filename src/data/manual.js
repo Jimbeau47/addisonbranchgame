@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.9";
-export const MANUAL_REVISED = "19 December 2026";
+export const MANUAL_RELEASE = "1.10";
+export const MANUAL_REVISED = "20 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.10",
+    date: "20 December 2026",
+    note:
+      "The engine starts every trip with the reverser forward, from either end. A hold order called off before its time is annulled by a new train order, kept in the order book. A trip without a point lost is shown as a Perfect Game. Promotion on the crew roster now goes by service credits (1 a trip finished, 1 more for 250 or better, 5 more for a Perfect Game): Brakeman at 4, Fireman at 10, Engineer at 18, Conductor at 30 with a Perfect Game. On the Apple TV, View goes back a page in the documents (on the list, back to the run), the sticks only scroll while the documents are up, and the scenery's pictures are kept smaller so a long trip no longer runs the TV out of memory."
+  },
   {
     release: "1.9",
     date: "19 December 2026",
@@ -121,17 +127,17 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Position is not chosen. It is earned by the number of pages you have signed, so a new hand starts at the bottom of the ladder and works up."
+              "Position is not chosen. It is earned in service credits, trip by trip: 1 for each trip finished, 1 more for a score of 250 or better, and 5 more for a Perfect Game (not a point lost all trip). A new hand starts at the bottom of the ladder and works up."
           },
           {
             t: "table",
-            head: ["Position", "Pages signed"],
+            head: ["Position", "Service credits"],
             rows: [
               ["Section Hand", "first run"],
-              ["Brakeman", "3"],
-              ["Fireman", "5"],
-              ["Engineer", "8"],
-              ["Conductor", "12"]
+              ["Brakeman", "4"],
+              ["Fireman", "10"],
+              ["Engineer", "18"],
+              ["Conductor", "30, with at least one Perfect Game"]
             ]
           },
           {

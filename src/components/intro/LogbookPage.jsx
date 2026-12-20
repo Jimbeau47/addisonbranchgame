@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Image } from "@/components/ui/image";
 import { OPENING_MEDIA } from "@/data/introMedia";
-import { rankForPlays } from "@/data/ranks";
+import { rankForTrips, tripsFor } from "@/data/ranks";
 import { ChevronDown } from "lucide-react";
 import useGamepadNav from "@/hooks/useGamepadNav";
 
@@ -48,8 +48,10 @@ export default function LogbookPage({ onSigned }) {
     const entries = readLogbook();
     if (entries.length) {
       const latest = entries[entries.length - 1];
-      if (latest?.name) setName((n) => n || latest.name);
-      setPosition(rankForPlays(entries.length));
+      if (latest?.name) {
+        setName((n) => n || latest.name);
+        setPosition(rankForTrips(tripsFor(entries, latest.name)));
+      }
     }
     const scored = entries
       .filter((e) => e.score != null)
@@ -75,8 +77,7 @@ export default function LogbookPage({ onSigned }) {
     setBusy(true);
     setError("");
     const entries = readLogbook();
-    const myPlays = entries.filter((item) => item.name?.toLowerCase() === signed.toLowerCase()).length;
-    const rank = rankForPlays(myPlays);
+    const rank = rankForTrips(tripsFor(entries, signed));
     entries.push({
       name: signed,
       played_at: now.toISOString(),
@@ -90,8 +91,7 @@ export default function LogbookPage({ onSigned }) {
   const pick = (label) => {
     setName(label);
     const entries = readLogbook();
-    const myPlays = entries.filter((item) => item.name?.toLowerCase() === label.toLowerCase()).length;
-    setPosition(rankForPlays(myPlays));
+    setPosition(rankForTrips(tripsFor(entries, label)));
     setCursor(names.indexOf(label));
     setStep("login");
     setListOpen(false);
@@ -146,8 +146,7 @@ export default function LogbookPage({ onSigned }) {
             Branch. If you are a new crew member, you&apos;ll need to enter your name on a new page in the station logbook.
           </p>
           <p className="mx-auto mt-2 max-w-lg font-serif text-[12px] leading-relaxed italic sm:text-[13px]">
-            You&apos;re automatically a section hand the first time you play. Play often and you can be promoted to
-            Brakeman, Fireman, Engineer and Conductor!
+            You&apos;re automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.
           </p>
         </div>
 
@@ -163,8 +162,7 @@ export default function LogbookPage({ onSigned }) {
                 const val = e.target.value;
                 setName(val);
                 const entries = readLogbook();
-                const myPlays = entries.filter((item) => item.name?.toLowerCase() === val.trim().toLowerCase()).length;
-                setPosition(rankForPlays(myPlays));
+                setPosition(rankForTrips(tripsFor(entries, val)));
                 setCursor(-1);
                 setStep("name");
               }}

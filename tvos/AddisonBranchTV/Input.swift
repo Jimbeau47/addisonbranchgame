@@ -15,8 +15,9 @@ import GameController
 //   View the documents (the list comes up; choose one) · Menu pause
 //   LS press crew strip out / away · RS press 1×/3× time
 // With the paperwork up the pad reads it: D-pad up / down pick, A open,
-// D-pad left / right turn the waybills, left stick scroll, LB / RB the previous
-// or next document, B back, View close. The right stick still works the brake.
+// D-pad left / right turn the waybills, either stick scroll, LB / RB the previous
+// or next document, B or View back a page (View on the list itself closes it).
+// The sticks never work the throttle or brake while the paperwork is up.
 // The same list is the Controls document in the paperwork.
 //
 // Siri Remote: click up/down notches the throttle lever (down past closed is the
@@ -40,6 +41,8 @@ final class Input {
     /// "menu" for the list; ±1 walks the documents with the paperwork up.
     var onDocument: ((String) -> Void)?
     var onCycleDocument: ((Int) -> Void)?
+    /// The right stick with the paperwork up: scroll it this many points.
+    var onScroll: ((Float) -> Void)?
     var onPause: (() -> Void)?
     /// Change the rate of time, 1× or 3×.
     var onRate: (() -> Void)?
@@ -354,10 +357,15 @@ final class Input {
         var spaceBrake = false
         for c in GCController.controllers() {
             if let g = c.extendedGamepad {
-                // With the paperwork up the left stick scrolls it, not the throttle.
+                // With the paperwork up the sticks only scroll it: the left one
+                // through tvOS's own arrow presses, the right one here. Neither
+                // touches the throttle or the brake.
                 if !held { throttleAxis = g.leftThumbstick.yAxis.value }
-                // The brake is always to hand, paper or no paper.
-                if !swinging { brakeAxis = g.rightThumbstick.yAxis.value }
+                if !held && !swinging { brakeAxis = g.rightThumbstick.yAxis.value }
+                if paper {
+                    let y = g.rightThumbstick.yAxis.value
+                    if abs(y) > 0.2 { onScroll?(-y * 900 * dt) }
+                }
             }
             // The Siri Remote's clickpad is read as clicks (pressesBegan), not
             // polled: its touch value lingers after a click and would creep the lever.

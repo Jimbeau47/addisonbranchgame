@@ -76,6 +76,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var cameras: [(name: String, node: SCNNode)] = []
     private var cameraIndex = 0
     private var last: TimeInterval = 0
+    /// A test run can fly a camera down the main line at AB_FLY feet a second,
+    /// to watch what the scenery costs as it goes by.
+    private lazy var fly: (path: [SIMD2<Float>], speed: Float, cam: SCNNode, at: Float)? = {
+        guard let v = ProcessInfo.processInfo.environment["AB_FLY"], let speed = Float(v) else { return nil }
+        let cam = SCNNode()
+        cam.camera = camera(fov: 60)
+        scene.rootNode.addChildNode(cam)
+        return (core.mainLine(stepFt: 20), speed, cam, 0)
+    }()
     /// A switch to work at the next frame: "throw" it over, or line it "left" or "right".
     private var pendingLine: String?
     /// The opening title card, while it is up.
@@ -118,11 +127,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scnView.backgroundColor = Palette.sky
         scnView.pointOfView = cameras[0].node
 
-        // An eastbound game opens with the reverser set to back away from the pier.
-        if core.currentLeg() == "east" { input.setReverser(-1) }
+        // Either way the game opens with the reverser forward: the engine is made
+        // up facing the way the leg runs.
+        input.setReverser(1)
         input.onThrow = { [weak self] in self?.pendingLine = "throw" }
         input.onLine = { [weak self] hand in self?.pendingLine = hand }
         input.onCamera = { [weak self] d in if self?.paperwork.isOpen == false { self?.switchCamera(by: d) } }
+        input.onScroll = { [weak self] dy in
+            DispatchQueue.main.async { self?.paperwork.scrollBy(CGFloat(dy)) }
+        }
         input.onReverser = { [weak self] r in self?.flash(r > 0 ? "Reverser forward" : "Reverser in reverse") }
         input.isHeld = { [weak self] in self?.paperwork.isOpen == true || self?.paused == true || self?.titleCard != nil }
         input.onDocuments = { [weak self] in
@@ -195,7 +208,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             guard let self else { return }
             let leg = self.core.nextLeg()
             self.logbookShown = false
-            self.input.setReverser(leg == "east" ? -1 : 1)
+            self.input.setReverser(1)
             self.input.shut()
             self.flash(leg == "east" ? "Eastbound leg: LP to LJ" : "Westbound leg: LJ to LP")
         }
@@ -203,7 +216,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             guard let self else { return }
             let leg = self.core.abandon()
             self.rate = 1
-            self.input.setReverser(leg == "east" ? -1 : 1)
+            self.input.setReverser(1)
             self.input.shut()
             if self.crewOpen { self.toggleCrew() }
             if self.paused { self.setPaused(false) }
@@ -254,9 +267,17 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
     }
 
+    /// The Apple TV is short of memory: let go of the scenery the train is not
+    /// close to, rather than be closed.
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        NSLog("Memory warning: trimming the line")
+        line?.trimSoon = true
+    }
+
     /// The opening title card, over everything until a press skips it.
-    private func showTitle() {
-        let card = TitleCard()
+    private func showTitle(perfect: Bool = false, score: Int = 0) {
+        let card = TitleCard(perfect: perfect, score: score)
         view.addSubview(card)
         NSLayoutConstraint.activate([
             card.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -342,7 +363,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
 
     private func toggleDocuments() {
         if paperwork.isOpen {
-            if paperwork.page != .logbook && paperwork.page != .signIn { paperwork.close() }
+            // View again goes back a page; on the list itself, back to the run.
+            if paperwork.page != .logbook && paperwork.page != .signIn { paperwork.back() }
         } else {
             paperwork.open()
         }
@@ -929,7 +951,13 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             let report = core.tripReport()
             // The next game opens running the other way.
             UserDefaults.standard.set((report["dir"] as? String) == "west" ? "east" : "west", forKey: Core.nextLegKey)
-            DispatchQueue.main.async { self.paperwork.openLogbook(report) }
+            DispatchQueue.main.async {
+                self.paperwork.openLogbook(report)
+                // Not a point lost all trip: the Perfect Game card goes up over the logbook.
+                if (report["perfect"] as? Bool) == true {
+                    self.showTitle(perfect: true, score: (report["score"] as? NSNumber)?.intValue ?? 0)
+                }
+            }
         }
         if p.bang { flash("Bump! Out of rail") }
         if p.setBack { input.shut() }
@@ -1016,6 +1044,16 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             for (entry, pose) in zip(pieces, at) {
                 entry.model.place(entry.piece, x: pose.x, z: pose.z, yaw: pose.yaw)
             }
+        }
+        if var f = fly, f.path.count > 2 {
+            f.at += f.speed * Float(dt) / 20
+            if f.at >= Float(f.path.count - 2) { f.at = 0 }
+            fly = f
+            let i = Int(f.at)
+            let a = f.path[i], b = f.path[min(i + 10, f.path.count - 1)]
+            f.cam.position = SCNVector3(a.x, 14, a.y)
+            f.cam.look(at: SCNVector3(b.x, 8, b.y))
+            if scnView.pointOfView !== f.cam { scnView.pointOfView = f.cam }
         }
         // The hills keep their distance round whichever camera is looking.
         if let eye = scnView.pointOfView?.presentation.worldPosition {

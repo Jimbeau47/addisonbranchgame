@@ -4989,15 +4989,19 @@ var AB = (function(exports) {
 			return heard;
 		};
 	}
-	// src/data/ranks.js
 	var LADDER = [
-		[12, "Conductor"],
-		[8, "Engineer"],
-		[5, "Fireman"],
-		[3, "Brakeman"]
+		[30, "Conductor"],
+		[18, "Engineer"],
+		[10, "Fireman"],
+		[4, "Brakeman"]
 	];
-	function rankForPlays(plays) {
-		const step = LADDER.find(([at]) => plays >= at);
+	function tripCredits({ score = 0, perfect = false } = {}) {
+		return 1 + (score >= 250 ? 1 : 0) + (perfect ? 5 : 0);
+	}
+	function rankForTrips(trips = []) {
+		const credits = trips.reduce((sum, t) => sum + tripCredits(t), 0);
+		const perfects = trips.filter((t) => t.perfect).length;
+		const step = LADDER.find(([at, name]) => credits >= at && (name !== "Conductor" || perfects > 0));
 		return step ? step[1] : "Section Hand";
 	}
 	// src/lib/scoreKeeper.js
@@ -6435,12 +6439,27 @@ var AB = (function(exports) {
 						stationName: holdPlan.stationName,
 						regular: holdPlan.regular
 					});
-					else if (e?.kind === "released") out.push({
-						kind: "holdDone",
-						minutes: e.minutes,
-						early: e.early,
-						order: holdOrder
-					});
+					else if (e?.kind === "released") {
+						const annul = e.early ? put({
+							kind: "annul",
+							lines: [`Order No. ${holdOrder.no} is annulled.`, `No. ${holdPlan.regular} proceed from ${holdPlan.stationName}.`],
+							stationKey: holdPlan.stationKey,
+							regular: holdPlan.regular,
+							direction: holdPlan.direction,
+							hungAt: [],
+							madeAt: formatClock(clock),
+							picked: true,
+							pickedAt: formatClock(clock),
+							pickedAtName: holdPlan.stationName
+						}) : null;
+						out.push({
+							kind: "holdDone",
+							minutes: e.minutes,
+							early: e.early,
+							order: holdOrder,
+							annul
+						});
+					}
 				}
 				if (!extra) return out;
 				if (!watch.watch.released) {
@@ -6573,7 +6592,9 @@ var AB = (function(exports) {
 		"A meet order names the station and the track, and holds the train until the Extra is clear. Orders are picked up and opened automatically as the engine passes a station where one is in effect. Once the meet order has been read, the Extra may enter its own track at the meeting station and wait there for the train; until then it stays outside the station's yard limits. The Extra never holds the train more than six real minutes; it keeps to 7 mph in yard limits and 10 mph on the SH covered bridge.",
 		"On a westbound trip with cars to set out or pick up at Larrabee's Point, the Extra never ties up there, where it would stand in the train's way: it comes east from Larrabee's Point to meet the train, or meets it twice, going out and coming back.",
 		"At the end of a trip the scorecard shows a map of each station where cars were left, every car drawn where it came to rest with its number: green if set out as billed, red if its work was not done, grey if it is still being unloaded, blue for the engine, combine and caboose.",
-		"Now and then the dispatcher also holds the train at a station with a hold order (a section gang at work, cattle on the track, a late passenger). It is picked up at that station, and holds the train until the time it names, or six real minutes from its reading, whichever comes first. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on later arrivals.",
+		"Now and then the dispatcher also holds the train at a station with a hold order (a section gang at work, cattle on the track, a late passenger). It is picked up at that station, and holds the train until the time it names, or six real minutes from its reading, whichever comes first. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on later arrivals. A hold called off before its time is annulled by a new train order, handed up at the station and kept in the order book: every change to an order comes as an order of its own.",
+		"A trip finished without a single point lost is a Perfect Game, and is shown as one at the end.",
+		"Promotion on the crew roster goes by service credits: 1 for each trip finished, 1 more for a score of 250 or better, and 5 more for a Perfect Game. A section hand becomes Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30, a conductor having run at least one Perfect Game.",
 		"If a car of the train stands on a switch, the next switch beyond it, following the rails as that switch is lined, is the one the crew works: standing on a siding switch lined for the siding, that is the next switch inside the siding. A switch more than 1,000 ft off is out of reach and cannot be worked from the cab.",
 		"Train orders are fluid. If the train cannot keep a meet as ordered (it has passed the meeting station without the order, cannot reach it in time, or is too long for the track named), a new order annulling the old one is hung at the next station ahead.",
 		"After a meet, the time held past the timetable goes into a run-late order: every later arrival is scored against the timetable plus that time.",
@@ -7759,8 +7780,12 @@ var AB = (function(exports) {
 				notes.push(`Against the order: -25. ${e.extra} has arrived at ${e.stationName}. No. ${e.regular} is put where the order says it must stand.`);
 			} else if (e.kind === "holdDone") {
 				if (e.minutes > 0) keeper.creditHeld(e.minutes);
+				if (e.annul) {
+					file(e.annul);
+					openOrders = true;
+				}
 				const at = STATIONS[e.order.stationKey]?.name || "";
-				notes.push((e.early ? `Order No. ${e.order.no} annulled: proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) + (e.minutes > 0 ? ` ${e.minutes} min held is allowed on your later arrivals.` : ""));
+				notes.push((e.early ? `Train order No. ${e.annul?.no ?? ""}: order No. ${e.order.no} annulled, proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) + (e.minutes > 0 ? ` ${e.minutes} min held is allowed on your later arrivals.` : ""));
 			} else if (e.kind === "held" && e.minutes > 0) {
 				keeper.creditHeld(e.minutes);
 				if (e.order) {
@@ -7794,6 +7819,7 @@ var AB = (function(exports) {
 			score: keeper.score,
 			clock: formatClock(clock)
 		};
+		trip.perfect = history.every((e) => e.points >= 0);
 		trip.card = scorecard();
 		trip.card.ends = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === leg));
 	}
@@ -8218,8 +8244,8 @@ var AB = (function(exports) {
 			lines
 		};
 	}
-	function rank(plays) {
-		return rankForPlays(plays);
+	function rank(trips) {
+		return rankForTrips(Array.isArray(trips) ? trips : []);
 	}
 	exports.abandon = abandon;
 	exports.blowWhistle = blowWhistle;

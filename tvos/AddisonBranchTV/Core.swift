@@ -122,8 +122,8 @@ final class Core {
     @discardableResult func setRate(_ r: Int) -> Int { Int(ab.invokeMethod("setRate", withArguments: [r])?.toInt32() ?? 1) }
     func tripReport() -> [String: Any] { object("tripReport") }
     /// The position a crew member signs in at, by the pages already carrying their name.
-    func rank(plays: Int) -> String {
-        ab.invokeMethod("rank", withArguments: [plays])?.toString() ?? "Section Hand"
+    func rank(trips: [[String: Any]]) -> String {
+        ab.invokeMethod("rank", withArguments: [trips])?.toString() ?? "Section Hand"
     }
     /// The waybills, one per car on this leg, in the order they will be worked.
     func waybills() -> [[String: Any]] {

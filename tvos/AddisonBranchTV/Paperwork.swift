@@ -144,12 +144,24 @@ final class Paperwork: UIView {
         isHidden = true
     }
 
+    /// Back a page: from a document to the list, from the list back to the run.
+    func back() {
+        handle(.menu)
+    }
+
+    /// The gamepad's right stick: scroll the page.
+    func scrollBy(_ dy: CGFloat) {
+        guard isOpen, page != .menu, page != .signIn else { return }
+        let maxY = max(0, scroll.contentSize.height - scroll.bounds.height)
+        scroll.setContentOffset(CGPoint(x: 0, y: min(maxY, max(0, scroll.contentOffset.y + dy))), animated: false)
+    }
+
     /// The logbook page for a finished trip; it is posted to the logbook kept on
     /// this Apple TV as it opens.
     func openLogbook(_ report: [String: Any]) {
         trip = report
         Logbook.post(score: report["score"] as? Int ?? 0, direction: report["dir"] as? String ?? "west",
-                     card: report["card"] as? [String: Any])
+                     perfect: report["perfect"] as? Bool ?? false, card: report["card"] as? [String: Any])
         open(.logbook)
     }
 
@@ -224,7 +236,7 @@ final class Paperwork: UIView {
     func sign(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
-        Logbook.sign(name: n, position: core.rank(plays: Logbook.plays(n)))
+        Logbook.sign(name: n, position: core.rank(trips: Logbook.trips(n)))
         close()
         onSigned?()
     }
@@ -252,7 +264,7 @@ final class Paperwork: UIView {
                 }
                 add(text, (on ? "\u{25B6}\u{FE0E}  " : "     ") + name + "\n", size: 40, bold: on, color: on ? Paperwork.blue : Paperwork.ink, space: 22)
             }
-            hint.text = "Up / down to choose · click or A to open · Menu or View to close"
+            hint.text = "Up / down to choose · click or A to open · Menu or View to go back to the run"
         case .timetable: timetablePage(text)
         case .orders: orderPage(text, note: note)
         case .book: bookPage(text)
@@ -292,14 +304,14 @@ final class Paperwork: UIView {
     private func signInPage(_ s: NSMutableAttributedString) {
         heading.text = "Rutland Railroad Company\nLeicester Junction Dispatch Station"
         add(s, "Engineers must sign in with the dispatcher at Leicester Junction before handling trains on the Addison Branch. If you are a new crew member, you'll need to enter your name on a new page in the station logbook.\n", size: 24, align: .center, space: 8)
-        add(s, "You're automatically a section hand the first time you play. Play often and you can be promoted to Brakeman, Fireman, Engineer and Conductor!\n", size: 22, italic: true, align: .center, space: 22)
+        add(s, "You're automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.\n", size: 22, italic: true, align: .center, space: 22)
         let rows = signNames + ["New crew member…"]
         for (i, name) in rows.enumerated() {
             let on = i == signIndex
             add(s, (on ? "\u{25B6}\u{FE0E}  " : "     ") + name + "\n", size: 32, bold: on, color: on ? Paperwork.blue : Paperwork.ink, space: 10)
         }
         let picked = signIndex < signNames.count ? signNames[signIndex] : ""
-        let position = core.rank(plays: picked.isEmpty ? 0 : Logbook.plays(picked))
+        let position = core.rank(trips: picked.isEmpty ? [] : Logbook.trips(picked))
         let f = DateFormatter()
         f.dateFormat = "MMMM d, yyyy\th:mm a"
         let tabs: [CGFloat] = [0, 330, 520]
@@ -504,11 +516,10 @@ final class Paperwork: UIView {
             ("Right stick press", "Time at 1× / 3×"),
         ])
         section("Gamepad, in the documents", [
-            ("D-pad or left stick", "Choose, scroll, turn the waybills"),
+            ("D-pad or either stick", "Choose, scroll, turn the waybills (the sticks leave the throttle and brake alone)"),
             ("A", "Open"),
-            ("B", "Back to the list"),
+            ("B or View", "Back a page; on the list, back to the run"),
             ("LB / RB", "Previous / next document"),
-            ("View", "Close the documents"),
         ])
         section("Siri Remote", [
             ("Click up / down", "Throttle 10% (down when shut is the brake, 10% a click)"),
@@ -706,8 +717,8 @@ enum Logbook {
         append(["at": Date().timeIntervalSince1970, "name": name, "position": position])
     }
 
-    static func post(score: Int, direction: String, card: [String: Any]? = nil) {
-        var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction]
+    static func post(score: Int, direction: String, perfect: Bool = false, card: [String: Any]? = nil) {
+        var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction, "perfect": perfect]
         if let crew { e["name"] = crew.name; e["position"] = crew.position }
         // The trip's scorecard is kept with its page, so it can be read again.
         if let card, let data = try? JSONSerialization.data(withJSONObject: card) { e["card"] = data }
@@ -728,6 +739,13 @@ enum Logbook {
     }
 
     /// How many pages carry this name, any way it is capitalised.
+    /// A crew member's finished trips, for their rank: score and whether perfect.
+    static func trips(_ name: String) -> [[String: Any]] {
+        let n = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return all().filter { (($0["name"] as? String) ?? "").lowercased() == n && $0["score"] != nil }
+            .map { ["score": $0["score"] as? Int ?? 0, "perfect": $0["perfect"] as? Bool ?? false] }
+    }
+
     static func plays(_ name: String) -> Int {
         let n = name.trimmingCharacters(in: .whitespaces).lowercased()
         return all().filter { (($0["name"] as? String) ?? "").lowercased() == n }.count
