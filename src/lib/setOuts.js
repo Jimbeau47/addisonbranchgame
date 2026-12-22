@@ -43,9 +43,10 @@ export function judgeSetOuts(stationKey, cars, units) {
     const half = (u.len || 40) / 2 / 5280;
     left.push({ c, u, target, lo: u.mp - half, hi: u.mp + half });
   }
-  // A car still unloading at a one-car spot, standing at rest here: the cars
-  // billed to that spot join it, and they are one cut with it, judged by the
-  // middle of the whole cut (or by the unloading car, still on its spot).
+  // A car standing at an industry here that is not waybilled to move this game
+  // (one still unloading): the cars billed to that industry join it, and they
+  // are one cut with it, judged by the middle of the whole cut (or by that car,
+  // still on its spot). Any industry, not only the one-car spots.
   for (const c of cars) {
     if (!c.unloading || c.origin !== stationKey) continue;
     const u = byId.get(c.id);
