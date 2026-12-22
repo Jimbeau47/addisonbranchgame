@@ -82,6 +82,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let at = { mp: 0, clockMinutes: 0 };
   let legDirection = "west";
   const originOf = (dir) => (dir === "east" ? "larrabee" : "leicester");
+  const destinationOf = (dir) => (dir === "east" ? "leicester" : "larrabee");
 
   function reset() {
     score = START_SCORE;
@@ -151,7 +152,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     const prev = visit;
     // Leaving a station's yard without the combine ever standing at its depot:
     // the train did not arrive there, and is scored late.
-    if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
+    // Not at the end of the line: there the crew may leave the combine and
+    // caboose standing and take the cars out of the yard first (onto T at LJ).
+    if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && prev.key !== destinationOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
       arrived.add(prev.key);
       add(-LATE_POINTS, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive");
     }
@@ -279,6 +282,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     }
     lastKey = key;
     lastActive = active;
+    // At the end of the line the train has arrived once it first stands within
+    // the yard limits, wherever the combine is later put.
+    if (active && key && key === destinationOf(direction) && Math.abs(mph) < 0.5) arrive(key, clockMinutes);
 
     // The watch itself: over 15 inside yard limits, over 10 on the covered
     // bridge, over 25 on the rest of the line between yards.

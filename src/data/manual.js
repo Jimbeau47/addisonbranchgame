@@ -19,7 +19,7 @@ export const MANUAL_CHANGELOG = [
     release: "1.10",
     date: "20 December 2026",
     note:
-      "The engine starts every trip with the reverser forward, from either end. A hold order called off before its time is annulled by a new train order, kept in the order book. A trip without a point lost is shown as a Perfect Game. Promotion on the crew roster now goes by service credits (1 a trip finished, 1 more for 250 or better, 5 more for a Perfect Game): Brakeman at 4, Fireman at 10, Engineer at 18, Conductor at 30 with a Perfect Game. On the Apple TV, View goes back a page in the documents (on the list, back to the run), the sticks only scroll while the documents are up, and the scenery's pictures are kept smaller so a long trip no longer runs the TV out of memory."
+      "The engine starts every trip with the reverser forward, from either end. A hold order called off before its time is annulled by a new train order, kept in the order book. At the end of the line the train has arrived once it first stands within the yard limits, so at LJ the combine and caboose may be left standing while the interchange cars go onto T first. A trip without a point lost is shown as a Perfect Game. Promotion on the crew roster now goes by service credits (1 a trip finished, 1 more for 250 or better, 5 more for a Perfect Game): Brakeman at 4, Fireman at 10, Engineer at 18, Conductor at 30 with a Perfect Game. On the Apple TV, View goes back a page in the documents (on the list, back to the run), the sticks only scroll while the documents are up, and the scenery's pictures are kept smaller so a long trip no longer runs the TV out of memory."
   },
   {
     release: "1.9",
