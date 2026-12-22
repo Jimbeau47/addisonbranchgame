@@ -16,6 +16,8 @@ import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stat
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
 import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE, ATTACHED_POINTS, runOutFine } from "@/data/scoring";
+import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
+import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
@@ -70,6 +72,14 @@ const yard = createYard({
       const where = STATIONS[e.stationKey]?.name || "";
       if (e.towed) keeper.fine(SWITCHING_FINE, `Spotted at ${where} with the combine or caboose on the train`);
       if (work && work.meetPending(e.stationKey)) keeper.fine(SWITCHING_FINE, `Spotted at ${where} before the meet: the order comes first`);
+    }
+    // The combine first: no switching at a station before the arrival, but for
+    // the work extra and for cars ahead of the engine for a facing-point spur.
+    if (e.kind === "cut" && e.spots > 0) {
+      const where = STATIONS[e.stationKey]?.name || "";
+      const rules = { leg, arrived: (k) => keeper.hasArrived(k), meetPending: (k) => !!work && work.meetPending(k) };
+      if (beforeArrival(e, rules)) keeper.fine(SWITCHING_FINE, `Switched at ${where} before the combine arrived at the depot`);
+      else if (!keeper.hasArrived(e.stationKey) && facingPointWork(e, leg)) keeper.excuse(e.stationKey);
     }
     happened.push(e);
   }
@@ -572,9 +582,10 @@ export function sounds() {
     whistle: WHISTLE_SOUND,
     coupling: COUPLING_SOUND,
     working: STATION_MOVING_SOUND,
-    // The work extra's own whistle and engine, heard as it comes by.
-    extraWhistle: WHISTLE_SOUND,
-    extraWorking: STATION_MOVING_SOUND
+    // The work extra's own whistle and chuff, heard as it comes by: the crew's
+    // recordings, bundled with the app (see Sound.swift).
+    extraWhistle: EXTRA_WHISTLE_URL,
+    extraWorking: EXTRA_CHUFF_URL
   };
 }
 
@@ -779,6 +790,31 @@ function along(track, mp) {
 
 // The engine's own train for the cameras: its middle and length, for the Whole
 // train view, and its far end and the way on beyond it, for the Caboose view.
+// Shoving: the front end of the foremost car coupled ahead of the engine's nose,
+// where the cab views ride while cars are pushed. Null when nothing is ahead.
+// { x, z } the car's front end, { hx, hz } the way it faces, `ahead` in feet.
+export function pointView() {
+  const train = yard.placed.filter((u) => u.attached && u.id !== "loco");
+  if (!train.length) return null;
+  const e = pose();
+  const nose = 25; // about half the engine's length, in feet
+  let best = null;
+  train.forEach((u) => {
+    const half = (u.len || 40) / 2 / FT;
+    [u.mp + half, u.mp - half].forEach((m) => {
+      const w = along(u.track, m);
+      const d = (w.x - e.x) * e.hx + (w.z - e.z) * e.hz;
+      if (d > nose && (!best || d > best.d)) best = { d, w, u, m };
+    });
+  });
+  if (!best) return null;
+  const c = along(best.u.track, best.u.mp);
+  let hx = best.w.x - c.x;
+  let hz = best.w.z - c.z;
+  const l = Math.hypot(hx, hz) || 1;
+  return { x: best.w.x, z: best.w.z, hx: hx / l, hz: hz / l, ahead: best.d };
+}
+
 export function trainSpan() {
   const train = yard.placed.filter((u) => u.attached);
   const loco = train.find((u) => u.id === "loco");

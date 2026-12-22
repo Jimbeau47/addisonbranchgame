@@ -62,6 +62,7 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const arrive = useCallback((key) => keeper.current.arrive(key, clockRef.current), []);
   const hasArrived = useCallback((key) => keeper.current.hasArrived(key), []);
   const creditHeld = useCallback((minutes) => keeper.current.creditHeld(minutes), []);
+  const excuse = useCallback((key) => keeper.current.excuse(key), []);
 
-  return { score, events, history, add, arrive, blowWhistle, coupled, spotted, fine, hasArrived, creditHeld, reset };
+  return { score, events, history, add, arrive, blowWhistle, coupled, spotted, fine, hasArrived, creditHeld, excuse, reset };
 }

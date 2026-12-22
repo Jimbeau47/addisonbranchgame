@@ -196,6 +196,14 @@ final class Core {
 
     /// The engine's own train: its middle and length, its far end, and the way on
     /// beyond that end, away from the engine.
+    /// Shoving: the front end of the foremost car ahead of the engine and the way
+    /// it faces; nil when nothing is coupled ahead of the engine's nose.
+    func pointView() -> (at: SIMD2<Float>, facing: SIMD2<Float>)? {
+        guard let r = ab.invokeMethod("pointView", withArguments: []), r.isObject else { return nil }
+        func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
+        return (SIMD2(f("x"), f("z")), SIMD2(f("hx"), f("hz")))
+    }
+
     func trainSpan() -> (mid: SIMD2<Float>, span: Float, end: SIMD2<Float>, away: SIMD2<Float>)? {
         guard let r = ab.invokeMethod("trainSpan", withArguments: []), r.isObject else { return nil }
         func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }

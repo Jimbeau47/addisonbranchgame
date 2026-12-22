@@ -33,6 +33,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let overhead = SCNNode()
     /// The brakeman, on the ground beside the coupler the crew is working.
     private let brakeman = SCNNode()
+    /// The Engineer or Fireman view while shoving: on the front of the foremost car.
+    private let pointCam = SCNNode()
     /// The switch camera: past the next switch ahead, looking back at its stand
     /// and the points with the train coming on behind.
     private let switchCam = SCNNode()
@@ -569,6 +571,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(smoke.node)
         scene.rootNode.addChildNode(overhead)
         scene.rootNode.addChildNode(brakeman)
+        scene.rootNode.addChildNode(pointCam)
         scene.rootNode.addChildNode(switchCam)
         [wholeCam, cabooseCam, linesideCam].forEach { scene.rootNode.addChildNode($0) }
     }
@@ -982,11 +985,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         // The work extra heard as it comes by: its whistle, and its engine louder
         // the nearer it is, a murmur while it stands.
-        for s in p.extraSounds { sound.extraWhistle(volume: s == "whistle-near" ? 0.9 : 0.4) }
+        for _ in p.extraSounds { sound.extraWhistle(volume: 0.9) }
         var extraLoud: Float = 0
         if !paused, p.extraNear >= 0, p.extraNear < 1500 {
             let v = Float(pow((1500 - p.extraNear) / 1500, 2) * 0.9)
-            extraLoud = abs(p.extraMph) > 1 ? v : v * 0.35
+            extraLoud = abs(p.extraMph) > 1 ? v : 0
         }
         sound.extraRumble(volume: extraLoud)
         let extraText = p.extra
@@ -1081,6 +1084,24 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         lastLoco = here
         if let pov, let base = rigBase[ObjectIdentifier(pov)] {
             pov.simdPosition = swung(base.eye, round: base.at)
+        }
+        // Shoving: the Engineer and Fireman views ride the front of the foremost
+        // car, on their own sides, looking on down the rails ahead of it.
+        let chosen = cameras.indices.contains(cameraIndex) ? cameras[cameraIndex] : nil
+        let cabSide: Float? = chosen?.name == "Engineer" ? 1 : chosen?.name == "Fireman" ? -1 : nil
+        if fly == nil, let cabSide, let chosen, let point = core.pointView() {
+            let side = SIMD2(-point.facing.y, point.facing.x) * cabSide
+            let eye = point.at - point.facing * 4 + side * 4.5
+            let at = point.at + point.facing * 120 + side * 1.5
+            let look = SIMD3(at.x, 6.5, at.y)
+            pointCam.simdPosition = swung(SIMD3(eye.x, 12.5, eye.y), round: look)
+            pointCam.simdLook(at: look, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+            if scnView.pointOfView !== pointCam {
+                pointCam.camera = chosen.node.camera
+                scnView.pointOfView = pointCam
+            }
+        } else if scnView.pointOfView === pointCam, let chosen {
+            scnView.pointOfView = chosen.node
         }
         let overheadEye = SIMD3(here.x - 180, 520, here.y + 260)
         overhead.simdPosition = pov === overhead ? clear(swung(overheadEye, round: engine), by: 40) : overheadEye

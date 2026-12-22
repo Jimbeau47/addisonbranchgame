@@ -17,7 +17,7 @@ import { switchFouled } from "@/lib/switchFouling";
 import { nextTurnout } from "@/lib/switchLine";
 import { unitLen } from "@/lib/consistUnits";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
-import { createEngineSound } from "@/lib/engineSound";
+import { createEngineSound, EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { createClatter } from "@/lib/switchClatter";
 import { inYardLimits, branchMpOf } from "@/data/branchLandmarks";
 import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
@@ -40,6 +40,7 @@ import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
+import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS, ATTACHED_POINTS, SPOT_POINTS, MISSPOT_POINTS, runOutFine } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
@@ -496,25 +497,25 @@ export default function Game() {
       toast({ title: `Train order${order ? ` No. ${order.no}` : ""}: run ${minutes} min late`, description: `Your times from ${plan.stationName} on are the timetable plus ${minutes} minutes. See the order book.` });
     },
     onNote: (text) => toast({ title: text }),
-    // The extra's whistle, quieter while it is still a way off.
-    onSound: (name) => {
+    // The extra's whistle, as its engine comes up to the train.
+    onSound: () => {
       const el = extraWhistleRef.current;
       if (!el || !soundOn || paused) return;
-      el.volume = name === "whistle-near" ? 0.9 : 0.4;
-      restartClip(el, 0.92);
+      el.volume = 0.9;
+      restartClip(el, 1);
     }
   });
   workRef.current = work;
 
 
-  // The extra working by: its engine is heard louder the closer it comes, and
-  // only a murmur while it stands.
+  // The extra working by: its chuff is heard louder the closer it comes, and
+  // not at all while it stands.
   const extraRumbleRef = useRef(null);
   const extraLoud = (() => {
     const near = work.nearFt;
     if (!soundOn || paused || !signedIn || !(near < 1500)) return 0;
     const v = ((1500 - near) / 1500) ** 2 * 0.9;
-    return Math.abs(work.mph) > 1 ? v : v * 0.35;
+    return Math.abs(work.mph) > 1 ? v : 0;
   })();
   useEffect(() => {
     const el = extraRumbleRef.current;
@@ -604,6 +605,14 @@ export default function Game() {
         if (workRef.current?.meetPending?.(e.stationKey)) {
           scoringRef.current?.fine?.(SWITCHING_FINE, `Spotted at ${name} before the meet: the order comes first`);
         }
+      }
+      // The combine first: no switching at a station before the arrival, but
+      // for the work extra and for cars ahead of the engine for a facing-point spur.
+      if (e.spots > 0) {
+        const sc = scoringRef.current;
+        const rules = { leg: legDir, arrived: (k) => !!sc?.hasArrived?.(k), meetPending: (k) => !!workRef.current?.meetPending?.(k) };
+        if (beforeArrival(e, rules)) sc?.fine?.(SWITCHING_FINE, `Switched at ${STATIONS[e.stationKey]?.name || ""} before the combine arrived at the depot`);
+        else if (!sc?.hasArrived?.(e.stationKey) && facingPointWork(e, legDir)) sc?.excuse?.(e.stationKey);
       }
       const where = e.station ? `at ${e.where}` : `on the line at ${e.where}`;
       toast({
@@ -1206,8 +1215,8 @@ export default function Game() {
 
       <audio ref={whistleRef} src={WHISTLE_SOUND} preload="auto" className="sr-only" />
       <audio ref={couplingRef} src={COUPLING_SOUND} preload="auto" className="sr-only" />
-      <audio ref={extraWhistleRef} src={WHISTLE_SOUND} preload="auto" className="sr-only" />
-      <audio ref={extraRumbleRef} src={STATION_MOVING_SOUND} loop preload="auto" className="sr-only" />
+      <audio ref={extraWhistleRef} src={EXTRA_WHISTLE_URL} preload="auto" className="sr-only" />
+      <audio ref={extraRumbleRef} src={EXTRA_CHUFF_URL} loop preload="auto" className="sr-only" />
     </div>
   );
 }

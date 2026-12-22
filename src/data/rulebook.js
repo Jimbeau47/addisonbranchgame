@@ -47,6 +47,7 @@ export const RULE_SUBTRACTED = [
   [25, "Exceed 10 mph on the Shoreham covered bridge."],
   [25, "Not being where a train order puts the train: leaving the station before the order releases it, or, when the Extra comes up to the meet, standing at the station anywhere but wholly on the track the order names. The train is then moved to where the order says it must stand."],
   [25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first), unless the car is spotted by a flying switch."],
+  [25, "Spotting a car at a station before the combine (or caboose) has made the arrival at its depot. The combine is spotted first; the exceptions are clearing the line for the Extra, and cars arriving ahead of the engine for a facing-point spur, which may be spotted first with the combine and caboose left short of the station (the arrival is then timed from the train's first stand in the yard limits)."],
   [25, "Spotting a car at a meeting station before the meet is complete (the order is fulfilled first), unless the car is spotted by a flying switch."],
   [25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."],
   [10, "At the end of the trip, each freight car still coupled to the train (only the engine, combine and caboose should finish), where not already counted above."]
@@ -58,7 +59,7 @@ export const RULE_SCORING = [
   "A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
   "An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye. A Westbound trip begins with the caboose at the station on T.",
   "Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
-  "The LJ coal shed, OR Feed, and the HC creamery and coal shed have room for one car. If a car already stands on the spot when one arrives for it (decided at random at the start of the game), it is still being unloaded: couple the waybilled car to it and leave the two as a cut. The waybilled car is correctly spotted when the car on the spot is still within 20' of the industry MP.",
+  "The LJ coal shed, OR Feed, and the HC creamery and coal shed have room for one car. If a car already stands on the spot when one arrives for it (decided at random at the start of the game), it is still being unloaded: it is no work of yours and stays put. Cars billed there join it and make one cut with it, and they are correctly spotted when the middle of the whole cut stands within 20' of the industry MP (or when the car on the spot is still within 20' of it).",
   "Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
   "A run can be given up at any time with Abandon this run, at the foot of the Documents list. Nothing is recorded, and a fresh run in the same direction is made up.",
   "Rutland freights pass on the main line (M) at LJ at 25 to 50 mph, the longer the slower. The branch's trains never go on M.",

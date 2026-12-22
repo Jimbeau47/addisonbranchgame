@@ -58,6 +58,10 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // A crossing of the covered bridge, while the engine is on it.
   let bridge = null;
   let arrived;
+  // When the train first stood within each station's yard limits this leg, and
+  // the stations whose arrival is timed from then (facing-point work first).
+  let firstStand;
+  let excused;
   // Minutes the dispatcher held the train for the work extra this leg: allowed
   // on every later arrival.
   let heldMinutes = 0;
@@ -90,6 +94,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     bridge = null;
     line = { open: false, over: false, fromMp: 0 };
     arrived = new Set();
+    firstStand = {};
+    excused = new Set();
     heldMinutes = 0;
     whistle = { blows: [], judged: new Map(), armed: {}, live: {} };
     lastLead = null;
@@ -141,6 +147,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     arrived.add(stationKey);
     const sched = scheduledMinutes(stationKey, legDirection);
     if (sched == null) return;
+    // Cars for a facing-point spur spotted first: the arrival is timed from the
+    // train's first stand in the yard limits, not the combine's later one.
+    if (excused.has(stationKey) && firstStand[stationKey] != null) clockMinutes = Math.min(clockMinutes, firstStand[stationKey]);
     const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
     const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
     const late = Math.round(effective - sched);
@@ -284,6 +293,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     lastActive = active;
     // At the end of the line the train has arrived once it first stands within
     // the yard limits, wherever the combine is later put.
+    if (active && key && Math.abs(mph) < 0.5 && firstStand[key] == null) firstStand[key] = clockMinutes;
     if (active && key && key === destinationOf(direction) && Math.abs(mph) < 0.5) arrive(key, clockMinutes);
 
     // The watch itself: over 15 inside yard limits, over 10 on the covered
@@ -362,6 +372,11 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     arrive,
     hasArrived(key) {
       return arrived.has(key);
+    },
+    // The facing-point exception used at `key`: its arrival is timed from the
+    // train's first stand in the yard limits.
+    excuse(key) {
+      if (key) excused.add(key);
     }
   };
 }

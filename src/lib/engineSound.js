@@ -63,6 +63,9 @@ export function seamlessLoop(ctx, buffer, blend = 0.15) {
 // Wikimedia Commons). Each is played in its turn at the train's own beat, so the
 // engine keeps the uneven rhythm a real one has.
 export const CHUFFS_URL = "/sounds/chuffs.wav";
+// The work extra's whistle, and its chuff looped as it goes by.
+export const EXTRA_WHISTLE_URL = "/sounds/extra-whistle.wav";
+export const EXTRA_CHUFF_URL = "/sounds/extra-chuff.wav";
 export const CHUFFS = {
   offsets: [0.0, 0.305, 0.6, 0.9, 1.18, 1.48, 1.785, 2.08],
   lengths: [0.305, 0.295, 0.3, 0.28, 0.3, 0.305, 0.295, 0.27]

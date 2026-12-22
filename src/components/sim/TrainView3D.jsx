@@ -536,6 +536,26 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         } else if (RIG[want]) {
           at = RIG[want].at;
         }
+        // Shoving: the Engineer and Fireman views ride the front of the foremost
+        // car coupled ahead of the engine, on their own sides.
+        let pointEye = null;
+        if (want === "engineer" || want === "fireman") {
+          const ahead = (q) => q.obj.position.clone().sub(eng.o).dot(eng.f);
+          const lead = attached
+            .flatMap((p) => p.parts.map((q) => q.piece))
+            .filter((q) => !q.engine && ahead(q) - (q.half || 20) > 25)
+            .reduce((a, b) => (!a || ahead(b) > ahead(a) ? b : a), null);
+          if (lead) {
+            const half = (lead.half || 20) + 6;
+            const own = basisOf(lead.obj);
+            const f = own.f.dot(eng.f) < 0 ? own.f.negate() : own.f;
+            B = { o: lead.obj.position.clone(), f, n: new THREE.Vector3(-f.z, 0, f.x), up: eng.up };
+            const side = want === "engineer" ? 1 : -1;
+            pointEye = [half - 4, 12.5, 4.5 * side];
+            at = [half + 120, 6.5, 1.5 * side];
+          }
+        }
+        const mode = pointEye ? `${want}@point` : want;
         const target = inBasis(B, at);
 
         if (want === "lineside") {
@@ -552,9 +572,10 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         } else {
           controls.enableRotate = true;
           controls.enableZoom = true;
-          if (rig.mode !== want) {
+          if (rig.mode !== mode) {
             let eye;
-            if (want === "whole") eye = inBasis(B, [0, 55, Math.max(120, (B.span || 120) * 1.15 / Math.max(0.8, Math.min(1.8, camera.aspect)) * 1.6)]);
+            if (pointEye) eye = inBasis(B, pointEye);
+            else if (want === "whole") eye = inBasis(B, [0, 55, Math.max(120, (B.span || 120) * 1.15 / Math.max(0.8, Math.min(1.8, camera.aspect)) * 1.6)]);
             else if (want === "rear") eye = inBasis(B, [B.half + 8, 11, 0]);
             else eye = inBasis(B, RIG[want].eye);
             camera.position.copy(eye);
@@ -567,7 +588,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             controls.target.copy(target);
           }
         }
-        rig.mode = want;
+        rig.mode = mode;
         anchorPrev = B;
 
         sun.position.copy(controls.target).add(new THREE.Vector3(140, 260, 200));

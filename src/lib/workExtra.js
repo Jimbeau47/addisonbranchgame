@@ -553,6 +553,17 @@ export function createWorkExtra(plan) {
 
   // How far the regular's engine is from the nearest end of the extra, in feet:
   // nothing while the extra is not on the branch's rails.
+  // True when the extra's engine is at the regular's train: its head within a
+  // few feet of the nearer end of it, or alongside it.
+  function headMeets(regular) {
+    const us = (regular.units || []).filter((u) => u.mp != null);
+    if (!us.length) return false;
+    const lo = Math.min(...us.map((u) => u.mp - (u.len || 40) / 2 / FT));
+    const hi = Math.max(...us.map((u) => u.mp + (u.len || 40) / 2 / FT));
+    const slack = 20 / FT;
+    return state.head >= lo - slack && state.head <= hi + slack;
+  }
+
   function distanceFrom(regular) {
     const engine = regular.units.find((u) => u.id === "loco");
     if (!engine || !units().length) return Infinity;
@@ -591,7 +602,6 @@ export function createWorkExtra(plan) {
     state.block = null;
     state.whistledFar = state.whistledBy = false;
     state.notes.push(`${plan.extraName.replace(/ North$/, "")} has turned at Larrabee's Point and is leaving for Leicester Junction.`);
-    state.sounds.push("whistle-far");
   }
 
   function step(seconds, clockMinutes, regular) {
@@ -657,18 +667,12 @@ export function createWorkExtra(plan) {
       state.mph = 0;
       if (state.phase === "done") state.tiedAt = clockMinutes;
     }
-    // The extra whistles once as it comes up to the regular, and again as its
-    // engine draws by it.
+    // The extra whistles once, just as its engine comes up to the regular's
+    // train standing for it.
     const near = distanceFrom(regular);
-    const closing = near < state.nearFt;
-    if ((state.phase === "running" || state.phase === "returning") && state.mph > 2 && closing) {
-      if (!state.whistledFar && near < 1300) {
-        state.whistledFar = true;
-        state.sounds.push("whistle-far");
-      } else if (!state.whistledBy && near < 150) {
-        state.whistledBy = true;
-        state.sounds.push("whistle-near");
-      }
+    if ((state.phase === "running" || state.phase === "returning") && state.mph > 2 && !state.whistledBy && headMeets(regular)) {
+      state.whistledBy = true;
+      state.sounds.push("whistle-near");
     }
     state.nearFt = near;
     return state;

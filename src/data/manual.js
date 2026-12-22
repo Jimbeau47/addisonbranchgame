@@ -7,14 +7,26 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.10";
-export const MANUAL_REVISED = "20 December 2026";
+export const MANUAL_RELEASE = "1.12";
+export const MANUAL_REVISED = "22 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.12",
+    date: "22 December 2026",
+    note:
+      "While the engine shoves cars, the Engineer and Fireman views ride the front of the foremost car. At each station the combine makes the arrival before any switching: a car spotted there first costs 25 points, except when clearing the line for the Extra, or for cars arriving ahead of the engine for a facing-point spur, which may be spotted first with the combine and caboose left short of the station; the arrival is then timed from the train's first stand in the yard limits. The work extra has its own whistle, blown once as its engine comes up to the waiting train, and its own chuff, heard louder as it passes."
+  },
+  {
+    release: "1.11",
+    date: "22 December 2026",
+    note:
+      "At a one-car spot with a car already standing on it, the cars billed there make one cut with that car, and are correctly spotted when the middle of the whole cut is within 20 feet of the industry (or the car on the spot is still on it)."
+  },
   {
     release: "1.10",
     date: "20 December 2026",
@@ -441,7 +453,7 @@ export const MANUAL_PARTS = [
               "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost.",
               "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
               "A car left at the wrong station is not delivered; it has to be picked up again.",
-              "The Leicester Junction coal shed, Orwell Feed, and the Hough's Crossing creamery and coal shed each have room to unload just one car. If a car is already standing on the spot when one arrives for it (the draw at the start of the trip decides), it is still being unloaded and carries no waybill of yours: couple the waybilled car to it and leave the two as a cut. The waybilled car is correctly spotted when the car on the spot still stands within 20 feet of the industry's milepost."
+              "The Leicester Junction coal shed, Orwell Feed, and the Hough's Crossing creamery and coal shed each have room to unload just one car. If a car is already standing on the spot when one arrives for it (the draw at the start of the trip decides), it is still being unloaded and carries no waybill of yours: it stays put. The cars billed there join it and make one cut with it, and they are correctly spotted when the middle of the whole cut stands within 20 feet of the industry's milepost (or when the car on the spot is still within 20 feet of it)."
             ]
           },
           {

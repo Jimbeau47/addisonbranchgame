@@ -20,6 +20,21 @@ final class Sound {
     init(urls: [String: String]) {
         Sound.activate()
         for (name, address) in urls {
+            // A sound the app carries itself ("/sounds/x.wav", as the website
+            // serves it) is read from the bundle.
+            if address.hasPrefix("/sounds/") {
+                let file = (address as NSString).lastPathComponent
+                let base = (file as NSString).deletingPathExtension, ext = (file as NSString).pathExtension
+                if let url = Bundle.main.url(forResource: base, withExtension: ext), let data = try? Data(contentsOf: url) {
+                    queue.async { [weak self] in
+                        self?.recordings[name] = data
+                        self?.make(name, from: data)
+                    }
+                } else {
+                    NSLog("Sound %@ is not in the bundle", name)
+                }
+                continue
+            }
             guard let url = URL(string: address) else { continue }
             URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
                 guard let data else {
@@ -134,7 +149,7 @@ final class Sound {
             guard let p = players["extraWhistle"] else { return }
             p.stop()
             p.currentTime = 0
-            p.rate = 0.92
+            p.rate = 1
             p.volume = volume
             p.play()
         }

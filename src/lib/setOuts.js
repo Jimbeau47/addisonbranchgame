@@ -43,9 +43,9 @@ export function judgeSetOuts(stationKey, cars, units) {
     const half = (u.len || 40) / 2 / 5280;
     left.push({ c, u, target, lo: u.mp - half, hi: u.mp + half });
   }
-  // A car still unloading at a one-car spot, standing at rest here: the car
-  // billed to that spot is coupled to it, and the two are one cut, judged by
-  // where the unloading car stands — on its spot, the billed car is right.
+  // A car still unloading at a one-car spot, standing at rest here: the cars
+  // billed to that spot join it, and they are one cut with it, judged by the
+  // middle of the whole cut (or by the unloading car, still on its spot).
   for (const c of cars) {
     if (!c.unloading || c.origin !== stationKey) continue;
     const u = byId.get(c.id);
@@ -84,8 +84,12 @@ export function judgeSetOuts(stationKey, cars, units) {
     const anchor = g.items.find((x) => x.anchor);
     const flying = billed.every((x) => x.u.flying);
     const allowance = anchor ? SPOT_FT : flying ? FLYING_SPOT_FT : SPOT_FT;
-    const centre = anchor ? anchor.u.mp : billed.length > 1 ? (g.lo + g.hi) / 2 : billed[0].u.mp;
-    const offFt = g.target == null ? Infinity : Math.abs(centre - g.target) * 5280;
+    const centre = g.items.length > 1 ? (g.lo + g.hi) / 2 : billed[0].u.mp;
+    // With a car standing there that is no work of the crew's, the cars that
+    // join it make one cut with it: right when the middle of the whole cut is
+    // on the industry, or when that car is still on its own spot.
+    const off = (mp) => (g.target == null ? Infinity : Math.abs(mp - g.target) * 5280);
+    const offFt = anchor ? Math.min(off(centre), off(anchor.u.mp)) : off(centre);
     billed.forEach((x) =>
       out.push({ id: x.c.id, correct: offFt <= allowance, offFt, flying: !!x.u.flying, cut: g.items.length })
     );

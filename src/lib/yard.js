@@ -439,7 +439,9 @@ export function createYard({ events = () => {} } = {}) {
       // Spotting: cars billed to this station cut off here. The combine and the
       // caboose are to be left out of the switching, standing clear on the main:
       // a car spotted with either of them still on the engine's train is noted.
-      const spots = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)).length : 0;
+      const spotIds = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)) : [];
+      const spots = spotIds.length;
+      const spotTracks = spotIds.map((id) => cut[id]?.track).filter(Boolean);
       const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
       Object.assign(standing, cut);
       trainOrder = trainOrder.filter((id) => !cut[id]);
@@ -454,6 +456,7 @@ export function createYard({ events = () => {} } = {}) {
         station: !!stationKey,
         stationKey,
         spots,
+        spotTracks,
         towed,
         where: stationKey ? STATIONS[stationKey].name : `MP ${cut[ids[0]].mp.toFixed(2)}`
       });
