@@ -9,10 +9,10 @@ export default function ScoreBadge({ score, direction = "west", className = "" }
       className={`rounded-md border border-amber-400/30 bg-black/55 px-3 py-1.5 text-right backdrop-blur-sm ${className}`}
     >
       <div className="flex items-baseline justify-end gap-1.5">
-        <span className="font-mono text-xl font-semibold leading-none tabular-nums text-white">{score}</span>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">pts</span>
+        <span className="font-mono text-2xl font-semibold leading-none tabular-nums text-white">{score}</span>
+        <span className="text-[14px] font-bold uppercase tracking-widest text-amber-300">pts</span>
       </div>
-      <div className="text-[9px] uppercase tracking-[0.18em] text-white/55">{legName(direction)}</div>
+      <div className="text-[13px] uppercase tracking-[0.18em] text-white/85">{legName(direction)}</div>
     </div>
   );
 }

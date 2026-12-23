@@ -25,7 +25,7 @@ const WALLS = {
 
 const RISE = 6;
 
-export default function SchematicBuilding({ b }) {
+export default function SchematicBuilding({ b, lettered = true }) {
   const { kind, x, y, w, d, side, name, mp, face } = b;
   const left = x - w / 2;
   const south = side === "south";
@@ -47,7 +47,7 @@ export default function SchematicBuilding({ b }) {
   const tone = style ? style.roof : ROOFS[kind] || ROOFS.depot;
   const wall = style ? style.wall : WALLS[kind] || WALLS.depot;
 
-  const label = (
+  const label = lettered && (
     <>
       <text x={nameX} y={nameY} textAnchor={anchor} fontSize={16} fill="#2c3620" stroke="#f2edda" strokeWidth={3} paintOrder="stroke" letterSpacing="0.3">
         {name}

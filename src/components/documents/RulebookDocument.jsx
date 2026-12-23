@@ -6,7 +6,7 @@ function Points({ rows, sign, tone }) {
     <ul className="mt-2 divide-y divide-[#4a4a4a]/30 border-y border-[#4a4a4a]/40">
       {rows.map(([points, text]) => (
         <li key={text} className="flex items-start gap-3 py-1.5">
-          <span className={`w-16 shrink-0 text-right font-bold tabular-nums ${tone}`}>
+          <span className={`w-[4.5em] shrink-0 text-right font-bold tabular-nums ${tone}`}>
             {sign}
             {points}
           </span>
@@ -21,42 +21,42 @@ function Points({ rows, sign, tone }) {
 // and the waybills.
 export default function RulebookDocument() {
   return (
-    <div className="mx-auto max-w-3xl font-serif text-[12.5px] leading-relaxed text-[#2e251e]">
-      <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">
+    <div className="mx-auto max-w-6xl font-serif text-read leading-relaxed text-[#2e251e]">
+      <p className="text-center text-small font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">
         Rules for Playing the Game
       </p>
 
-      <h3 className="mt-4 text-[12px] font-bold uppercase tracking-[0.14em]">Stations, in order</h3>
+      <h3 className="mt-4 text-read font-bold uppercase tracking-[0.14em]">Stations, in order</h3>
       <ul className="mt-1 grid grid-cols-2 gap-x-6 sm:grid-cols-3">
         {STATIONS.map(([code, name]) => (
           <li key={code} className="flex items-baseline gap-2 py-0.5">
-            <span className="w-6 font-bold text-[#1a3d5c]">{code}</span>
+            <span className="w-[2em] font-bold text-[#1a3d5c]">{code}</span>
             <span className="truncate">{name}</span>
           </li>
         ))}
       </ul>
 
-      <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em]">Definitions</h3>
+      <h3 className="mt-5 text-read font-bold uppercase tracking-[0.14em]">Definitions</h3>
       <dl className="mt-1">
         {DEFINITIONS.map(([term, text]) => (
           <div key={term} className="flex gap-3 py-0.5">
-            <dt className="w-28 shrink-0 font-bold">{term}</dt>
+            <dt className="w-[10em] shrink-0 font-bold">{term}</dt>
             <dd className="min-w-0 flex-1">{text}</dd>
           </div>
         ))}
       </dl>
 
-      <h3 className="mt-5 text-[12px] font-bold uppercase tracking-[0.14em]">Scoring</h3>
+      <h3 className="mt-5 text-read font-bold uppercase tracking-[0.14em]">Scoring</h3>
       {RULE_SCORING.map((text) => (
         <p key={text} className="mt-1">
           {text}
         </p>
       ))}
 
-      <h4 className="mt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-[#1e4d2b]">Added points</h4>
+      <h4 className="mt-4 text-small font-bold uppercase tracking-[0.16em] text-[#1e4d2b]">Added points</h4>
       <Points rows={ADDED} sign="+" tone="text-[#1e4d2b]" />
 
-      <h4 className="mt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-[#8a1c1c]">Subtracted points</h4>
+      <h4 className="mt-4 text-small font-bold uppercase tracking-[0.16em] text-[#8a1c1c]">Subtracted points</h4>
       <Points rows={SUBTRACTED} sign="-" tone="text-[#8a1c1c]" />
     </div>
   );

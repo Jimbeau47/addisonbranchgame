@@ -31,13 +31,13 @@ export default function ControllerLayoutOverlay({ open, onClose }) {
       aria-label={CONTROLLER_LAYOUT_TITLE}
     >
       <div
-        className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-white/15 bg-neutral-950 shadow-2xl"
+        className="flex max-h-full w-full max-w-[1500px] flex-col overflow-hidden rounded-xl border border-white/15 bg-neutral-950 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2">
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-[#a99876]">Gamepad layout</p>
-            <h2 className="truncate text-sm font-semibold">{CONTROLLER_LAYOUT_TITLE}</h2>
+            <p className="text-small uppercase tracking-[0.18em] text-[#a99876]">Gamepad layout</p>
+            <h2 className="truncate text-read font-semibold">{CONTROLLER_LAYOUT_TITLE}</h2>
           </div>
           <button
             type="button"
@@ -46,7 +46,7 @@ export default function ControllerLayoutOverlay({ open, onClose }) {
             aria-label="Close the layout sheet"
             className="rounded-full border border-white/15 p-1.5 text-neutral-300 transition-colors hover:border-white/35 hover:text-white"
           >
-            <X className="h-4 w-4" />
+            <X className="h-6 w-6" />
           </button>
         </div>
 
@@ -54,13 +54,13 @@ export default function ControllerLayoutOverlay({ open, onClose }) {
           <img
             src={CONTROLLER_LAYOUT_URL}
             alt={CONTROLLER_LAYOUT_ALT}
-            className="mx-auto block max-h-[68vh] w-auto max-w-full"
+            className="mx-auto block h-[74vh] w-full object-contain"
           />
         </div>
 
         <div className="flex items-baseline justify-between gap-3 border-t border-white/10 px-4 py-2">
-          <p className="text-[11px] leading-4 text-neutral-400">{CONTROLLER_LAYOUT_CAPTION}</p>
-          <span className="shrink-0 text-[10px] uppercase tracking-widest text-neutral-500">G closes</span>
+          <p className="text-small text-neutral-400">{CONTROLLER_LAYOUT_CAPTION}</p>
+          <span className="shrink-0 text-small uppercase tracking-widest text-neutral-500">G closes</span>
         </div>
       </div>
     </div>

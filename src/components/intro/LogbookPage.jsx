@@ -128,31 +128,31 @@ export default function LogbookPage({ onSigned }) {
       <form
         ref={formRef}
         onSubmit={sign}
-        className="mx-auto w-full max-w-6xl rounded-sm bg-[#eee4cd] px-5 py-5 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-10 sm:py-7 lg:px-12"
+        className="mx-auto w-full max-w-7xl rounded-sm bg-[#eee4cd] px-5 py-5 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-10 sm:py-4 lg:px-12"
         style={{
           backgroundImage:
             "radial-gradient(circle at 18% 12%, rgba(160,124,74,0.16), transparent 42%), radial-gradient(circle at 82% 88%, rgba(120,92,54,0.18), transparent 46%)"
         }}
       >
-        <Image src={OPENING_MEDIA.banner} alt="The Addison Branch" className="mx-auto w-full max-w-lg" />
+        <Image src={OPENING_MEDIA.banner} alt="The Addison Branch" className="mx-auto w-full max-w-[20rem]" />
 
-        <div className="mt-5 text-center">
-          <h2 className="font-serif text-sm font-bold uppercase tracking-[0.18em] sm:text-base">Rutland Railroad Company</h2>
-          <h3 className="mt-1 font-serif text-xs font-bold uppercase tracking-[0.14em] sm:text-sm">
+        <div className="mt-3 text-center">
+          <h2 className="font-serif text-read font-bold uppercase tracking-[0.18em]">Rutland Railroad Company</h2>
+          <h3 className="mt-1 font-serif text-read font-bold uppercase tracking-[0.14em]">
             Leicester Junction Dispatch Station
           </h3>
-          <p className="mx-auto mt-4 max-w-lg font-serif text-[13px] leading-relaxed sm:text-sm">
+          <p className="mx-auto mt-2 max-w-6xl font-serif text-read leading-snug">
             Engineers must sign in with the dispatcher at Leicester Junction before handling trains on the Addison
             Branch. If you are a new crew member, you&apos;ll need to enter your name on a new page in the station logbook.
           </p>
-          <p className="mx-auto mt-2 max-w-lg font-serif text-[12px] leading-relaxed italic sm:text-[13px]">
+          <p className="mx-auto mt-2 max-w-6xl font-serif text-read leading-snug italic">
             You&apos;re automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.
           </p>
         </div>
 
-        <div className="relative mt-6 font-serif">
+        <div className="relative mt-4 font-serif">
           <div className="flex items-baseline gap-2">
-            <label htmlFor="logbook-name" className="text-xs font-bold uppercase tracking-[0.14em]">
+            <label htmlFor="logbook-name" className="text-read font-bold uppercase tracking-[0.14em]">
               Name:
             </label>
             <input
@@ -171,7 +171,7 @@ export default function LogbookPage({ onSigned }) {
               placeholder="your name"
               aria-expanded={listOpen}
               aria-controls="logbook-crew-list"
-              className="min-w-0 flex-1 border-0 border-b border-[#3a2f24] bg-transparent px-1 pb-1 font-serif text-base text-[#1f1a15] outline-none placeholder:text-[#8c7c63] focus:border-[#1a3d5c]"
+              className="min-w-0 flex-1 border-0 border-b border-[#3a2f24] bg-transparent px-1 pb-1 font-serif text-large text-[#1f1a15] outline-none placeholder:text-[#8c7c63] focus:border-[#1a3d5c]"
             />
             <button
               type="button"
@@ -187,7 +187,7 @@ export default function LogbookPage({ onSigned }) {
             <ul
               id="logbook-crew-list"
               role="listbox"
-              className="absolute left-0 right-0 z-20 mt-1 max-h-52 overflow-y-auto border border-[#3a2f24] bg-[#f4ecd8] shadow-[0_14px_30px_rgba(0,0,0,0.28)] sm:left-14 sm:right-auto sm:min-w-[15rem]"
+              className="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-y-auto border border-[#3a2f24] bg-[#f4ecd8] shadow-[0_14px_30px_rgba(0,0,0,0.28)] sm:left-14 sm:right-auto sm:min-w-[15rem]"
             >
               {names.map((label, i) => (
                 <li key={label}>
@@ -196,7 +196,7 @@ export default function LogbookPage({ onSigned }) {
                     role="option"
                     aria-selected={i === cursor}
                     onClick={() => pick(label)}
-                    className={`block w-full px-3 py-1.5 text-left font-serif text-[13px] transition-colors ${
+                    className={`block w-full px-3 py-1.5 text-left font-serif text-read transition-colors ${
                       i === cursor ? "bg-[#1a3d5c] text-[#f0e6cc]" : "hover:bg-[#e3d7bb]"
                     }`}
                   >
@@ -208,15 +208,15 @@ export default function LogbookPage({ onSigned }) {
           )}
         </div>
 
-        <div className="mt-5 grid gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-10">
+        <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-10">
           <div className="self-start border-y border-[#4a4a4a]">
-            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] font-serif text-[11px] font-bold uppercase tracking-wide text-[#1a3d5c]">
+            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] font-serif text-small font-bold uppercase tracking-wide text-[#1a3d5c]">
               <span className="py-2 pl-2">Date</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Time</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Position</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Score</span>
             </div>
-            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] border-t border-[#4a4a4a] font-serif text-[13px]">
+            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] border-t border-[#4a4a4a] font-serif text-read">
               <span className="py-2 pl-2">{dateOf(now)}</span>
               <span className="border-l border-[#b22222] py-2 pl-2">{timeOf(now)}</span>
               <span className="border-l border-[#b22222] py-2 pl-2">{position}</span>
@@ -227,17 +227,17 @@ export default function LogbookPage({ onSigned }) {
           <div className="self-start">
             <div className="mx-auto mb-3 flex w-32 items-center justify-center">
               <span className="h-px flex-1 bg-[#a99876]" />
-              <span className="px-2 text-[10px] text-[#a99876]"></span>
+              <span className="px-2 text-small text-[#a99876]"></span>
               <span className="h-px flex-1 bg-[#a99876]" />
             </div>
-            <h4 className="text-center font-serif text-sm font-bold uppercase tracking-[0.18em]">Top Scorers</h4>
-            <ul className="mx-auto mt-3 font-serif text-[13px]">
+            <h4 className="text-center font-serif text-read font-bold uppercase tracking-[0.18em]">Top Scorers</h4>
+            <ul className="mx-auto mt-1 font-serif text-read">
               {["1st.", "2nd.", "3rd."].map((place, i) => {
                 const entry = top[i];
                 return (
-                  <li key={place} className="flex items-baseline gap-2 py-1">
+                  <li key={place} className="flex items-baseline gap-2 py-0.5">
 
-                  <span className="w-8 font-bold">{place}</span>
+                  <span className="w-[2.5em] font-bold">{place}</span>
                   <span className="min-w-0 flex-1 truncate border-b border-dotted border-[#8c7c63]">
                     {entry ? entry.name : "\u00A0"}
                   </span>
@@ -249,13 +249,13 @@ export default function LogbookPage({ onSigned }) {
         </div>
       </div>
 
-      {error && <p className="mt-4 text-center font-serif text-xs font-bold text-[#8a1c1c]">{error}</p>}
+      {error && <p className="mt-4 text-center font-serif text-read font-bold text-[#8a1c1c]">{error}</p>}
 
-      <div className="mt-6 flex justify-center">
+      <div className="mt-4 flex justify-center">
         <button
           type="submit"
           disabled={busy}
-          className={`rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-5 py-2 font-serif text-xs font-bold uppercase tracking-[0.16em] text-[#f0e6cc] shadow transition-colors hover:bg-[#24603a] disabled:opacity-60 ${
+          className={`rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-5 py-2 font-serif text-read font-bold uppercase tracking-[0.16em] text-[#f0e6cc] shadow transition-colors hover:bg-[#24603a] disabled:opacity-60 ${
             padConnected && step === "login" ? "ring-2 ring-[#a99876] ring-offset-2 ring-offset-[#eee4cd]" : ""
           }`}
         >
@@ -264,7 +264,7 @@ export default function LogbookPage({ onSigned }) {
       </div>
 
       {padConnected && (
-        <p className="mt-3 text-center font-serif text-[11px] italic text-[#6d5c45]">
+        <p className="mt-3 text-center font-serif text-small italic text-[#6d5c45]">
           Gamepad: left stick picks a name - A signs the logbook
         </p>
       )}

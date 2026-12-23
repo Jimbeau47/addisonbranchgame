@@ -46,24 +46,24 @@ export default function GamepadStatus({ status = "waiting", name = "" }) {
         aria-expanded={open}
         aria-label="Show gamepad status and controls"
         title={name || undefined}
-        className="flex w-full items-center gap-1 text-[11px] font-semibold uppercase tracking-widest text-amber-300/80 transition-colors hover:text-amber-200"
+        className="flex w-full items-center gap-1 text-[15px] font-semibold uppercase tracking-wide text-amber-300/80 transition-colors hover:text-amber-200"
       >
-        <Gamepad2 className="h-3 w-3 shrink-0" />
+        <Gamepad2 className="h-4 w-4 shrink-0" />
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${state.dot}`} />
         <span className="flex-1 truncate text-left">{state.label}</span>
-        <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {hint && !open && (
-        <p className="mt-0.5 truncate text-[10px] uppercase tracking-wide text-neutral-500">{hint}</p>
+        <p className="mt-0.5 truncate text-[14px] uppercase tracking-wide text-neutral-300">{hint}</p>
       )}
 
       {open && (
         <dl className="mt-0.5 space-y-0.5">
           {PAD.map(([k, label]) => (
-            <div key={k + label} className="flex items-baseline justify-between gap-1 leading-tight">
-              <dt className="shrink-0 font-mono text-[13px] text-amber-200/90">{k}</dt>
-              <dd className="text-right text-[12px] uppercase tracking-wide text-neutral-500">{label}</dd>
+            <div key={k + label} className="leading-tight">
+              <dt className="shrink-0 font-mono text-[16px] text-amber-200/90">{k}</dt>
+              <dd className="text-[14px] text-neutral-300">{label}</dd>
             </div>
           ))}
         </dl>

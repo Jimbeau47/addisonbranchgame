@@ -10,11 +10,11 @@ export default function ManualToc() {
 
   return (
     <nav aria-label="Manual contents" className="font-serif">
-      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8c7c63]">Contents</p>
+      <p className="text-small font-bold uppercase tracking-[0.2em] text-[#6d5c45]">Contents</p>
       <ol className="mt-3 space-y-4">
         {MANUAL_PARTS.map((part) => (
           <li key={part.id}>
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#1a3d5c]">
+            <p className="text-small font-bold uppercase tracking-[0.16em] text-[#1a3d5c]">
               Part {part.numeral} · {part.title}
             </p>
             <ul className="mt-1.5 space-y-1">
@@ -23,7 +23,7 @@ export default function ManualToc() {
                   <button
                     type="button"
                     onClick={() => go(section.id)}
-                    className="block w-full border-b border-dotted border-transparent text-left text-[13px] leading-6 text-[#4a3f33] transition-colors hover:border-[#a99876] hover:text-[#1a3d5c]"
+                    className="block w-full border-b border-dotted border-transparent text-left text-read leading-snug text-[#4a3f33] transition-colors hover:border-[#a99876] hover:text-[#1a3d5c]"
                   >
                     {section.title}
                   </button>

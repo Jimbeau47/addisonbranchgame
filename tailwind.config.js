@@ -4,6 +4,17 @@ module.exports = {
     content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
   theme: {
   	extend: {
+  		// Lettering for the papers (rulebook, waybills, orders, timetable, logbook,
+  		// manual). It grows with the window, so a laptop screen is filled by type
+  		// that can be read at arm's length and a phone still fits its lines.
+  		fontSize: {
+  			fine: 'clamp(12px, 1.05vw, 19px)',
+  			small: 'clamp(13px, 1.2vw, 21px)',
+  			read: 'clamp(15px, 1.45vw, 26px)',
+  			large: 'clamp(17px, 1.7vw, 30px)',
+  			head: 'clamp(20px, 2.1vw, 38px)',
+  			banner: 'clamp(26px, 3vw, 54px)'
+  		},
   		opacity: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [i, `${i / 100}`])),
   		borderRadius: {
   			lg: 'var(--radius)',

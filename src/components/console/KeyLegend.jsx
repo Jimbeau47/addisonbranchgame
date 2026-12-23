@@ -29,18 +29,18 @@ export default function KeyLegend() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Show keyboard keys"
-        className="flex w-full items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-widest text-amber-300/80 transition-colors hover:text-amber-200"
+        className="flex w-full items-center justify-between gap-1 text-[15px] font-semibold uppercase tracking-widest text-amber-300/80 transition-colors hover:text-amber-200"
       >
         Keys
-        <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
         <dl className="mt-0.5 space-y-0.5">
           {KEYS.map(([k, label]) => (
             <div key={k + label} className="flex items-baseline justify-between gap-1 leading-tight">
-              <dt className="shrink-0 font-mono text-[13px] text-amber-200/90">{k}</dt>
-              <dd className="text-right text-[12px] uppercase tracking-wide text-neutral-500">{label}</dd>
+              <dt className="shrink-0 font-mono text-[16px] text-amber-200/90">{k}</dt>
+              <dd className="text-right text-[14px] text-neutral-300">{label}</dd>
             </div>
           ))}
         </dl>

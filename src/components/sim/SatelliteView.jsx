@@ -119,7 +119,7 @@ export default function SatelliteView({ mp, units = [] }) {
       </MapContainer>
       <button
         onClick={() => setFollow((f) => !f)}
-        className="absolute right-2 top-2 z-[1000] rounded-md bg-neutral-900/85 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-200 ring-1 ring-amber-400/40 backdrop-blur"
+        className="absolute right-3 top-[7rem] z-[1000] rounded-md bg-neutral-900/85 px-2.5 py-1 text-[15px] font-semibold uppercase tracking-wider text-amber-200 ring-1 ring-amber-400/40 backdrop-blur"
       >
         {follow ? "Following" : "Follow train"}
       </button>

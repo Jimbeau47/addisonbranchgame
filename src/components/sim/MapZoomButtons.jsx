@@ -15,12 +15,12 @@ export default function MapZoomButtons({ maxZoom = 19 }) {
   }, []);
 
   const button =
-    "flex h-7 w-7 items-center justify-center text-amber-200 transition-colors hover:bg-neutral-800 disabled:text-neutral-600";
+    "flex h-9 w-9 items-center justify-center text-amber-200 transition-colors hover:bg-neutral-800 disabled:text-neutral-600";
 
   return (
     <div
       ref={boxRef}
-      className="absolute right-2 top-11 z-[1000] flex flex-col overflow-hidden rounded-md bg-neutral-900/85 ring-1 ring-amber-400/40 backdrop-blur"
+      className="absolute right-3 top-[9.75rem] z-[1000] flex flex-col overflow-hidden rounded-md bg-neutral-900/85 ring-1 ring-amber-400/40 backdrop-blur"
     >
       <button
         onClick={() => map.zoomIn()}

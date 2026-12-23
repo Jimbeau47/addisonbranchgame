@@ -25,7 +25,6 @@ import CouplingFlash from "@/components/sim/CouplingFlash";
 import ControllerLayoutOverlay from "@/components/sim/ControllerLayoutOverlay";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import TimetablePanel from "@/components/timetable/TimetablePanel";
 import GameClock from "@/components/timetable/GameClock";
 import useGameClock from "@/hooks/useGameClock";
@@ -120,9 +119,6 @@ export default function Game() {
   // The live sim, so a cut is made where the train really stands.
   const simHandle = useRef(null);
   const [turnouts, setTurnouts] = useState(initTurnouts);
-  const [waybillsOpen, setWaybillsOpen] = useState(false);
-  const [timetableOpen, setTimetableOpen] = useState(false);
-  const [ordersOpen, setOrdersOpen] = useState(false);
   // The paper the crew opened from the foot of the plan: it is laid over the
   // whole stage, as the document itself.
   const [docView, setDocView] = useState(null);
@@ -965,11 +961,8 @@ export default function Game() {
   // while one is open.
   const PAD_DOCS = ["orders", "waybills", "timetable", "rulebook", "maps", "scorecard"];
   const openPaper = () =>
-    PAD_DOCS.includes(docView) ? docView : ordersOpen ? "orders" : waybillsOpen ? "waybills" : timetableOpen ? "timetable" : null;
+    (PAD_DOCS.includes(docView) ? docView : null);
   const showPaper = (id) => {
-    setOrdersOpen(false);
-    setWaybillsOpen(false);
-    setTimetableOpen(false);
     setDocView(id);
   };
   const togglePaper = (id) => showPaper(openPaper() === id ? null : id);
@@ -1016,17 +1009,17 @@ export default function Game() {
             <Link to="/stations" aria-label="Back to stations"><ArrowLeft className="h-4 w-4" /></Link>
           </Button>
           <div>
-            <h1 className="text-sm font-semibold">Rutland Railroad · Addison Branch</h1>
-            <p className="text-[10px] text-neutral-400">Leicester Junction, VT — Fort Ticonderoga, NY · 16.8 miles</p>
+            <h1 className="text-xl font-semibold leading-tight">Rutland Railroad · Addison Branch</h1>
+            <p className="hidden text-[15px] text-neutral-300 lg:block">Leicester Junction, VT — Fort Ticonderoga, NY · 16.8 miles</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setDocView("scorecard")} className="cursor-pointer" title="Open Running Scorecard"><ScoreBadge score={score} direction={legDir} /></button>
           <GameClock minutes={clockMinutes} running={moving} />
           <DocumentsMenu
-            onTimetable={() => setTimetableOpen(true)}
-            onTrainOrders={() => setOrdersOpen(true)}
-            onWaybills={() => setWaybillsOpen(true)}
+            onTimetable={() => setDocView("timetable")}
+            onTrainOrders={() => setDocView("orders")}
+            onWaybills={() => setDocView("waybills")}
             onRulebook={() => setDocView("rulebook")}
             onScorecard={() => setDocView("scorecard")}
             onPastScorecards={() => setDocView("pastCards")}
@@ -1052,7 +1045,7 @@ export default function Game() {
       </header>
 
       <div className="flex min-h-0 flex-1 gap-2 px-3 pb-3">
-        <div className="w-32 shrink-0 sm:w-36 xl:w-40">
+        <div className="w-40 shrink-0 xl:w-48">
           <EngineerConsole
             throttle={throttle}
             setThrottle={setThrottle}
@@ -1104,13 +1097,13 @@ export default function Game() {
           <CouplingFlash trigger={flashTrigger} />
           <PointBurst events={scoring.events} />
           {work.status && (
-            <div className="pointer-events-none absolute bottom-14 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-md bg-black/80 px-3 py-1.5 text-center text-xs font-medium text-amber-200 shadow-lg">
+            <div className="pointer-events-none absolute bottom-16 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-md bg-black/80 px-3 py-1.5 text-center text-lg font-medium text-amber-200 shadow-lg">
               {work.status}
             </div>
           )}
         </div>
 
-        <div className="w-24 shrink-0 sm:w-28 xl:w-32">
+        <div className="w-28 shrink-0 xl:w-36">
           <ViewControls
             view={view}
             setView={changeView}
@@ -1123,29 +1116,6 @@ export default function Game() {
           />
         </div>
       </div>
-
-      <Dialog open={waybillsOpen} onOpenChange={setWaybillsOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Waybills & Schematic</DialogTitle>
-          </DialogHeader>
-          <OperationsPanel cars={cars} consist={consist} mp={telemetry.mp} atStation={atStation} direction={legDir} onStartRun={startNewRun} plan={wayPlan} />
-        </DialogContent>
-      </Dialog>
-
-      <TimetablePanel
-        open={timetableOpen}
-        onClose={() => setTimetableOpen(false)}
-        minutes={clockMinutes}
-      />
-
-      <TrainOrdersPanel
-        open={ordersOpen}
-        onClose={() => setOrdersOpen(false)}
-        minutes={clockMinutes}
-        orders={orders}
-        crewName={crewName}
-      />
 
       {/* The crew strip stays in view under any full-size paper. */}
       {PAD_DOCS.includes(docView) && (
@@ -1163,7 +1133,6 @@ export default function Game() {
 
       <TrainOrdersPanel
         open={docView === "orders"}
-        fullScreen
         onClose={() => setDocView(null)}
         minutes={clockMinutes}
         orders={orders}
@@ -1172,7 +1141,6 @@ export default function Game() {
 
       <TimetablePanel
         open={docView === "timetable"}
-        fullScreen
         onClose={() => setDocView(null)}
         minutes={clockMinutes}
       />

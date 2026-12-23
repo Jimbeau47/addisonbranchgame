@@ -35,12 +35,12 @@ export default function BatteryIndicator() {
           : "This browser does not report the device's charge"
       }
     >
-      <Icon className={`h-3 w-3 shrink-0 ${tone}`} />
-      <span className="flex-1 truncate text-left text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
+      <Icon className={`h-4 w-4 shrink-0 ${tone}`} />
+      <span className="flex-1 truncate text-left text-[14px] font-semibold uppercase tracking-wide text-neutral-300">
         {supported ? "Battery" : "Charge n/a"}
       </span>
       {supported && (
-        <span className={`shrink-0 text-[11px] font-semibold tabular-nums ${tone}`}>{percent}%</span>
+        <span className={`shrink-0 text-[15px] font-semibold tabular-nums ${tone}`}>{percent}%</span>
       )}
     </div>
   );

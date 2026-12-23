@@ -37,13 +37,11 @@ function Car({ x, y = MAIN_Y, len, type, id, number, color, ink, cuttable, hover
   const rise = RISE * z;
   const left = x - len / 2;
   const top = y - h / 2;
-  // The road number is lettered across the roof: its height is the roof band's,
-  // and it is shrunk until it clears both ends of the car, so no number is ever
-  // printed outside the car or stretched out of shape.
-  const roofY = top + 1.4 * z;
-  const roofH = h * 0.34;
-  const inner = len - 7 * z;
-  const fitSize = Math.min(roofH * 0.86, inner / Math.max(label.length * 0.62, 1));
+  // The road number is lettered the full width of the roof, as large as the car
+  // will take: it is shrunk only until it clears both ends of the car, so no
+  // number is ever printed outside the car or stretched out of shape.
+  const inner = len - 15 * z;
+  const fitSize = Math.min(h * 0.84, inner / Math.max(label.length * 0.62, 1));
 
   return (
     <g
@@ -88,7 +86,7 @@ function Car({ x, y = MAIN_Y, len, type, id, number, color, ink, cuttable, hover
       {/* the road number, lettered on the roof in whichever ink reads against it */}
       <text
         x={x}
-        y={roofY + roofH / 2}
+        y={y + 0.4 * z}
         textAnchor="middle"
         dominantBaseline="middle"
         fontSize={fitSize}
@@ -126,7 +124,7 @@ function Coupled({ x, y, len, angle }) {
         x={x}
         y={y - h / 2 - 10 * z}
         textAnchor="middle"
-        fontSize={20}
+        fontSize={24}
         fontWeight="700"
         fill="#fbbf24"
         stroke="#1c1917"

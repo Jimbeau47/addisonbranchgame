@@ -89,12 +89,12 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
 
   const signH = ft(34);
   const signW = signH / 4;
-  const label = ft(9.5);
-  const tickFt = ft(8);
+  const label = ft(18);
+  const tickFt = ft(16);
   const signY = RAIL_Y + ft(38);
   // The ruler rides along the bottom edge of whatever window the sheet is drawn
   // in, so it stays on the paper whether the plan is a wide band or a tall one.
-  const rulerY = bottom - ft(26);
+  const rulerY = bottom - ft(36);
 
   // The milepost ruler along the bottom of the sheet.
   const ticks = [];
@@ -425,7 +425,7 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
             {ticks.map((m) => (
               <g key={`tick-${m}`}>
                 <line x1={xOf(m)} y1={rulerY} x2={xOf(m)} y2={rulerY + ft(12)} stroke={INK} strokeWidth={ft(1.2)} opacity={0.7} />
-                <text x={xOf(m)} y={rulerY + ft(26)} textAnchor="middle" fontSize={tickFt} fill={INK} opacity={0.75}>
+                <text x={xOf(m)} y={rulerY + ft(28)} textAnchor="middle" fontSize={tickFt} fill={INK} opacity={0.95}>
                   {m.toFixed(1)}
                 </text>
               </g>
@@ -441,9 +441,9 @@ export default function BranchLineSchematic({ mp, units = [], onOpenDocument, or
       </div>
 
       <div className="z-20 flex w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-amber-400/30 bg-neutral-950/95 px-3 py-1.5 text-neutral-100 backdrop-blur">
-        <span className="text-[9px] font-semibold uppercase tracking-widest text-amber-300">Branch plan</span>
-        <span className="text-xs font-semibold leading-tight">MP {mp.toFixed(2)}</span>
-        <span className="text-[10px] text-neutral-400">Between stations · the line runs on</span>
+        <span className="text-[13px] font-semibold uppercase tracking-widest text-amber-300">Branch plan</span>
+        <span className="text-[16px] font-semibold leading-tight">MP {mp.toFixed(2)}</span>
+        <span className="text-[14px] text-neutral-200">Between stations · the line runs on</span>
         <div className="ml-auto">
           <PlanDocumentBar onOpen={onOpenDocument} orderCount={orderCount} />
         </div>

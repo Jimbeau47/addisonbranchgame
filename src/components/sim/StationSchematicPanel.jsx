@@ -12,12 +12,12 @@ export default function StationSchematicPanel({ stationKey, mp, track = null, tr
 
   return (
     <div className="z-20 flex w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-amber-400/30 bg-neutral-950/95 px-3 py-1.5 text-neutral-100 backdrop-blur">
-      <span className="pointer-events-none text-[9px] font-semibold uppercase tracking-widest text-amber-300">Station plan</span>
-      <span className="pointer-events-none text-xs font-semibold leading-tight">{station.name}</span>
-      <span className="pointer-events-none text-[10px] text-neutral-400">
+      <span className="pointer-events-none text-[13px] font-semibold uppercase tracking-widest text-amber-300">Station plan</span>
+      <span className="pointer-events-none text-[16px] font-semibold leading-tight">{station.name}</span>
+      <span className="pointer-events-none text-[14px] text-neutral-200">
         {onYard && stationKey !== "leicester" ? "on the junction trackwork" : `${feet.toLocaleString()} ft from depot centre`}
       </span>
-      <span className="pointer-events-none hidden text-[10px] font-semibold text-amber-200 sm:inline">
+      <span className="pointer-events-none hidden text-[14px] font-semibold text-amber-200 sm:inline">
         Train {trainOn ? `standing on the ${trainOn}` : "on the main line"}
       </span>
       <div className="ml-auto">

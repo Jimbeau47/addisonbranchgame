@@ -16,8 +16,8 @@ const REVERSER = [
 function Lever({ label, value, onChange, tone }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
-      <div className="text-[10px] font-semibold uppercase tracking-widest text-neutral-300">{label}</div>
-      <div className={`font-mono text-sm font-bold tabular-nums ${tone.text}`}>{value}%</div>
+      <div className="text-[14px] font-semibold uppercase tracking-normal text-neutral-200">{label}</div>
+      <div className={`font-mono text-lg font-bold tabular-nums ${tone.text}`}>{value}%</div>
       <SliderPrimitive.Root
         orientation="vertical"
         value={[value]}
@@ -44,7 +44,7 @@ const BRAKE = { text: "text-red-300", range: "bg-red-500", thumb: "border-red-20
 export default function EngineerConsole({ throttle, setThrottle, reverser, setReverser, brake, setBrake, paused, setPaused, gamepad, onWhistle }) {
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2 shadow-xl">
-      <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-300/90">Cab Controls</div>
+      <div className="text-[14px] font-semibold uppercase tracking-widest text-amber-300/90">Cab Controls</div>
       <div className="flex gap-1">
         <Lever label="Throttle" value={throttle} onChange={setThrottle} tone={THROTTLE} />
         <Lever label="Brake" value={brake} onChange={setBrake} tone={BRAKE} />
@@ -52,18 +52,18 @@ export default function EngineerConsole({ throttle, setThrottle, reverser, setRe
       {/* The whistle is always to hand: with the sound off it is still blown and
           still counts for the crossings, it just is not heard. */}
       <div className="grid gap-1.5">
-        <Button variant="outline" onClick={onWhistle} className="h-12 gap-2 text-sm font-semibold">
+        <Button variant="outline" onClick={onWhistle} className="h-12 gap-2 text-lg font-semibold">
           <Megaphone className="h-5 w-5" /> Whistle
         </Button>
       </div>
       <div className="space-y-1">
-        <div className="text-[10px] uppercase tracking-widest text-neutral-400">Reverser</div>
+        <div className="text-[14px] uppercase tracking-widest text-neutral-300">Reverser</div>
         <div className="grid grid-cols-2 gap-1">
           {REVERSER.map((r) => (
-            <Button key={r.v} size="sm" variant={reverser === r.v ? "default" : "outline"} onClick={() => setReverser(r.v)} className="h-9 px-1 text-xs">{r.label}</Button>
+            <Button key={r.v} size="sm" variant={reverser === r.v ? "default" : "outline"} onClick={() => setReverser(r.v)} className="h-10 px-1 text-[16px]">{r.label}</Button>
           ))}
         </div>
-        <Button size="sm" variant={paused ? "default" : "outline"} onClick={() => setPaused((p) => !p)} className="h-9 w-full text-xs">
+        <Button size="sm" variant={paused ? "default" : "outline"} onClick={() => setPaused((p) => !p)} className="h-10 w-full text-[16px]">
           {paused ? "Paused" : "Pause"}
         </Button>
       </div>

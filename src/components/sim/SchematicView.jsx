@@ -3,7 +3,7 @@ import Schematic from "@/components/Schematic";
 
 function Legend() {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-neutral-300 font-mono">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-neutral-300 font-mono">
       <span className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-400" /> Train</span>
       <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2 bg-amber-600 rounded-sm" /> Cars to pull</span>
       <span className="inline-flex items-center gap-1"><span className="inline-block w-3 h-2 bg-emerald-600 rounded-sm" /> Delivered</span>

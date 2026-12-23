@@ -17,7 +17,7 @@ const BREAK = 2;
 
 const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
 
-export default function StationSchematicTrack({ tracks = [], turnouts = {}, mainX1, mainX2 }) {
+export default function StationSchematicTrack({ tracks = [], turnouts = {}, mainX1, mainX2, lettered = true }) {
   const rows = tracks.map((t) => {
     const pts = sidingPoints(t);
     const { dx, lead } = leadOf(t);
@@ -105,7 +105,7 @@ export default function StationSchematicTrack({ tracks = [], turnouts = {}, main
 
       {rows.map(({ t }) => (
         <g key={`label-${t.id}`}>
-          <text
+          {lettered && <text
             x={(t.x1 + t.x2) / 2}
             y={t.side === "north" ? t.y - 12 : t.y + 20}
             textAnchor="middle"
@@ -117,7 +117,7 @@ export default function StationSchematicTrack({ tracks = [], turnouts = {}, main
             paintOrder="stroke"
           >
             {t.label.toUpperCase()}
-          </text>
+          </text>}
           {t.kind === "spur" && (
             <line
               x1={t.x2}

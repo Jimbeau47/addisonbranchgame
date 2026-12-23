@@ -11,6 +11,7 @@ import StationSchematicTrain from "@/components/sim/StationSchematicTrain";
 import StationSchematicPanel from "@/components/sim/StationSchematicPanel";
 import SwitchStandLayer from "@/components/sim/SwitchStandLayer";
 import { STATION_BACKDROPS } from "@/data/stationBackdrops";
+import StationPlanLabels from "@/components/sim/StationPlanLabels";
 import StationGround from "@/components/sim/StationGround";
 import { Image } from "@/components/ui/image";
 
@@ -22,6 +23,10 @@ import { Image } from "@/components/ui/image";
 // lettering on the cars can be read. It then scrolls under the window, the crew
 // dragging it about the yard as they please.
 const PLAN_ZOOM = 6;
+// Leicester's sheet is so tall that even enlarged it comes out small, so the
+// detail plan is never drawn at fewer pixels to the foot than this.
+const MIN_DETAIL = 2.1;
+
 
 // The direction a switch's diverging route runs, in plan degrees (0 = east,
 // 90 = south), from the straight route and the way the turnout really leaves it.
@@ -135,8 +140,8 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
   );
 
   const buildingLayer = useMemo(
-    () => (layout ? layout.buildings.map((b) => <SchematicBuilding key={`${b.kind}-${b.mp}`} b={b} />) : null),
-    [layout]
+    () => (layout ? layout.buildings.map((b) => <SchematicBuilding key={`${b.kind}-${b.mp}`} b={b} lettered={!fit} />) : null),
+    [layout, fit]
   );
 
   // Leicester's branch main line ends where the wye's south leg (A) straightens
@@ -152,9 +157,10 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
           turnouts={turnouts}
           mainX1={mainX1}
           mainX2={mainX2}
+          lettered={!fit}
         />
       ) : null,
-    [layout, mainX1, mainX2, turnouts]
+    [layout, mainX1, mainX2, turnouts, fit]
   );
 
   // The plan's own size on the screen: the sheet is laid out at the enlarged
@@ -174,10 +180,8 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
 
   // Fitted, the sheet is drawn at the size that fills the window exactly, so the
   // whole yard is in sight at once and there is nothing to scroll over.
-  const scale =
-    layout && box.w && box.h
-      ? (fit ? 1 : zoom) * Math.min(box.w / layout.bounds.width, box.h / layout.bounds.height)
-      : 0;
+  const whole = layout && box.w && box.h ? Math.min(box.w / layout.bounds.width, box.h / layout.bounds.height) : 0;
+  const scale = whole ? (fit ? whole : Math.max(whole * zoom, MIN_DETAIL)) : 0;
 
   // Where the train is right now, kept in a ref so the plan can be brought back
   // to it when the crew asks, without the sheet being pulled around on every
@@ -292,8 +296,8 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
   if (!known) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#d9e9c6] p-6 text-center">
-        <div className="text-sm font-semibold text-[#2f3a24]">Between stations</div>
-        <p className="max-w-xs text-xs text-[#4d5a3e]">
+        <div className="text-lg font-semibold text-[#2f3a24]">Between stations</div>
+        <p className="max-w-xs text-[16px] text-[#4d5a3e]">
           The plan opens by itself as the train comes up to a station on the branch, and stays up until every switch
           there is behind the train.
         </p>
@@ -350,15 +354,15 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
           <svg
             viewBox={`${bounds.minX} ${bounds.minY} ${bounds.width} ${bounds.height}`}
             preserveAspectRatio="xMidYMid meet"
-            className="h-full w-full"
+            className={`h-full w-full ${fit ? "overflow-visible" : ""}`}
           >
             {groundLayer}
             {trackLayer}
-            <StationExtras stationKey={stationKey} stationMp={station.mp} />
+            <StationExtras stationKey={stationKey} stationMp={station.mp} lettered={!fit} />
             {buildingLayer}
 
             <line x1={0} y1={MAIN_Y + 12} x2={0} y2={MAIN_Y + 22} stroke="#22301a" strokeWidth={2} />
-            <text
+            {!fit && <text
               x={0}
               y={titleY}
               textAnchor="middle"
@@ -371,13 +375,13 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
               letterSpacing="0.6"
             >
               {title}
-            </text>
+            </text>}
 
             {!junction && trainX < bounds.minX && (
               <text
                 x={bounds.minX + 8}
                 y={MAIN_Y + 66}
-                fontSize={14}
+                fontSize={Math.max(14, 16 / (scale || 1))}
                 fill="#6b3f0c"
                 stroke="#f6f1e0"
                 strokeWidth={3.4}
@@ -391,7 +395,7 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
                 x={bounds.maxX - 8}
                 y={MAIN_Y + 66}
                 textAnchor="end"
-                fontSize={14}
+                fontSize={Math.max(14, 16 / (scale || 1))}
                 fill="#6b3f0c"
                 stroke="#f6f1e0"
                 strokeWidth={3.4}
@@ -411,6 +415,17 @@ export default function StationSchematic({ stationKey, mp, trainTrack = null, un
               onUncouple={onUncouple}
               couplerKey={couplerKey}
             />
+            {fit && scale > 0 && (
+              <StationPlanLabels
+                stationKey={stationKey}
+                station={station}
+                layout={layout}
+                stands={stands}
+                scale={scale}
+                window={box}
+                overlaid={panel}
+              />
+            )}
           </svg>
           <SwitchStandLayer bounds={bounds} stands={stands} onThrow={onTurnout} />
         </div>

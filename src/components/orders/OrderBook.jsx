@@ -16,36 +16,36 @@ export default function OrderBook({ orders, onBack }) {
       }}
     >
       <div className="text-center">
-        <p className="font-serif text-[9.5px] font-bold uppercase tracking-[0.22em] text-[#6b5b45]">
+        <p className="font-serif text-small font-bold uppercase tracking-[0.22em] text-[#6b5b45]">
           Rutland Railway Corporation
         </p>
-        <h2 className="mt-1 font-serif text-[16px] font-bold uppercase leading-none tracking-[0.14em]">
+        <h2 className="mt-1 font-serif text-large font-bold uppercase leading-none tracking-[0.14em]">
           Train Order Book
         </h2>
         <div className="mx-auto mt-2 flex w-36 items-center justify-center">
           <span className="h-px flex-1 bg-[#a99876]" />
-          <span className="px-2 text-[9px] text-[#a99876]">✦</span>
+          <span className="px-2 text-fine text-[#a99876]">✦</span>
           <span className="h-px flex-1 bg-[#a99876]" />
         </div>
-        <p className="mt-1.5 font-serif text-[10px] italic text-[#4b3f2f]">
+        <p className="mt-1.5 font-serif text-small italic text-[#4b3f2f]">
           Addison Sub-Division · orders delivered on this run
         </p>
       </div>
 
       {listed.length === 0 ? (
-        <p className="mt-5 border-y border-[#4a4a4a] py-4 text-center font-serif text-[12px] italic text-[#4b3f2f]">
+        <p className="mt-5 border-y border-[#4a4a4a] py-4 text-center font-serif text-read italic text-[#4b3f2f]">
           No orders have been picked up on this run.
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-[#b9a884] border-y border-[#4a4a4a]">
           {listed.map((order) => (
             <li key={order.id} className="py-2">
-              <div className="flex items-baseline justify-between gap-2 font-serif text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#1a3d5c]">
+              <div className="flex items-baseline justify-between gap-2 font-serif text-small font-bold uppercase tracking-[0.12em] text-[#1a3d5c]">
                 <span>Order No. {order.no}</span>
                 <span className="tabular-nums">{order.madeAt}</span>
               </div>
-              <p className="mt-1 font-serif text-[13px] italic leading-snug">{order.lines.join(" ")}</p>
-              <p className="mt-0.5 font-serif text-[8.5px] uppercase tracking-[0.1em] text-[#4b3f2f]">
+              <p className="mt-1 font-serif text-read italic leading-snug">{order.lines.join(" ")}</p>
+              <p className="mt-0.5 font-serif text-fine uppercase tracking-[0.1em] text-[#4b3f2f]">
                 Delivered{order.deliveredAt ? ` at ${order.deliveredAt}` : ""} · {order.effective}
               </p>
             </li>
@@ -57,7 +57,7 @@ export default function OrderBook({ orders, onBack }) {
         <button
           type="button"
           onClick={onBack}
-          className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-4 py-1.5 font-serif text-[10px] font-bold uppercase tracking-[0.14em] text-[#f0e6cc] transition-colors hover:bg-[#24603a]"
+          className="rounded-sm border border-[#1e4d2b] bg-[#1e4d2b] px-4 py-1.5 font-serif text-small font-bold uppercase tracking-[0.14em] text-[#f0e6cc] transition-colors hover:bg-[#24603a]"
         >
           Latest order
         </button>

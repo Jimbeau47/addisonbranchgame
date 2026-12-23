@@ -82,11 +82,11 @@ export default function OpeningVideo({ onDone }) {
               <Play className="ml-1 h-7 w-7" />
             </span>
             <span className="text-center">
-              <span className="block text-[11px] uppercase tracking-[0.35em] text-neutral-300">
+              <span className="block text-[15px] uppercase tracking-[0.35em] text-neutral-300">
                 Rutland Railroad
               </span>
               <span className="mt-1 block font-heading text-lg">Addison Branch</span>
-              <span className="mt-3 block text-[11px] uppercase tracking-[0.25em] text-neutral-400">
+              <span className="mt-3 block text-[15px] uppercase tracking-[0.25em] text-neutral-400">
                 Play the opening
               </span>
             </span>
@@ -94,7 +94,7 @@ export default function OpeningVideo({ onDone }) {
           <button
             type="button"
             onClick={finish}
-            className="absolute right-4 top-4 rounded-full border border-white/30 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70 transition-colors hover:border-white/60 hover:text-white"
+            className="absolute right-4 top-4 rounded-full border border-white/30 px-3 py-1 text-[14px] font-semibold uppercase tracking-[0.2em] text-white/70 transition-colors hover:border-white/60 hover:text-white"
           >
             Skip
           </button>

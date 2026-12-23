@@ -683,7 +683,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     <>
       <div ref={hostRef} className="absolute inset-0" aria-label="3D view of the train" />
       {hint && (
-        <div className="pointer-events-none absolute bottom-12 left-3 z-10 rounded-md bg-neutral-950/85 px-2.5 py-1 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40">
+        <div className="pointer-events-none absolute bottom-12 left-3 z-10 rounded-md bg-neutral-950/85 px-2.5 py-1 text-[16px] font-semibold text-amber-200 ring-1 ring-amber-500/40">
           {hint}
         </div>
       )}
@@ -694,7 +694,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             type="button"
             onClick={() => setMode((m) => (c.back && m === c.id ? c.back : c.id))}
             aria-pressed={mode === c.id || mode === c.back}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold ring-1 ${
+            className={`rounded-md px-2.5 py-1 text-[16px] font-semibold ring-1 ${
               mode === c.id || (c.back && mode === c.back)
                 ? "bg-amber-400 text-neutral-950 ring-amber-300"
                 : "bg-neutral-950/80 text-amber-200 ring-amber-500/40 hover:bg-neutral-900"

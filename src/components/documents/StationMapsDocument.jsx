@@ -1,9 +1,11 @@
 import React, { useMemo } from "react";
-import { stationMaps, MAP_INTRO } from "@/lib/stationMaps";
+import { stationMaps, MAP_GREY, MAP_INTRO } from "@/lib/stationMaps";
 
 // One station's track diagram, drawn from the shapes the shared map module lays
 // out, so the website and the Apple TV app print the same maps.
 export function MapDrawing({ map }) {
+  // The grey lettering is set darker here than on the television, where it glows.
+  const ink = (c) => (c === MAP_GREY ? "#5a5046" : c);
   return (
     <svg viewBox={`0 0 ${map.width} ${map.height}`} className="block h-auto w-full" role="img" aria-label={`${map.name} track map`}>
       <rect x="0" y="0" width={map.width} height={map.height} fill="#efe6d2" />
@@ -30,7 +32,7 @@ export function MapDrawing({ map }) {
             x={s.x}
             y={s.y}
             fontSize={s.size}
-            fill={s.color}
+            fill={ink(s.color)}
             textAnchor={s.anchor}
             fontWeight={s.bold ? 700 : 400}
             fontStyle={s.italic ? "italic" : "normal"}
@@ -49,8 +51,8 @@ export function MapDrawing({ map }) {
 export default function StationMapsDocument() {
   const maps = useMemo(() => stationMaps(), []);
   return (
-    <div className="mx-auto max-w-4xl font-serif text-[12.5px] leading-relaxed text-[#2e251e]">
-      <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">Station Track Maps</p>
+    <div className="mx-auto max-w-[1500px] font-serif text-read leading-relaxed text-[#2e251e]">
+      <p className="text-center text-small font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">Station Track Maps</p>
       {MAP_INTRO.map((t) => (
         <p key={t} className="mt-2">
           {t}
@@ -58,10 +60,10 @@ export default function StationMapsDocument() {
       ))}
       {maps.map((m) => (
         <section key={m.key} className="mt-6">
-          <h3 className="flex items-baseline gap-3 text-[12px] font-bold uppercase tracking-[0.14em]">
+          <h3 className="flex items-baseline gap-3 text-read font-bold uppercase tracking-[0.14em]">
             <span className="text-[#1a3d5c]">{m.code}</span>
             <span>{m.name}</span>
-            <span className="text-[11px] font-normal normal-case tracking-normal text-[#8a8178]">MP {m.mp.toFixed(2)}</span>
+            <span className="text-small font-normal normal-case tracking-normal text-[#5a5046]">MP {m.mp.toFixed(2)}</span>
           </h3>
           <div className="mt-2 overflow-hidden rounded-sm border border-[#4a4a4a]/40">
             <MapDrawing map={m} />

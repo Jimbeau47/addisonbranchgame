@@ -11,7 +11,7 @@ export default function PastScorecardsDocument() {
 
   if (cards.length === 0) {
     return (
-      <div className="rounded-lg border border-[#4a4a4a]/30 p-6 text-center text-sm italic text-[#2e251e]">
+      <div className="rounded-lg border border-[#4a4a4a]/30 p-6 text-center text-read italic text-[#2e251e]">
         No trips finished yet in this browser. Each finished trip's scorecard is kept here.
       </div>
     );
@@ -21,7 +21,7 @@ export default function PastScorecardsDocument() {
     const c = cards[open];
     return (
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center justify-between gap-2 text-read">
           <button
             type="button"
             onClick={() => setOpen(null)}
@@ -55,9 +55,9 @@ export default function PastScorecardsDocument() {
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-white/10 bg-neutral-900/70">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-white/10 bg-neutral-950/70 text-[10px] uppercase tracking-wider text-neutral-400">
+    <div className="overflow-hidden rounded-lg border border-white/10 bg-neutral-900">
+      <table className="w-full text-left text-read">
+        <thead className="border-b border-white/10 bg-neutral-950 text-small uppercase tracking-wider text-neutral-300">
           <tr>
             <th className="px-3 py-2">Finished</th>
             <th className="px-3 py-2">Crew</th>

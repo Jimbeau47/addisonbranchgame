@@ -7,7 +7,7 @@ import PlanRoadbed from "@/components/sim/PlanRoadbed";
 // The plan's other trackage: the team track and the wye at Leicester Junction,
 // and the end of usable track at Larrabee's Point. The junction switches stand
 // over it as icons the crew can throw.
-export default function StationExtras({ stationKey, stationMp }) {
+export default function StationExtras({ stationKey, stationMp, lettered = true }) {
   const items = STATION_EXTRAS[stationKey] || [];
 
   return (
@@ -20,7 +20,7 @@ export default function StationExtras({ stationKey, stationMp }) {
           return (
             <g key={item.id}>
               <PlanRoadbed pts={pts} width={item.width ? item.width + 9 : 15} spacing={9} tie={5.4} />
-              {item.label && (
+              {lettered && item.label && (
                 <text
                   x={lx}
                   y={MAIN_Y + ly}
@@ -45,7 +45,7 @@ export default function StationExtras({ stationKey, stationMp }) {
           return (
             <g key={item.id}>
               <line x1={x} y1={MAIN_Y - 15} x2={x} y2={MAIN_Y + 15} stroke="#b23a24" strokeWidth={6} strokeLinecap="round" />
-              <text
+              {lettered && <text
                 x={x}
                 y={MAIN_Y + item.dy}
                 textAnchor={item.anchor || "middle"}
@@ -57,11 +57,12 @@ export default function StationExtras({ stationKey, stationMp }) {
                 paintOrder="stroke"
               >
                 {item.label}
-              </text>
+              </text>}
             </g>
           );
         }
 
+        if (!lettered) return null;
         return (
           <text
             key={item.id}

@@ -19,53 +19,53 @@ export default function DocumentsMenu({ onTimetable, onTrainOrders, onWaybills, 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" className="h-10 text-[16px]">
           <FileText className="h-4 w-4" /> Documents
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 border-white/10 bg-neutral-900 text-neutral-100">
-        <DropdownMenuLabel className="font-serif text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+      <DropdownMenuContent align="end" className="w-72 border-white/10 bg-neutral-900 text-neutral-100">
+        <DropdownMenuLabel className="font-serif text-[14px] uppercase tracking-[0.16em] text-neutral-400">
           Addison Branch
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-white/10" />
-        <DropdownMenuItem onSelect={onTimetable} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <CalendarClock className="mr-2 h-4 w-4" /> Timetable
+        <DropdownMenuItem onSelect={onTimetable} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <CalendarClock className="mr-2 h-5 w-5" /> Timetable
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onTrainOrders} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <ScrollText className="mr-2 h-4 w-4" /> Train orders
+        <DropdownMenuItem onSelect={onTrainOrders} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <ScrollText className="mr-2 h-5 w-5" /> Train orders
           {orderCount > 0 && (
-            <span className="ml-auto rounded-sm border border-white/20 px-1 text-[10px] tabular-nums text-neutral-300">
+            <span className="ml-auto rounded-sm border border-white/20 px-1 text-[14px] tabular-nums text-neutral-300">
               {orderCount}
             </span>
           )}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onWaybills} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <ClipboardList className="mr-2 h-4 w-4" /> Waybills
+        <DropdownMenuItem onSelect={onWaybills} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <ClipboardList className="mr-2 h-5 w-5" /> Waybills
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onScorecard} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <Award className="mr-2 h-4 w-4" /> Scorecard
+        <DropdownMenuItem onSelect={onScorecard} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <Award className="mr-2 h-5 w-5" /> Scorecard
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onPastScorecards} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <History className="mr-2 h-4 w-4" /> Past scorecards
+        <DropdownMenuItem onSelect={onPastScorecards} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <History className="mr-2 h-5 w-5" /> Past scorecards
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onRulebook} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <BookOpen className="mr-2 h-4 w-4" /> Rulebook
+        <DropdownMenuItem onSelect={onRulebook} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <BookOpen className="mr-2 h-5 w-5" /> Rulebook
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onStationMaps} className="cursor-pointer focus:bg-white/10 focus:text-white">
-          <Map className="mr-2 h-4 w-4" /> Station maps
+        <DropdownMenuItem onSelect={onStationMaps} className="cursor-pointer text-lg focus:bg-white/10 focus:text-white">
+          <Map className="mr-2 h-5 w-5" /> Station maps
         </DropdownMenuItem>
         <DropdownMenuSeparator className="bg-white/10" />
         <DropdownMenuItem
           onSelect={() => navigate("/manual")}
-          className="cursor-pointer focus:bg-white/10 focus:text-white"
+          className="cursor-pointer text-lg focus:bg-white/10 focus:text-white"
         >
-          <BookOpen className="mr-2 h-4 w-4" /> Operating manual
+          <BookOpen className="mr-2 h-5 w-5" /> Operating manual
         </DropdownMenuItem>
         {onAbandon && (
           <>
             <DropdownMenuSeparator className="bg-white/10" />
-            <DropdownMenuItem onSelect={onAbandon} className="cursor-pointer text-red-300 focus:bg-red-900/40 focus:text-red-100">
-              <XCircle className="mr-2 h-4 w-4" /> Abandon this run
+            <DropdownMenuItem onSelect={onAbandon} className="cursor-pointer text-lg text-red-300 focus:bg-red-900/40 focus:text-red-100">
+              <XCircle className="mr-2 h-5 w-5" /> Abandon this run
             </DropdownMenuItem>
           </>
         )}

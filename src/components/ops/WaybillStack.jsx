@@ -19,7 +19,7 @@ const DY = 4; // and down
 function Line({ label, children, className = "" }) {
   return (
     <div className={`flex items-end gap-2 ${className}`}>
-      <span className="shrink-0 font-serif text-[12px] font-bold italic">{label}</span>
+      <span className="shrink-0 font-serif text-[13px] font-bold italic">{label}</span>
       <span className="relative min-w-0 flex-1 border-b border-dotted border-[#2a241c]/60 pb-0.5">{children}</span>
     </div>
   );
@@ -45,7 +45,7 @@ function Bill({ car, seq }) {
           <div className="font-serif text-[17px] font-semibold leading-tight tracking-wide">Rutland Railroad</div>
           <div className="font-serif text-[21px] font-semibold leading-none">Way-Bill.</div>
         </div>
-        <span className="mb-1 w-[5.5rem] truncate text-right text-[16px] leading-none" style={{ fontFamily: HAND }} title="Car initial">
+        <span className="mb-1 w-[8rem] truncate text-right text-[16px] leading-none" style={{ fontFamily: HAND }} title="Car initial">
           {car.road}
         </span>
       </div>
@@ -84,11 +84,11 @@ function Bill({ car, seq }) {
         </div>
 
         <div className="flex min-w-0 flex-col">
-          <p className="text-[8.5px] font-bold leading-snug tracking-tight" style={{ fontFamily: TYPE }}>
+          <p className="text-[10px] font-bold leading-snug tracking-tight" style={{ fontFamily: TYPE }}>
             N.B.—Make separate Way-Bills for each Car.
             <span className="block pl-6">Each Conductor will sign his name below.</span>
           </p>
-          <div className="mt-2 -rotate-2 pl-4 text-[22px] leading-none text-[#2a241c]/55" style={{ fontFamily: HAND }}>
+          <div className="mt-2 -rotate-2 pl-4 text-[22px] leading-none text-[#2a241c]/85" style={{ fontFamily: HAND }}>
             {ladingFor(car)} {date.short}
           </div>
           <div className="mt-2 flex items-center gap-3">
@@ -100,7 +100,7 @@ function Bill({ car, seq }) {
               {seq}
             </div>
             {note && (
-              <div className="min-w-0 text-[14px] leading-tight text-[#2a241c]/70" style={{ fontFamily: HAND }}>
+              <div className="min-w-0 text-[14px] leading-tight text-[#2a241c]/90" style={{ fontFamily: HAND }}>
                 {note}
               </div>
             )}
@@ -117,7 +117,7 @@ function Bill({ car, seq }) {
         </div>
       )}
 
-      <div className="mt-3 flex items-end gap-2 text-[11px] font-bold" style={{ fontFamily: TYPE }}>
+      <div className="mt-3 flex items-end gap-2 text-[12px] font-bold" style={{ fontFamily: TYPE }}>
         <span className="shrink-0">Date Way-Bill received</span>
         <span className="min-w-0 flex-1 border-b border-dotted border-[#2a241c]/60 text-[15px] font-normal leading-none" style={{ fontFamily: HAND }}>
           {delivered ? `${date.long} 1949` : "\u00a0"}
@@ -148,7 +148,7 @@ export default function WaybillStack({ cars, direction = "west" }) {
   }, [hasBills]);
 
   if (!order.length) {
-    return <div className="rounded-md bg-neutral-800/60 p-4 text-center text-sm text-neutral-400">No waybills on this train.</div>;
+    return <div className="rounded-md bg-neutral-800/60 p-4 text-center text-read text-neutral-300">No waybills on this train.</div>;
   }
 
   const at = Math.max(0, order.findIndex((c) => c.id === topId));
@@ -172,15 +172,15 @@ export default function WaybillStack({ cars, direction = "west" }) {
 
   return (
     <div className="flex flex-col items-center gap-2">
-      <div className="flex items-center gap-2 text-xs text-neutral-300">
+      <div className="flex items-center gap-2 text-read text-neutral-100">
         <button type="button" onClick={back} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Previous waybill">
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-6 w-6" />
         </button>
-        <span className="min-w-[6.5rem] text-center font-mono tabular-nums">
+        <span className="min-w-[9em] text-center font-mono tabular-nums">
           Bill {at + 1} of {order.length}
         </span>
         <button type="button" onClick={next} disabled={order.length < 2} className="rounded-md bg-neutral-800 p-1.5 hover:bg-neutral-700 disabled:opacity-40" aria-label="Next waybill">
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-6 w-6" />
         </button>
       </div>
       <div
@@ -191,7 +191,7 @@ export default function WaybillStack({ cars, direction = "west" }) {
         aria-label={`Waybill for car ${top.number}, ${at + 1} of ${order.length}`}
         tabIndex={0}
         onKeyDown={onKey}
-        className="relative w-[600px] max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        className="relative [zoom:1.15] lg:[zoom:1.55] 2xl:[zoom:1.8] w-[600px] max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
         style={{ paddingRight: depth * DX, paddingBottom: depth * DY }}
       >
         {/* The bills beneath, deepest first, each standing a little out from the

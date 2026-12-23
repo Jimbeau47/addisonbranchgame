@@ -23,7 +23,7 @@ export default function OpeningSequence({ onEnter }) {
         <button
           type="button"
           onClick={showLogbook}
-          className="absolute right-4 top-4 rounded-full border border-white/30 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70 transition-colors hover:border-white/60 hover:text-white"
+          className="absolute right-4 top-4 rounded-full border border-white/30 px-3 py-1 text-[16px] font-semibold uppercase tracking-[0.2em] text-white/90 transition-colors hover:border-white/60 hover:text-white"
         >
           Crew Log In
         </button>

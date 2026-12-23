@@ -7,9 +7,9 @@ import { formatClock } from "@/data/timetable";
 export default function GameClock({ minutes, running }) {
   return (
     <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-      <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-      <span className="font-mono text-sm tabular-nums text-neutral-100">{formatClock(minutes)}</span>
-      <span className="hidden text-[9px] uppercase tracking-[0.16em] text-neutral-500 lg:inline">
+      <Clock className="h-5 w-5 shrink-0 text-amber-400" />
+      <span className="whitespace-nowrap font-mono text-lg tabular-nums text-neutral-100">{formatClock(minutes)}</span>
+      <span className="hidden text-[13px] uppercase tracking-[0.16em] text-neutral-300 lg:inline">
         {running ? "Under way" : "Standing"}
       </span>
     </div>

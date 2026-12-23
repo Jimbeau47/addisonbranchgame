@@ -8,7 +8,7 @@ const FOLD = "M10.6 1.6v3.4h3.4";
 
 function Glyph({ kind }) {
   return (
-    <svg viewBox="0 0 16 19" className="h-4 w-4 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 16 19" className="h-5 w-5 shrink-0" aria-hidden="true">
       <path d={SHEET} fill="#f2e7cd" stroke="#7d5a2c" strokeWidth="1.1" strokeLinejoin="round" />
       <path d={FOLD} fill="none" stroke="#7d5a2c" strokeWidth="1.1" strokeLinejoin="round" />
       {kind === "waybills" && (
@@ -52,12 +52,12 @@ export default function PlanDocumentBar({ onOpen, orderCount = 0 }) {
           type="button"
           onClick={() => onOpen(doc.key)}
           title={`Open the ${doc.label.toLowerCase()}`}
-          className="group flex items-center gap-1.5 rounded-sm border border-amber-300/25 bg-[#2a2418]/90 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-amber-100/80 transition-colors hover:border-amber-300/70 hover:bg-[#3a3120] hover:text-amber-50"
+          className="group flex items-center gap-1.5 rounded-sm border border-amber-300/25 bg-[#2a2418]/90 px-2 py-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-amber-100 transition-colors hover:border-amber-300/70 hover:bg-[#3a3120] hover:text-amber-50"
         >
           <Glyph kind={doc.key} />
           <span className="hidden sm:inline">{doc.label}</span>
           {doc.key === "orders" && orderCount > 0 && (
-            <span className="rounded-sm bg-amber-300/20 px-1 text-[8px] tabular-nums text-amber-100">{orderCount}</span>
+            <span className="rounded-sm bg-amber-300/20 px-1 text-[13px] tabular-nums text-amber-100">{orderCount}</span>
           )}
         </button>
       ))}
