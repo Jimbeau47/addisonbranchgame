@@ -7,8 +7,8 @@ export default function ConsistStrip({ consist }) {
   const numbers = [{ id: "loco", number: LOCO.number || "145", loco: true }, ...consist.map((c) => ({ id: c.id, number: c.number || CAR_TYPES[c.type]?.number || c.type }))];
   return (
     <div>
-      <div className="mb-1 text-small uppercase tracking-widest text-neutral-400">Consist (west → east)</div>
-      <div className="flex flex-wrap items-center gap-1 font-mono text-read">
+      <div className="mb-1 text-read text-neutral-200">Consist (west → east)</div>
+      <div className="flex flex-wrap items-center gap-1 font-mono text-large">
         {numbers.map((u, i) => (
           <React.Fragment key={u.id}>
             {i > 0 && <span className="text-neutral-600">·</span>}

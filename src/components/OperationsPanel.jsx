@@ -22,8 +22,8 @@ export default function OperationsPanel({ cars, consist, mp, atStation, directio
         direction={direction}
         lead={
           <div className="flex items-center gap-3">
-            <span className="text-read font-semibold text-amber-300">{isWest ? "Westbound" : "Eastbound"}</span>
-            <span className="rounded bg-neutral-800 px-2 py-0.5 text-small text-neutral-100">{delivered}/{dirCars.length} delivered</span>
+            <span className="text-large font-bold text-amber-300">{isWest ? "Westbound" : "Eastbound"}</span>
+            <span className="rounded bg-neutral-800 px-2.5 py-1 text-read text-neutral-100">{delivered}/{dirCars.length} delivered</span>
           </div>
         }
         trail={
@@ -34,7 +34,7 @@ export default function OperationsPanel({ cars, consist, mp, atStation, directio
                   key={d}
                   type="button"
                   onClick={() => onStartRun(d)}
-                  className={`rounded px-2.5 py-1 text-small font-medium transition ${d === (isWest ? "west" : "east") ? "bg-amber-500 text-neutral-950" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`}
+                  className={`rounded px-3 py-1 text-read font-semibold transition ${d === (isWest ? "west" : "east") ? "bg-amber-500 text-neutral-950" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`}
                 >
                   New {d === "west" ? "Westbound" : "Eastbound"}
                 </button>
@@ -48,7 +48,7 @@ export default function OperationsPanel({ cars, consist, mp, atStation, directio
           <StationWork cars={dirCars} atStation={atStation} />
         </div>
       )}
-      <p className="text-small uppercase tracking-[0.14em] text-neutral-300">
+      <p className="text-read text-neutral-100">
         {isWest
           ? "Westbound local · Leicester Jct (MP 0.0) to Larrabee's Point (MP 13.49) · ±20 ft industry spot"
           : "Eastbound local · Larrabee's Point (MP 13.49) to Leicester Jct (MP 0.0) · ±20 ft industry spot"}

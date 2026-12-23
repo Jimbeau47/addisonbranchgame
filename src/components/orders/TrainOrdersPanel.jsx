@@ -30,7 +30,7 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "" 
   return (
     <div
       data-pad-paper
-      className="fixed inset-x-0 bottom-14 top-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-2"
+      className="fixed inset-x-0 bottom-[var(--crew-strip)] top-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-2"
     >
       <div className="w-full max-w-[2200px]">
         <div className="mb-1 flex items-center justify-between gap-2">
