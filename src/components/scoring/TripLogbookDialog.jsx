@@ -17,20 +17,20 @@ export default function TripLogbookDialog({ report, name, position, history = []
   return (
     <div data-pad-paper className="fixed inset-0 z-[60] flex overflow-y-auto bg-[#0f110e]/95 p-3">
       <div
-        className="mx-auto my-auto w-full max-w-6xl overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.6)]"
+        className="mx-auto my-auto w-full max-w-[2000px] rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.6)]"
         style={{
           backgroundImage:
             "radial-gradient(circle at 18% 12%, rgba(160,124,74,0.16), transparent 42%), radial-gradient(circle at 82% 88%, rgba(120,92,54,0.18), transparent 46%)"
         }}
       >
-        <div className="px-5 py-5 sm:px-9 sm:py-5">
+        <div className="px-5 py-5 sm:px-9 sm:pb-0 sm:pt-3">
           <p className="text-center font-serif text-small font-bold uppercase tracking-[0.24em] text-[#6b5b45]">
             Rutland Railroad Company
           </p>
           <h2 className="mt-1 text-center font-serif text-large font-bold uppercase tracking-[0.16em]">
             Leicester Junction Dispatch Station
           </h2>
-          <h3 className="mt-3 text-center font-serif text-read font-bold uppercase tracking-[0.14em] text-[#1a3d5c]">
+          <h3 className="mt-1 text-center font-serif text-read font-bold uppercase tracking-[0.14em] text-[#1a3d5c]">
             Trip Complete
           </h3>
           {report.perfect && (
@@ -40,7 +40,7 @@ export default function TripLogbookDialog({ report, name, position, history = []
             {legName(report.dir)} · {ends.from} to {ends.to}
           </p>
 
-          <div className="mt-5 border-y border-[#4a4a4a]">
+          <div className="mt-2 border-y border-[#4a4a4a]">
             <div className="grid grid-cols-[1.4fr_1fr_1.1fr_0.7fr] font-serif text-small font-bold uppercase tracking-wide text-[#1a3d5c]">
               <span className="py-2 pl-2">Date</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Time</span>
@@ -55,7 +55,7 @@ export default function TripLogbookDialog({ report, name, position, history = []
             </div>
           </div>
 
-          <p className="mt-4 text-center font-serif text-read leading-relaxed">
+          <p className="mt-2 text-center font-serif text-read leading-relaxed">
             Signed on the station logbook as <span className="font-bold">{name || "Crew member"}</span>.
           </p>
 
@@ -70,7 +70,7 @@ export default function TripLogbookDialog({ report, name, position, history = []
             </dl>
           )}
           {history.length > 0 && (
-            <div className="mt-3 max-h-72 overflow-y-auto border-y border-[#4a4a4a]/50 font-serif text-read">
+            <div className="mt-3 max-h-[45vh] overflow-y-auto border-y border-[#4a4a4a]/50 font-serif text-read">
               {history.map((e) => (
                 <div key={e.id} className="flex gap-2 border-b border-[#4a4a4a]/15 py-0.5">
                   <span className="w-[3.5em] shrink-0 tabular-nums">{Number(e.mp).toFixed(2)}</span>
@@ -83,7 +83,7 @@ export default function TripLogbookDialog({ report, name, position, history = []
             </div>
           )}
 
-          <div className="mt-5 flex justify-center gap-3">
+          <div className="sticky bottom-[-0.75rem] mt-3 flex justify-center gap-3 border-t border-[#4a4a4a]/50 bg-[#e6dabd] py-2.5">
             <button
               type="button"
               onClick={() => printScorecard({ direction: report.dir, score: report.score, history, name, at: report.at, finished: true })}

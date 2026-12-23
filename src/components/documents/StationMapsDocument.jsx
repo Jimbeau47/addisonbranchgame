@@ -51,7 +51,7 @@ export function MapDrawing({ map }) {
 export default function StationMapsDocument() {
   const maps = useMemo(() => stationMaps(), []);
   return (
-    <div className="mx-auto max-w-[1500px] font-serif text-read leading-relaxed text-[#2e251e]">
+    <div className="mx-auto max-w-[2100px] font-serif text-read leading-relaxed text-[#2e251e]">
       <p className="text-center text-small font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">Station Track Maps</p>
       {MAP_INTRO.map((t) => (
         <p key={t} className="mt-2">

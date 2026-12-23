@@ -21,7 +21,7 @@ function Points({ rows, sign, tone }) {
 // and the waybills.
 export default function RulebookDocument() {
   return (
-    <div className="mx-auto max-w-6xl font-serif text-read leading-relaxed text-[#2e251e]">
+    <div className="mx-auto max-w-[2000px] px-2 sm:px-6 font-serif text-read leading-relaxed text-[#2e251e]">
       <p className="text-center text-small font-bold uppercase tracking-[0.18em] text-[#1a3d5c]">
         Rules for Playing the Game
       </p>

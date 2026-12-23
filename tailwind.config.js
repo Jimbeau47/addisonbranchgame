@@ -8,12 +8,14 @@ module.exports = {
   		// manual). It grows with the window, so a laptop screen is filled by type
   		// that can be read at arm's length and a phone still fits its lines.
   		fontSize: {
-  			fine: 'clamp(12px, 1.05vw, 19px)',
-  			small: 'clamp(13px, 1.2vw, 21px)',
-  			read: 'clamp(15px, 1.45vw, 26px)',
-  			large: 'clamp(17px, 1.7vw, 30px)',
-  			head: 'clamp(20px, 2.1vw, 38px)',
-  			banner: 'clamp(26px, 3vw, 54px)'
+  			fine: 'clamp(12px, 1.4vw, 26px)',
+  			small: 'clamp(13px, 1.65vw, 30px)',
+  			read: 'clamp(15px, 2vw, 37px)',
+  			large: 'clamp(17px, 2.4vw, 44px)',
+  			head: 'clamp(20px, 2.7vw, 50px)',
+  			banner: 'clamp(26px, 3.8vw, 70px)',
+  			// The words of a train order: as large as the whole form will let them be.
+  			order: 'clamp(18px, min(3vw, 5.4vh), 60px)'
   		},
   		opacity: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [i, `${i / 100}`])),
   		borderRadius: {

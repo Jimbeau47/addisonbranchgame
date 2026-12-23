@@ -128,29 +128,33 @@ export default function LogbookPage({ onSigned }) {
       <form
         ref={formRef}
         onSubmit={sign}
-        className="mx-auto w-full max-w-7xl rounded-sm bg-[#eee4cd] px-5 py-5 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-10 sm:py-4 lg:px-12"
+        className="mx-auto w-full max-w-[2000px] rounded-sm bg-[#eee4cd] px-5 py-5 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-8 sm:py-3"
         style={{
           backgroundImage:
             "radial-gradient(circle at 18% 12%, rgba(160,124,74,0.16), transparent 42%), radial-gradient(circle at 82% 88%, rgba(120,92,54,0.18), transparent 46%)"
         }}
       >
-        <Image src={OPENING_MEDIA.banner} alt="The Addison Branch" className="mx-auto w-full max-w-[20rem]" />
+        <div className="flex flex-col items-center justify-center gap-x-8 gap-y-2 sm:flex-row">
+          <Image src={OPENING_MEDIA.banner} alt="The Addison Branch" className="w-[17rem] max-w-full shrink-0" />
+          <div className="text-center">
+            <h2 className="font-serif text-large font-bold uppercase leading-tight tracking-[0.12em]">Rutland Railroad Company</h2>
+            <h3 className="font-serif text-read font-bold uppercase leading-tight tracking-[0.1em]">
+              Leicester Junction Dispatch Station
+            </h3>
+          </div>
+        </div>
 
-        <div className="mt-3 text-center">
-          <h2 className="font-serif text-read font-bold uppercase tracking-[0.18em]">Rutland Railroad Company</h2>
-          <h3 className="mt-1 font-serif text-read font-bold uppercase tracking-[0.14em]">
-            Leicester Junction Dispatch Station
-          </h3>
-          <p className="mx-auto mt-2 max-w-6xl font-serif text-read leading-snug">
+        <div className="mt-2">
+          <p className="mx-auto mt-2 font-serif text-read leading-snug">
             Engineers must sign in with the dispatcher at Leicester Junction before handling trains on the Addison
             Branch. If you are a new crew member, you&apos;ll need to enter your name on a new page in the station logbook.
           </p>
-          <p className="mx-auto mt-2 max-w-6xl font-serif text-read leading-snug italic">
+          <p className="mx-auto mt-2 font-serif text-read leading-snug italic">
             You&apos;re automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.
           </p>
         </div>
 
-        <div className="relative mt-4 font-serif">
+        <div className="relative mt-2 font-serif">
           <div className="flex items-baseline gap-2">
             <label htmlFor="logbook-name" className="text-read font-bold uppercase tracking-[0.14em]">
               Name:
@@ -208,15 +212,15 @@ export default function LogbookPage({ onSigned }) {
           )}
         </div>
 
-        <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-10">
+        <div className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-10">
           <div className="self-start border-y border-[#4a4a4a]">
-            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] font-serif text-small font-bold uppercase tracking-wide text-[#1a3d5c]">
+            <div className="grid grid-cols-[1.7fr_1fr_1.2fr_0.7fr] font-serif text-small font-bold uppercase tracking-wide text-[#1a3d5c]">
               <span className="py-2 pl-2">Date</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Time</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Position</span>
               <span className="border-l border-[#b22222] py-2 pl-2">Score</span>
             </div>
-            <div className="grid grid-cols-[1.4fr_1fr_1.2fr_0.7fr] border-t border-[#4a4a4a] font-serif text-read">
+            <div className="grid grid-cols-[1.7fr_1fr_1.2fr_0.7fr] border-t border-[#4a4a4a] font-serif text-read">
               <span className="py-2 pl-2">{dateOf(now)}</span>
               <span className="border-l border-[#b22222] py-2 pl-2">{timeOf(now)}</span>
               <span className="border-l border-[#b22222] py-2 pl-2">{position}</span>
@@ -225,11 +229,6 @@ export default function LogbookPage({ onSigned }) {
           </div>
 
           <div className="self-start">
-            <div className="mx-auto mb-3 flex w-32 items-center justify-center">
-              <span className="h-px flex-1 bg-[#a99876]" />
-              <span className="px-2 text-small text-[#a99876]"></span>
-              <span className="h-px flex-1 bg-[#a99876]" />
-            </div>
             <h4 className="text-center font-serif text-read font-bold uppercase tracking-[0.18em]">Top Scorers</h4>
             <ul className="mx-auto mt-1 font-serif text-read">
               {["1st.", "2nd.", "3rd."].map((place, i) => {
@@ -251,7 +250,7 @@ export default function LogbookPage({ onSigned }) {
 
       {error && <p className="mt-4 text-center font-serif text-read font-bold text-[#8a1c1c]">{error}</p>}
 
-      <div className="mt-4 flex justify-center">
+      <div className="sticky bottom-0 mt-2 flex justify-center bg-[#e6dabd] py-2">
         <button
           type="submit"
           disabled={busy}

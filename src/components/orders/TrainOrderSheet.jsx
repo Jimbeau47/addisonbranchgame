@@ -12,16 +12,16 @@ export default function TrainOrderSheet({
   crewName = "",
   checkedAt = null
 }) {
-  const bodyLines = Array.from({ length: Math.max(8, order.lines.length) }, (_, i) => order.lines[i] || "");
+  const bodyLines = Array.from({ length: Math.max(5, order.lines.length) }, (_, i) => order.lines[i] || "");
   const signed = crewName || "";
 
   return (
     <div
-      className="relative rounded-sm px-4 pb-3 pt-4 text-[#1a1a1a] shadow-[0_18px_50px_rgba(0,0,0,0.55)] sm:px-6"
+      className="relative rounded-sm px-4 pb-2 pt-2 text-[#1a1a1a] shadow-[0_18px_50px_rgba(0,0,0,0.55)] sm:px-6"
       style={{
         backgroundColor: "#e6ddb5",
         backgroundImage:
-          "repeating-linear-gradient(0deg, rgba(120,96,52,0.10) 0px, rgba(120,96,52,0.10) 1px, transparent 1px, transparent 80px), radial-gradient(circle at 12% 16%, rgba(150,116,58,0.30), transparent 40%), radial-gradient(circle at 88% 78%, rgba(120,92,44,0.28), transparent 44%)"
+          "repeating-linear-gradient(0deg, rgba(120,96,52,0.10) 0px, rgba(120,96,52,0.10) 1px, transparent 1px, transparent 100px), radial-gradient(circle at 12% 16%, rgba(150,116,58,0.30), transparent 40%), radial-gradient(circle at 88% 78%, rgba(120,92,44,0.28), transparent 44%)"
       }}
     >
       <div className="flex items-start justify-between gap-2">
@@ -41,7 +41,7 @@ export default function TrainOrderSheet({
         Addison Sub-Division · east end Leicester Jct. · west end Larrabees Point
       </p>
 
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 font-serif text-read">
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 font-serif text-read">
         <p>
           Train Order No.{" "}
           <span className="inline-block min-w-[2.5rem] border-b border-[#1a1a1a] px-2 pb-0.5 text-center text-read font-semibold">
@@ -54,14 +54,14 @@ export default function TrainOrderSheet({
         </p>
       </div>
 
-      <p className="mt-2 font-serif text-read leading-relaxed">
+      <p className="mt-1 font-serif text-read leading-snug">
         To{" "}
         <span className="border-b border-[#1a1a1a] px-1 font-serif text-read italic">{signed || "—"}</span>{" "}
         <span className="border-b border-[#1a1a1a] px-1">{trainLabel}</span> {direction} at{" "}
         <span className="border-b border-[#1a1a1a] px-1">{addressAt}</span>
       </p>
 
-      <div className="mt-2 flex items-center justify-between border-y border-[#1a1a1a] py-0.5 font-serif text-fine uppercase tracking-[0.14em]">
+      <div className="mt-1 flex items-center justify-between border-y border-[#1a1a1a] py-0.5 font-serif text-fine uppercase tracking-[0.14em]">
         <span>X</span>
         <span>Opr.:</span>
         <span>M</span>
@@ -69,8 +69,8 @@ export default function TrainOrderSheet({
 
       <div>
         {bodyLines.map((line, i) => (
-          <div key={i} className="flex h-[1.75em] items-end text-large border-b border-[#1a1a1a]/35">
-            <span className="truncate px-1 pb-1 font-serif text-large italic leading-none">{line}</span>
+          <div key={i} className="flex h-[1.5em] items-end text-order border-b border-[#1a1a1a]/35">
+            <span className="truncate px-1 pb-[0.12em] font-serif text-order italic leading-none">{line}</span>
           </div>
         ))}
       </div>
@@ -79,7 +79,7 @@ export default function TrainOrderSheet({
         Conductor and engineman must each have a copy of this order
       </p>
 
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5 border-t border-[#1a1a1a] pt-1.5 font-serif text-fine uppercase tracking-[0.08em]">
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5 border-t border-[#1a1a1a] pt-1.5 font-serif text-fine uppercase tracking-[0.08em]">
         <span className="flex items-center gap-1.5">
           Status:
           <span className="flex h-[1.3em] w-[1.3em] items-center justify-center border border-[#1a1a1a]">

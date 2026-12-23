@@ -16,44 +16,43 @@ export default function OperationsPanel({ cars, consist, mp, atStation, directio
   const delivered = dirCars.filter((c) => c.status === "delivered").length;
   const isWest = direction !== "east";
   return (
-    <div className="rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-4 shadow-xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="text-read font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-            Waybills · {isWest ? "Westbound (LJ → LP)" : "Eastbound (LP → LJ)"}
+    <div className="rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2.5 shadow-xl space-y-4">
+      <WaybillStack
+        cars={dirCars}
+        direction={direction}
+        lead={
+          <div className="flex items-center gap-3">
+            <span className="text-read font-semibold text-amber-300">{isWest ? "Westbound" : "Eastbound"}</span>
+            <span className="rounded bg-neutral-800 px-2 py-0.5 text-small text-neutral-100">{delivered}/{dirCars.length} delivered</span>
           </div>
-          <span className="rounded bg-neutral-800 px-2 py-0.5 font-mono text-read text-neutral-200">{delivered}/{dirCars.length} delivered</span>
-        </div>
-        {onStartRun && (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onStartRun("west")}
-              className={`rounded px-2 py-0.5 text-small font-medium transition ${isWest ? "bg-amber-500 text-neutral-950" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}
-            >
-              New Westbound
-            </button>
-            <button
-              type="button"
-              onClick={() => onStartRun("east")}
-              className={`rounded px-2 py-0.5 text-small font-medium transition ${!isWest ? "bg-amber-500 text-neutral-950" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}
-            >
-              New Eastbound
-            </button>
-          </div>
-        )}
-      </div>
-      <p className="text-small uppercase tracking-[0.14em] text-neutral-300">
-        {isWest
-          ? "Westbound local · Leicester Jct (MP 0.0) to Larrabee's Point (MP 13.49) · ±20 ft industry spot"
-          : "Eastbound local · Larrabee's Point (MP 13.49) to Leicester Jct (MP 0.0) · ±20 ft industry spot"}
-      </p>
-      <WaybillStack cars={dirCars} direction={direction} />
+        }
+        trail={
+          onStartRun && (
+            <div className="flex items-center gap-1.5">
+              {["west", "east"].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => onStartRun(d)}
+                  className={`rounded px-2.5 py-1 text-small font-medium transition ${d === (isWest ? "west" : "east") ? "bg-amber-500 text-neutral-950" : "bg-neutral-800 text-neutral-200 hover:bg-neutral-700"}`}
+                >
+                  New {d === "west" ? "Westbound" : "Eastbound"}
+                </button>
+              ))}
+            </div>
+          )
+        }
+      />
       {atStation && (
         <div className="border-t border-neutral-800 pt-3">
           <StationWork cars={dirCars} atStation={atStation} />
         </div>
       )}
+      <p className="text-small uppercase tracking-[0.14em] text-neutral-300">
+        {isWest
+          ? "Westbound local · Leicester Jct (MP 0.0) to Larrabee's Point (MP 13.49) · ±20 ft industry spot"
+          : "Eastbound local · Larrabee's Point (MP 13.49) to Leicester Jct (MP 0.0) · ±20 ft industry spot"}
+      </p>
       <Schematic mp={mp} atStation={atStation} cars={dirCars} onStation={plan ? setPeek : undefined} />
       {plan && (
         <Dialog open={!!peek} onOpenChange={(o) => !o && setPeek(null)}>

@@ -10,7 +10,7 @@ import { BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 function TimeCell({ stop }) {
   return (
     <span className="whitespace-nowrap">
-      <span className="mr-1 inline-block w-[1em] text-left text-fine italic text-[#8c7c63]">{stop.mark}</span>
+      <span className="mr-1 inline-block w-[1em] text-left text-fine italic text-[#6b5b45]">{stop.mark}</span>
       <span className="tabular-nums">{formatClock(stop.time)}</span>
     </span>
   );
@@ -33,16 +33,16 @@ export default function TimetablePanel({ open, onClose, minutes }) {
   return (
     <div
       data-pad-paper
-      className="fixed inset-x-0 bottom-14 top-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-4"
+      className="fixed inset-x-0 bottom-14 top-0 z-50 flex bg-[#0f110e]/95 p-2 sm:p-2"
     >
       <div
-        className="mx-auto w-full max-w-[1400px] flex h-full flex-col overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_18px_50px_rgba(0,0,0,0.5)]"
+        className="mx-auto w-full max-w-[2200px] flex h-full flex-col overflow-hidden rounded-sm bg-[#eee4cd] text-[#2e251e] shadow-[0_18px_50px_rgba(0,0,0,0.5)]"
         style={{
           backgroundImage:
             "radial-gradient(circle at 18% 8%, rgba(160,124,74,0.18), transparent 42%), radial-gradient(circle at 85% 92%, rgba(120,92,54,0.2), transparent 46%)"
         }}
       >
-        <div className="relative shrink-0 px-5 pb-1.5 pt-2.5 text-center">
+        <div className="relative shrink-0 px-5 py-1.5 text-center">
           <button
             type="button"
             onClick={onClose}
@@ -52,27 +52,17 @@ export default function TimetablePanel({ open, onClose, minutes }) {
           >
             <X className="h-7 w-7" />
           </button>
-          <p className="font-serif text-small font-bold uppercase tracking-[0.24em] text-[#6b5b45]">
-            Rutland Railroad Company
-          </p>
-          <h2 className="mt-1 font-serif text-head font-bold uppercase leading-none tracking-[0.14em]">
-            {tt.subdivision}
-          </h2>
-          <div className="mx-auto mt-1 flex w-40 items-center justify-center">
-            <span className="h-px flex-1 bg-[#a99876]" />
-            <span className="px-2 text-fine text-[#a99876]">✦</span>
-            <span className="h-px flex-1 bg-[#a99876]" />
-          </div>
-          <p className="mt-1.5 font-serif text-small italic">
-            {tt.number} · {tt.effective}
-          </p>
+          <h2 className="px-12 font-serif text-large font-bold uppercase leading-tight tracking-[0.1em]">{tt.subdivision}</h2>
         </div>
 
-        <div className="mx-4 mb-1.5 flex shrink-0 items-baseline justify-between border-y border-[#4a4a4a] px-2 py-0.5">
-          <span className="font-serif text-small font-bold uppercase tracking-[0.16em] text-[#1a3d5c]">
-            Branch clock
+        <div className="mx-4 mb-1 flex shrink-0 items-baseline justify-between gap-4 border-y border-[#4a4a4a] px-2 py-0.5 font-serif">
+          <span className="text-small italic">
+            {tt.number} · {tt.effective}
           </span>
-          <span className="font-serif text-read font-bold tabular-nums">{formatClock(minutes)}</span>
+          <span className="text-read font-bold tabular-nums">
+            <span className="mr-3 text-small uppercase tracking-[0.1em] text-[#1a3d5c]">Branch clock</span>
+            {formatClock(minutes)}
+          </span>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
@@ -102,12 +92,12 @@ export default function TimetablePanel({ open, onClose, minutes }) {
             <tbody className="divide-y divide-[#b9a884]">
               {tt.stops.map((stop) => (
                 <tr key={stop.key}>
-                  <td className="border-r border-[#b22222] py-1 text-center text-large">
+                  <td className="border-r border-[#b22222] py-1 text-center text-head">
                     <TimeCell stop={stop.south} />
                   </td>
                   <td className="px-1.5 py-1">
                     <div className="flex items-baseline justify-between gap-1">
-                      <span className="truncate text-large font-semibold leading-tight">
+                      <span className="truncate text-head font-semibold leading-tight">
                         {stop.name}
                         <span className="ml-3 text-small font-normal tabular-nums text-[#5a4c39]">{stop.miles.toFixed(1)} mi</span>
                       </span>
@@ -118,7 +108,7 @@ export default function TimetablePanel({ open, onClose, minutes }) {
                       )}
                     </div>
                   </td>
-                  <td className="border-l border-[#b22222] bg-[#e3d5b5] py-1 text-center text-large font-bold">
+                  <td className="border-l border-[#b22222] bg-[#e3d5b5] py-1 text-center text-head font-bold">
                     <TimeCell stop={stop.north} />
                   </td>
                 </tr>

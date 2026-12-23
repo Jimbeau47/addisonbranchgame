@@ -1148,7 +1148,6 @@ export default function Game() {
       <PlanDocumentViewer
         open={docView === "rulebook"}
         title="Rulebook"
-        subtitle="Rules for playing the game · Addison Branch"
         onClose={() => setDocView(null)}
       >
         <RulebookDocument />
@@ -1157,17 +1156,16 @@ export default function Game() {
       <PlanDocumentViewer
         open={docView === "maps"}
         title="Station maps"
-        subtitle="Track layouts of the six stations · Addison Branch"
         onClose={() => setDocView(null)}
       >
         <StationMapsDocument />
       </PlanDocumentViewer>
 
-      <PlanDocumentViewer open={docView === "scorecard"} title="Scorecard" subtitle="Running score & event log · Addison Branch" onClose={() => setDocView(null)}>
+      <PlanDocumentViewer open={docView === "scorecard"} title="Scorecard" onClose={() => setDocView(null)}>
         <ScorecardDocument score={score} history={scoring.history} direction={legDir} name={crewName} maps={tripReport?.maps} />
       </PlanDocumentViewer>
 
-      <PlanDocumentViewer open={docView === "pastCards"} title="Past scorecards" subtitle="Finished trips kept in this browser · Addison Branch" onClose={() => setDocView(null)}>
+      <PlanDocumentViewer open={docView === "pastCards"} title="Past scorecards" onClose={() => setDocView(null)}>
         <PastScorecardsDocument />
       </PlanDocumentViewer>
 

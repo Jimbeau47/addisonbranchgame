@@ -30,15 +30,15 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "" 
   return (
     <div
       data-pad-paper
-      className="fixed inset-x-0 bottom-14 top-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-3"
+      className="fixed inset-x-0 bottom-14 top-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0f110e]/95 p-2"
     >
-      <div className="w-full lg:max-w-[72vw]">
-        <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="w-full max-w-[2200px]">
+        <div className="mb-1 flex items-center justify-between gap-2">
           {view === "sheet" && order ? (
             <button
               type="button"
               onClick={() => setView("book")}
-              className="rounded-sm border border-[#e6ddb5]/40 px-4 py-2 font-serif text-small font-bold uppercase tracking-[0.14em] text-[#e6ddb5]/80 transition-colors hover:border-[#e6ddb5] hover:text-[#e6ddb5]"
+              className="rounded-sm border border-[#e6ddb5]/40 px-4 py-1 font-serif text-small font-bold uppercase tracking-[0.14em] text-[#e6ddb5] transition-colors hover:border-[#e6ddb5] hover:text-[#e6ddb5]"
             >
               Order book ({orders.length})
             </button>
@@ -50,7 +50,7 @@ export default function TrainOrdersPanel({ open, onClose, orders, crewName = "" 
             onClick={onClose}
             data-pad-close
             aria-label="Close train orders"
-            className="rounded-full border border-white/25 p-1.5 text-white/70 transition-colors hover:border-white/60 hover:text-white"
+            className="rounded-full border border-white/25 p-0.5 text-white/90 transition-colors hover:border-white/60 hover:text-white"
           >
             <X className="h-7 w-7" />
           </button>
