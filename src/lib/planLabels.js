@@ -26,7 +26,7 @@ export function placeLabels(labels, obstacles, sheet) {
   const taken = [];
   return labels.map((l) => {
     const w = l.text.length * l.size * 0.58 + 8;
-    const h = l.size * 1.25;
+    const h = l.size * 1.25 * (l.lines || 1);
     let best = null;
     for (let dy = -240; dy <= 240; dy += 8) {
       for (let dx = -260; dx <= 260; dx += 20) {

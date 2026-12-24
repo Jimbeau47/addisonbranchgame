@@ -8,12 +8,13 @@ module.exports = {
   		// manual). It grows with the window, so a laptop screen is filled by type
   		// that can be read at arm's length and a phone still fits its lines.
   		fontSize: {
-  			fine: 'clamp(12px, 1.4vw, 26px)',
-  			small: 'clamp(13px, 1.65vw, 30px)',
-  			read: 'clamp(15px, 2vw, 37px)',
-  			large: 'clamp(17px, 2.4vw, 44px)',
-  			head: 'clamp(20px, 2.7vw, 50px)',
-  			banner: 'clamp(26px, 3.8vw, 70px)',
+  			// --print enlarges a whole document at once (see .long-print in index.css).
+  			fine: 'calc(var(--print, 1) * clamp(12px, 1.4vw, 26px))',
+  			small: 'calc(var(--print, 1) * clamp(13px, 1.65vw, 30px))',
+  			read: 'calc(var(--print, 1) * clamp(15px, 2vw, 37px))',
+  			large: 'calc(var(--print, 1) * clamp(17px, 2.4vw, 44px))',
+  			head: 'calc(var(--print, 1) * clamp(20px, 2.7vw, 50px))',
+  			banner: 'calc(var(--print, 1) * clamp(26px, 3.8vw, 70px))',
   			// The words of a train order: as large as the whole form will let them be.
   			order: 'clamp(18px, min(3vw, 5.4vh), 60px)'
   		},

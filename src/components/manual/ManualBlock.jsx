@@ -5,13 +5,13 @@ import { Image } from "@/components/ui/image";
 // instruction book: prose, lists, and ruled tables.
 export default function ManualBlock({ block }) {
   if (block.t === "p") {
-    return <p className="mt-3 font-serif text-large leading-relaxed text-[#2e251e] first:mt-0">{block.text}</p>;
+    return <p className="mt-3 font-serif text-read leading-normal text-[#2e251e] first:mt-0">{block.text}</p>;
   }
 
   if (block.t === "ul" || block.t === "ol") {
     const List = block.t === "ul" ? "ul" : "ol";
     return (
-      <List className="mt-3 space-y-2 font-serif text-large leading-relaxed text-[#2e251e]">
+      <List className="mt-3 space-y-2 font-serif text-read leading-normal text-[#2e251e]">
         {block.items.map((item, i) => (
           <li key={i} className="flex gap-2.5">
             <span className="mt-[2px] shrink-0 select-none text-[#a99876]" aria-hidden="true">

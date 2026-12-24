@@ -50,7 +50,7 @@ export default function Manual() {
   return (
     <div className="dark min-h-[100dvh] bg-neutral-950 text-neutral-100">
       <header className="sticky top-0 z-20 border-b border-white/10 bg-neutral-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-3 px-3 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-[2100px] flex-wrap items-center gap-3 px-3 py-2.5 sm:px-6">
           <Link
             to="/game"
             className="flex items-center gap-1.5 rounded-full border border-white/15 px-2.5 py-1.5 text-small font-semibold uppercase tracking-widest text-neutral-300 transition-colors hover:border-white/30 hover:text-white"
@@ -62,6 +62,13 @@ export default function Manual() {
             <h1 className="truncate font-serif text-read font-semibold">Operating Manual</h1>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => document.getElementById("manual-contents")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="rounded-sm border border-white/30 px-3 py-1.5 text-small font-bold uppercase tracking-[0.12em] text-neutral-100 transition-colors hover:border-white/60"
+            >
+              Contents
+            </button>
             <span className="rounded-sm border border-[#a99876]/60 px-2 py-1 text-small font-bold uppercase tracking-[0.14em] text-[#a99876]">
               Release {MANUAL_RELEASE}
             </span>
@@ -78,20 +85,9 @@ export default function Manual() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1500px] gap-6 px-3 py-5 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:py-8">
-        <aside className="hidden lg:block">
-          <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-sm bg-[#eee4cd] p-4 text-[#2e251e]">
-            <ManualToc />
-            <div className="mt-4 border-t border-[#a99876] pt-3">
-              <p className="text-small uppercase tracking-[0.16em] text-[#6d5c45]">Release</p>
-              <p className="mt-1 font-serif text-head font-bold text-[#2e251e]">{MANUAL_RELEASE}</p>
-              <p className="text-small text-[#6d5c45]">Revised {MANUAL_REVISED}</p>
-            </div>
-          </div>
-        </aside>
-
+      <div className="mx-auto max-w-[2100px] px-2 py-3">
         <main
-          className="rounded-sm bg-[#eee4cd] px-5 py-6 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-10 sm:py-9 lg:px-12"
+          className="long-print rounded-sm bg-[#eee4cd] px-5 py-6 text-[#2e251e] shadow-[0_24px_70px_rgba(0,0,0,0.55)] sm:px-8 sm:py-6"
           style={{
             backgroundImage:
               "radial-gradient(circle at 14% 6%, rgba(160,124,74,0.14), transparent 40%), radial-gradient(circle at 88% 94%, rgba(120,92,54,0.16), transparent 44%)"
@@ -110,9 +106,9 @@ export default function Manual() {
             </div>
           </div>
 
-          <p className="mt-5 font-serif text-large leading-relaxed text-[#4a3f33]">{MANUAL_PREFACE}</p>
+          <p className="mt-5 font-serif text-read leading-normal text-[#2e251e]">{MANUAL_PREFACE}</p>
 
-          <div className="mt-6 border-y border-[#cbbfa4] py-4 lg:hidden">
+          <div id="manual-contents" className="mt-6 scroll-mt-28 border-y border-[#cbbfa4] py-4">
             <ManualToc />
           </div>
 

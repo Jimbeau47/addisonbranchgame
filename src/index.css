@@ -219,3 +219,13 @@
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* The papers meant for reading at length: every size of type in them goes up together. */
+.long-print {
+  --print: 1.12;
+}
+@media (min-width: 900px) {
+  .long-print {
+    --print: 1.36;
+  }
+}

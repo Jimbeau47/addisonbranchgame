@@ -11,10 +11,10 @@ export default function ManualToc() {
   return (
     <nav aria-label="Manual contents" className="font-serif">
       <p className="text-small font-bold uppercase tracking-[0.2em] text-[#6d5c45]">Contents</p>
-      <ol className="mt-3 space-y-4">
+      <ol className="mt-2 gap-x-10 lg:columns-2">
         {MANUAL_PARTS.map((part) => (
-          <li key={part.id}>
-            <p className="text-small font-bold uppercase tracking-[0.16em] text-[#1a3d5c]">
+          <li key={part.id} className="mb-5 break-inside-avoid">
+            <p className="text-small font-bold uppercase tracking-[0.1em] text-[#1a3d5c]">
               Part {part.numeral} · {part.title}
             </p>
             <ul className="mt-1.5 space-y-1">
