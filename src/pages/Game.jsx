@@ -40,7 +40,7 @@ import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
-import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, UNDONE_POINTS, ATTACHED_POINTS, SPOT_POINTS, MISSPOT_POINTS, runOutFine } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, runOutFine } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -290,7 +290,7 @@ export default function Game() {
     timeScale,
     startMinutes: initialDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
     resetToken: clockReset,
-    resetMinutes: RETURN_MINUTES,
+    resetMinutes: legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
     jumpToken: clockJump.n,
     jumpMinutes: clockJump.minutes
   });
@@ -363,6 +363,8 @@ export default function Game() {
     setBrake(0);
     setReverser(1);
     setClockReset((n) => n + 1);
+    // The clock stands at the leaving time until this train first moves.
+    setDeparted(false);
     earlyAdjustedRef.current = new Set();
     setRunReset((n) => n + 1);
     scoringRef.current?.reset?.();
@@ -466,18 +468,19 @@ export default function Game() {
     // Not where the order puts the train: the penalty, and the train is put
     // where it should be standing.
     onFoul: (place, info) => {
-      scoringRef.current?.add?.(ORDER_PENALTY, `Not where the order puts No. ${info.regular} at ${info.stationName} when ${info.extra} arrived`);
+      scoringRef.current?.orderBroken?.(info.which, ORDER_PENALTY, `Not where the order puts No. ${info.regular} at ${info.stationName} when ${info.extra} arrived`);
       setThrottle(0);
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `${info.extra} has arrived at ${info.stationName}. No. ${info.regular} is put where the order says it must stand.` });
     },
     onBreach: (place, info) => {
-      scoringRef.current?.add?.(ORDER_PENALTY, `Left ${info.stationName} against train order`);
+      scoringRef.current?.orderBroken?.(info.which, ORDER_PENALTY, `Left ${info.stationName} against train order`);
       setThrottle(0);
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `No. ${info.regular} is set back at ${info.stationName} to hold as the order says.` });
     },
     onHoldDone: (minutes, early, order, annul) => {
+      scoringRef.current?.orderKept?.("hold", `Held at ${STATIONS[order.stationKey]?.name || ""} as ordered`);
       if (minutes > 0) scoringRef.current?.creditHeld?.(minutes);
       if (annul) fileOrder(annul);
       const at = STATIONS[order.stationKey]?.name || "";
@@ -487,6 +490,7 @@ export default function Game() {
       });
     },
     onHeld: (minutes, plan, order) => {
+      scoringRef.current?.orderKept?.("meet", `Met ${plan.extraName} at ${plan.stationName} as ordered`);
       if (!minutes) return;
       scoringRef.current?.creditHeld?.(minutes);
       if (order) fileOrder(order);
@@ -526,10 +530,12 @@ export default function Game() {
   // The Rutland's through freights going by on the main at Leicester Junction.
   const freights = useRutlandFreights({
     runToken: runReset,
+    leg: legDir,
     startMinutes: legDir === "east" ? RETURN_MINUTES : OPENING_MINUTES,
     clock: clockMinutes,
     running: departed && !paused,
-    timeScale
+    timeScale,
+    engineMp: branchMpOf(telemetry.track, telemetry.mp)
   });
   // Everything the views draw: the equipment about the train, the work extra,
   // and any Rutland freight going by.
@@ -565,12 +571,12 @@ export default function Game() {
 
   // What the yard reports as the crew works: a drawbar closing, cuts running
   // together, a cut made, and each car set out judged as the train leaves.
-  const setOutPoints = useRef(0);
   yardEvents.current = (e) => {
     if (e.kind === "couple") {
+      scoringRef.current?.pickedUp?.(e.pickups);
       // A drawbar closing is judged on the speed the move was making.
       if (e.closing) {
-        scoringRef.current?.coupled?.(e.speed);
+        scoringRef.current?.coupled?.(e.speed, e.id);
         fireImpact();
       }
       setCoupledId(e.id);
@@ -589,7 +595,6 @@ export default function Game() {
       if (fine) scoringRef.current?.add?.(-fine.points, fine.label);
     } else if (e.kind === "setOut") {
       scoringRef.current?.spotted?.(e.correct, e.what);
-      setOutPoints.current += e.correct ? SPOT_POINTS : -MISSPOT_POINTS;
     } else if (e.kind === "cut") {
       // A flying switch is the exception to both rules: a car cut loose under
       // way may be spotted with the combine and caboose on, and before the meet.
@@ -670,7 +675,7 @@ export default function Game() {
     for (const s of passengerSpots(placed, legDir, combineSpottedStations.current, telemetry.v)) {
       combineSpottedStations.current.add(s.key);
       scoring.arrive(s.key);
-      scoring.add(5, `${s.label} spotted at ${s.name}`);
+      scoring.depot(`${s.label} spotted at ${s.name}`);
       toast({
         title: `${s.label} spotted (+5 pts)`,
         description: `Within ${SPOT_FT} ft of ${s.name} (MP ${STATIONS[s.key].mp.toFixed(2)})`
@@ -682,24 +687,13 @@ export default function Game() {
   // reads their page; closing it opens the next leg at 100 again.
   const completeLeg = (dir) => {
     // The end of the line is a station too: what was set out there counts.
-    setOutPoints.current = 0;
     yard.lookOver(yard.stationKey);
-    yard.unfinished().forEach((u) => {
-      scoringRef.current?.fine?.(UNDONE_POINTS, `${u.car} ${u.why}`, "undone");
-      setOutPoints.current -= UNDONE_POINTS;
-    });
-    yard.leftAttached().forEach((u) => {
-      scoringRef.current?.fine?.(ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone");
-      setOutPoints.current -= ATTACHED_POINTS;
-    });
-    const final = score + setOutPoints.current;
+    const { score: final, percent, perfect } = scoring.finish({ undone: yard.unfinished(), attached: yard.leftAttached() });
     const at = new Date();
     // Where every car came to rest, for the scorecard's station pictures.
     const maps = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === dir));
     setPaused(true);
-    // Not a point lost all trip, the last look over the cars included.
-    const perfect = setOutPoints.current === 0 && scoring.history.every((e) => e.points >= 0);
-    setTripReport({ dir, score: final, at, maps, perfect });
+    setTripReport({ dir, score: final, percent, at, maps, perfect });
     try {
       localStorage.setItem(NEXT_LEG_KEY, dir === "west" ? "east" : "west");
     } catch {}
@@ -707,7 +701,7 @@ export default function Game() {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, direction: dir, perfect });
+        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, percent, direction: dir, perfect });
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}

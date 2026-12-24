@@ -160,7 +160,7 @@ final class Paperwork: UIView {
     /// this Apple TV as it opens.
     func openLogbook(_ report: [String: Any]) {
         trip = report
-        Logbook.post(score: report["score"] as? Int ?? 0, direction: report["dir"] as? String ?? "west",
+        Logbook.post(score: report["score"] as? Int ?? 0, percent: (report["percent"] as? NSNumber)?.intValue, direction: report["dir"] as? String ?? "west",
                      perfect: report["perfect"] as? Bool ?? false, card: report["card"] as? [String: Any])
         open(.logbook)
     }
@@ -304,7 +304,7 @@ final class Paperwork: UIView {
     private func signInPage(_ s: NSMutableAttributedString) {
         heading.text = "Rutland Railroad Company\nLeicester Junction Dispatch Station"
         add(s, "Engineers must sign in with the dispatcher at Leicester Junction before handling trains on the Addison Branch. If you are a new crew member, you'll need to enter your name on a new page in the station logbook.\n", size: 24, align: .center, space: 8)
-        add(s, "You're automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.\n", size: 22, italic: true, align: .center, space: 22)
+        add(s, "You're automatically a section hand the first time you play. Every trip you finish earns a credit, one more for 75% or better of the points possible, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.\n", size: 22, italic: true, align: .center, space: 22)
         let rows = signNames + ["New crew member…"]
         for (i, name) in rows.enumerated() {
             let on = i == signIndex
@@ -664,6 +664,9 @@ final class Paperwork: UIView {
         add(s, "Trip Complete\n", size: 34, bold: true, color: Paperwork.blue, align: .center, space: 4)
         add(s, "\(trip["legName"] ?? "") · \(trip["from"] ?? "") to \(trip["to"] ?? "")\n", size: 26, italic: true, align: .center, space: 24)
         add(s, "Score  \(trip["score"] ?? "")\n", size: 56, bold: true, align: .center, space: 8)
+        if let p = trip["percent"] as? NSNumber {
+            add(s, "\(p.intValue)% of the points possible\n", size: 32, italic: true, color: Paperwork.blue, align: .center, space: 8)
+        }
         add(s, "Branch clock \(trip["clock"] ?? "")\n\n", size: 24, italic: true, align: .center, space: 18)
         if let card = trip["card"] as? [String: Any] {
             add(s, "Scorecard\n", size: 26, bold: true, color: Paperwork.blue, space: 8)
@@ -717,8 +720,9 @@ enum Logbook {
         append(["at": Date().timeIntervalSince1970, "name": name, "position": position])
     }
 
-    static func post(score: Int, direction: String, perfect: Bool = false, card: [String: Any]? = nil) {
+    static func post(score: Int, percent: Int? = nil, direction: String, perfect: Bool = false, card: [String: Any]? = nil) {
         var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction, "perfect": perfect]
+        if let percent { e["percent"] = percent }
         if let crew { e["name"] = crew.name; e["position"] = crew.position }
         // The trip's scorecard is kept with its page, so it can be read again.
         if let card, let data = try? JSONSerialization.data(withJSONObject: card) { e["card"] = data }
@@ -743,7 +747,12 @@ enum Logbook {
     static func trips(_ name: String) -> [[String: Any]] {
         let n = name.trimmingCharacters(in: .whitespaces).lowercased()
         return all().filter { (($0["name"] as? String) ?? "").lowercased() == n && $0["score"] != nil }
-            .map { ["score": $0["score"] as? Int ?? 0, "perfect": $0["perfect"] as? Bool ?? false] }
+            .map { e in
+                var t: [String: Any] = ["score": e["score"] as? Int ?? 0, "perfect": e["perfect"] as? Bool ?? false]
+                // Pages from before the percentage was kept go by their score.
+                if let p = e["percent"] as? Int { t["percent"] = p }
+                return t
+            }
     }
 
     static func plays(_ name: String) -> Int {
@@ -766,10 +775,12 @@ enum Logbook {
         all().reversed().compactMap { $0["name"] as? String }.first
     }
 
-    /// The three best trips on the books.
+    /// The three best trips on the books. Only trips scored under the present
+    /// rules count, the ones that carry a percentage: older scores do not compare.
+    /// The older pages stay in the logbook and still count toward rank.
     static func top() -> [(name: String, score: Int)] {
         all().compactMap { e -> (String, Int)? in
-            guard let s = e["score"] as? Int else { return nil }
+            guard let s = e["score"] as? Int, e["percent"] != nil else { return nil }
             return ((e["name"] as? String) ?? "Crew member", s)
         }.sorted { $0.1 > $1.1 }.prefix(3).map { ($0.0, $0.1) }
     }

@@ -6,6 +6,11 @@
 // came to the Rutland in the 1940s. A long train runs slower: 50 mph for a
 // short one down to 25 mph for the longest.
 //
+// They are timed to be seen. One comes by as a westbound train leaves the
+// junction on most trips, one as an eastbound train arrives, and another every
+// so often while the crew works there. With the crew out on the branch, where
+// no one could see it, the main is left empty.
+//
 // The freights keep to the main: the branch's trains never go on it, so they
 // never meet. Shared by the website (hooks/useRutlandFreights.js) and the Apple
 // TV (tvos/core/entry.js).
@@ -16,11 +21,18 @@ const FT = 5280;
 const GAP_FT = 1.5;
 export const FREIGHT_ENGINES = ["83", "91"];
 export const FREIGHT_CABOOSE = { number: "36", road: "Rutland", color: "#7c3024" };
-// The first freight comes by within this many game minutes of the start, the
-// next ones this far apart.
-const FIRST_MINUTES = [3, 14];
-const APART_MINUTES = [25, 65];
+// How often a freight goes by as a westbound train leaves the junction.
+export const DEPARTING_CHANCE = 0.8;
+// The game minutes between one freight and the next while the crew is about.
+const APART_MINUTES = [8, 15];
+// The crew is about the junction with its engine this side of this milepost on
+// the branch: far enough out that a freight started then goes by as an
+// eastbound train comes into the yard.
+export const NEAR_MP = 0.6;
 const CARS = [14, 56];
+// The one that goes by a train starting out or coming in is a shorter, quicker
+// train, so it is past the junction before the crew has gone.
+const PASSING_CARS = [16, 34];
 const MPH = [25, 50];
 
 // The cars the freights are made up of: the Rutland's own and those of the
@@ -75,8 +87,8 @@ export function freightMph(cars) {
 
 // A freight made up: its units front to back, and the way it runs (+1 north,
 // toward rising mileposts on M; -1 south).
-function makeFreight(r, serial) {
-  const n = Math.round(between(CARS, r));
+function makeFreight(r, serial, size = CARS) {
+  const n = Math.round(between(size, r));
   const engine = FREIGHT_ENGINES[Math.floor(r() * FREIGHT_ENGINES.length)];
   const units = [{ id: `rf${serial}-loco`, type: "loco", number: engine, road: "Rutland" }];
   for (let i = 0; i < n; i++) {
@@ -89,20 +101,23 @@ function makeFreight(r, serial) {
   return { units, lens, lengthFt, dir: r() < 0.5 ? 1 : -1, mph: freightMph(n), cars: n, engine };
 }
 
-// `rng` gives the draws; `startMinutes` is the game clock at the start.
-export function createRutlandFreights({ rng = Math.random, startMinutes = 0 } = {}) {
+// `rng` gives the draws; `startMinutes` is the game clock at the start; `leg` is
+// the way the branch train runs, "west" out of the junction or "east" into it.
+export function createRutlandFreights({ rng = Math.random, startMinutes = 0, leg = "west" } = {}) {
   const M = JUNCTION_TRACK_BY_ID["lj-ml"];
   let serial = 0;
-  let next = startMinutes + between(FIRST_MINUTES, rng);
+  // An eastbound train's first freight waits only for the train to come near.
+  let next = leg === "east" || rng() < DEPARTING_CHANCE ? startMinutes : startMinutes + between(APART_MINUTES, rng);
   let train = null;
   // where the head of the running freight is, on M's mileposts
   let head = 0;
 
-  // `dtSec` game seconds have passed; `clock` is the game clock in minutes.
-  function step(dtSec, clock) {
-    if (!train && clock >= next) {
+  // `dtSec` game seconds have passed; `clock` is the game clock in minutes;
+  // `engineMp` is where the crew's engine stands on the branch.
+  function step(dtSec, clock, engineMp = 0) {
+    if (!train && clock >= next && engineMp < NEAR_MP) {
       serial += 1;
-      train = makeFreight(rng, serial);
+      train = makeFreight(rng, serial, serial === 1 ? PASSING_CARS : CARS);
       head = train.dir > 0 ? M.mp0 : M.mp1;
     }
     if (!train) return;

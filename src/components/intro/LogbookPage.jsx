@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Image } from "@/components/ui/image";
 import { OPENING_MEDIA } from "@/data/introMedia";
-import { rankForTrips, tripsFor } from "@/data/ranks";
+import { rankForTrips, topTrips, tripsFor } from "@/data/ranks";
 import { ChevronDown } from "lucide-react";
 import useGamepadNav from "@/hooks/useGamepadNav";
 
@@ -53,11 +53,7 @@ export default function LogbookPage({ onSigned }) {
         setPosition(rankForTrips(tripsFor(entries, latest.name)));
       }
     }
-    const scored = entries
-      .filter((e) => e.score != null)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
-    setTop(scored);
+    setTop(topTrips(entries));
 
     const unique = new Map();
     entries.forEach((e) => {
@@ -150,7 +146,7 @@ export default function LogbookPage({ onSigned }) {
             Branch. If you are a new crew member, you&apos;ll need to enter your name on a new page in the station logbook.
           </p>
           <p className="mx-auto mt-2 font-serif text-read leading-snug italic">
-            You&apos;re automatically a section hand the first time you play. Every trip you finish earns a credit, one more for a score of 250 or better, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.
+            You&apos;re automatically a section hand the first time you play. Every trip you finish earns a credit, one more for 75% or better of the points possible, and five more for a Perfect Game. Brakeman at 4 credits, Fireman at 10, Engineer at 18, and Conductor at 30 with at least one Perfect Game.
           </p>
         </div>
 

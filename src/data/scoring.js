@@ -11,7 +11,10 @@ export const POINT_BURST_IMAGE =
 export const START_SCORE = 100;
 // The speed limits: 15 mph between a station's yard limit signs, 25 mph on the
 // line between yards, 10 mph over the Shoreham covered bridge, and 5 mph for a
-// coupling. Each one kept earns SPEED_POINTS; each one broken loses them.
+// coupling. Each one broken loses SPEED_POINTS, every time. A yard, a run of
+// line or a coupling done right earns HELD_POINTS and the bridge BRIDGE_POINTS,
+// but only the first time through on a trip, so nothing is earned by doing the
+// same easy thing over and over.
 export const STATION_SPEED_LIMIT = 15;
 export const LINE_SPEED_LIMIT = 25;
 // Shoving cars ahead of the engine out on the line, the limit is 20 mph. The
@@ -24,8 +27,13 @@ export const BRIDGE_SPEED_LIMIT = 10;
 export const BRIDGE_OVER_POINTS = 25;
 export const COUPLE_SPEED_LIMIT = 5;
 export const SPEED_POINTS = 10;
-// Whistling for a highway crossing, or failing to.
-export const WHISTLE_POINTS = 10;
+export const HELD_POINTS = 5;
+export const BRIDGE_POINTS = 10;
+// Whistling for a highway crossing (paid once for each crossing on a trip),
+// failing to, and the bonus at the end of a trip on which none was missed.
+export const WHISTLE_POINTS = 5;
+export const WHISTLE_FINE = 10;
+export const WHISTLE_BONUS = 50;
 // Fines: a car whose work is left undone at the end of the trip, and switching
 // against the rules (spotting with the combine or caboose on the train, or at a
 // meeting station before the meet is complete).
@@ -40,12 +48,28 @@ export const ATTACHED_POINTS = 10;
 export const RUN_THROUGH_POINTS = 25;
 export const BUMPER_POINTS = 10;
 export const BUMPER_FREE_MPH = 5;
-// An arrival: +5 on time, LATE_POINTS off when late. A car set out: +5 spotted
-// right, MISSPOT_POINTS off when it is not.
-export const ON_TIME_POINTS = 5;
-export const LATE_POINTS = 10;
-export const SPOT_POINTS = 5;
+// An arrival: ON_TIME_POINTS on time; late, LATE_STEP_POINTS off for every five
+// minutes, up to LATE_MAX_POINTS, which is also the cost of not stopping at all.
+export const ON_TIME_POINTS = 15;
+export const LATE_STEP_POINTS = 5;
+export const LATE_MAX_POINTS = 25;
+// The combine standing at the depot itself.
+export const DEPOT_POINTS = 5;
+// The car work, which is what the trip is for. A car set out right earns
+// SPOT_POINTS, with MARK_POINTS more within MARK_FT of the industry's milepost
+// and FLYING_POINTS more when it was put there by a flying switch. One set out
+// wrong loses MISSPOT_POINTS. A waybilled car picked up earns PICKUP_POINTS.
+export const SPOT_POINTS = 25;
+export const MARK_POINTS = 10;
+export const MARK_FT = 5;
+export const FLYING_POINTS = 15;
+// An interchange car is spotted anywhere on the team track (T), the whole string
+// often in one move, so each earns less, with no extra for the mark or for rolling in.
+export const INTERCHANGE_POINTS = 10;
 export const MISSPOT_POINTS = 10;
+export const PICKUP_POINTS = 15;
+// A meet or a hold order carried out as it was written.
+export const ORDER_KEPT_POINTS = 25;
 // A car is correctly spotted within 20 feet of the industry's milepost.
 export const SPOT_FT = 20;
 // A car let roll in by itself (a flying switch) is spotted if it comes to rest

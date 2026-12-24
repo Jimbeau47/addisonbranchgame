@@ -4,14 +4,14 @@ import { createRutlandFreights } from "@/lib/rutlandFreights";
 // The Rutland's through freights going by on the main at Leicester Junction,
 // on the website (lib/rutlandFreights.js), run with the simulation at whatever
 // rate the crew has set. Returns their units on the rails.
-export default function useRutlandFreights({ runToken, startMinutes, clock, running, timeScale }) {
+export default function useRutlandFreights({ runToken, leg, startMinutes, clock, running, timeScale, engineMp }) {
   const ref = useRef(null);
   const live = useRef({});
-  live.current = { clock, running, timeScale };
+  live.current = { clock, running, timeScale, engineMp };
   const [units, setUnits] = useState([]);
 
   useEffect(() => {
-    ref.current = createRutlandFreights({ startMinutes });
+    ref.current = createRutlandFreights({ startMinutes, leg });
     setUnits([]);
   }, [runToken]);
 
@@ -26,7 +26,7 @@ export default function useRutlandFreights({ runToken, startMinutes, clock, runn
       const f = ref.current;
       const c = live.current;
       if (f && c.running) {
-        f.step(dt * c.timeScale, c.clock);
+        f.step(dt * c.timeScale, c.clock, c.engineMp);
         acc += dt;
         if (acc >= 0.05) {
           acc = 0;

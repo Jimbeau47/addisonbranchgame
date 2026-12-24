@@ -166,7 +166,8 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     // or broken, new orders put out. Answers a list of events:
     //   { kind: "pickup", order, at }       an order taken off the hook at `at`
     //   { kind: "issued", order, why }      a new order hung at the stations ahead
-    //   { kind: "breach", place, stationName, regular }  left the station against
+    // (`which` is "meet" or "hold", the order broken)
+    //   { kind: "breach", which, place, stationName, regular }  left the station against
     //                                       an order (a meet or a hold): set back at `place`
     //   { kind: "foul", place, stationName, extra, regular }  not where the order
     //                                       puts it when the extra came up: put at `place`
@@ -189,7 +190,7 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
       });
       if (holdWatch && !holdWatch.state.released) {
         const e = holdWatch.step({ clock, all: all || train, mph });
-        if (e?.kind === "breach") out.push({ kind: "breach", place: e.place, stationName: holdPlan.stationName, regular: holdPlan.regular });
+        if (e?.kind === "breach") out.push({ kind: "breach", which: "hold", place: e.place, stationName: holdPlan.stationName, regular: holdPlan.regular });
         else if (e?.kind === "released") {
           // A hold called off before its time is annulled by an order of its
           // own, handed up at the station, as every change to an order is.
@@ -229,8 +230,8 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
         }
       }
       const broke = current.picked && watch.step({ regular: { units: train, mph }, all: all || train, clock, extra });
-      if (broke === "breach") out.push({ kind: "breach", place: watch.placeFor(), stationName: plan.stationName, regular: plan.order.regular });
-      else if (broke === "foul") out.push({ kind: "foul", place: watch.placeFor(), stationName: plan.stationName, extra: plan.extraName, regular: plan.order.regular });
+      if (broke === "breach") out.push({ kind: "breach", which: "meet", place: watch.placeFor(), stationName: plan.stationName, regular: plan.order.regular });
+      else if (broke === "foul") out.push({ kind: "foul", which: "meet", place: watch.placeFor(), stationName: plan.stationName, extra: plan.extraName, regular: plan.order.regular });
       if (watch.watch.credit != null && !credited) {
         credited = true;
         // Only the delay past the timetable counts: a train in early would have
@@ -240,7 +241,7 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
         const from = Math.max(w.heldAt ?? clock, sched ?? -Infinity);
         const credit = Math.max(0, Math.round(clock - from));
         const order = credit > 0 ? runLate(credit, clock) : null;
-        out.push({ kind: "held", minutes: credit, order });
+        out.push({ kind: "held", minutes: credit, order, stationName: plan.stationName, extra: plan.extraName });
       }
       return out;
     }

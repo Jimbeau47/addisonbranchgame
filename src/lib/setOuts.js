@@ -36,7 +36,7 @@ export function judgeSetOuts(stationKey, cars, units) {
     if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
     const byTrack = judgedByTrack(c);
     if (byTrack) {
-      byTrackOut.push({ id: c.id, correct: byTrack(u), offFt: 0, flying: !!u.flying, cut: 1 });
+      byTrackOut.push({ id: c.id, correct: byTrack(u), offFt: 0, flying: !!u.flying, cut: 1, onT: true });
       continue;
     }
     const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);

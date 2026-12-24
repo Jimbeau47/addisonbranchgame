@@ -55,7 +55,12 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
     setHistory([]);
   }, []);
   const blowWhistle = useCallback((atMp, rate) => keeper.current.blowWhistle(atMp, rate), []);
-  const coupled = useCallback((speedMph) => keeper.current.coupled(speedMph), []);
+  const coupled = useCallback((speedMph, id) => keeper.current.coupled(speedMph, id), []);
+  const pickedUp = useCallback((list) => keeper.current.pickedUp(list), []);
+  const depot = useCallback((label) => keeper.current.depot(label), []);
+  const orderBroken = useCallback((which, loss, label) => keeper.current.orderBroken(which, loss, label), []);
+  const orderKept = useCallback((which, label) => keeper.current.orderKept(which, label), []);
+  const finish = useCallback((left) => keeper.current.finish(left), []);
   const spotted = useCallback((correct, what) => keeper.current.spotted(correct, what), []);
   const fine = useCallback((points, label, kind) => keeper.current.fine(points, label, kind), []);
   // The combine has come to a stand at a station's depot: the arrival.
@@ -64,5 +69,5 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const creditHeld = useCallback((minutes) => keeper.current.creditHeld(minutes), []);
   const excuse = useCallback((key) => keeper.current.excuse(key), []);
 
-  return { score, events, history, add, arrive, blowWhistle, coupled, spotted, fine, hasArrived, creditHeld, excuse, reset };
+  return { score, events, history, add, arrive, blowWhistle, coupled, pickedUp, depot, orderBroken, orderKept, finish, spotted, fine, hasArrived, creditHeld, excuse, reset };
 }

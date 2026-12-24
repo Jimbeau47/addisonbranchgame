@@ -7,12 +7,26 @@ import {
   BRIDGE_SPEED_LIMIT,
   BRIDGE_OVER_POINTS,
   ON_TIME_POINTS,
-  LATE_POINTS,
+  LATE_STEP_POINTS,
+  LATE_MAX_POINTS,
+  DEPOT_POINTS,
   SPOT_POINTS,
+  MARK_POINTS,
+  MARK_FT,
+  FLYING_POINTS,
+  PICKUP_POINTS,
+  ORDER_KEPT_POINTS,
+  UNDONE_POINTS,
+  INTERCHANGE_POINTS,
+  ATTACHED_POINTS,
   MISSPOT_POINTS,
   COUPLE_SPEED_LIMIT,
   SPEED_POINTS,
+  HELD_POINTS,
+  BRIDGE_POINTS,
   WHISTLE_POINTS,
+  WHISTLE_FINE,
+  WHISTLE_BONUS,
   ON_TIME_MINUTES,
   ROAD_CROSSINGS,
   whistlePostFor,
@@ -50,9 +64,20 @@ export function trainEnds(placed = []) {
 // Plain JavaScript with no React in it, so the web game (through useScoring) and
 // the Apple TV app (through tvos/core) keep the score by the very same rules.
 // `onEvent` hears every point event as it is paid: { id, points, label, mp,
-// clockMinutes, total }.
+// clockMinutes, total, offered }. `offered` is what a faultless crew would have
+// earned from everything judged so far, so a finished trip's score can be read
+// as a part of what that trip had to give, however many cars it was drawn.
 export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let score;
+  // The points offered so far; whether any have been lost; what has already been
+  // judged for pay this trip (each yard, run of line, crossing and car once);
+  // the orders broken; and whether a crossing has gone unwhistled.
+  let offered;
+  let lost;
+  let tried;
+  let brokenOrders;
+  let whistled;
+  let missedWhistle;
   let visit;
   let line;
   // A crossing of the covered bridge, while the engine is on it.
@@ -90,6 +115,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
   function reset() {
     score = START_SCORE;
+    offered = 0;
+    lost = false;
+    tried = new Set();
+    brokenOrders = new Set();
+    whistled = false;
+    missedWhistle = false;
     visit = null;
     bridge = null;
     line = { open: false, over: false, fromMp: 0 };
@@ -105,13 +136,25 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 
   // One point event, paid at once.
   // `kind` sorts the event for the trip's summary: arrive, whistle, yard, line,
-  // bridge, couple, spot, or other.
-  function add(points, label, kind = "other") {
+  // bridge, couple, spot, pickup, order, undone, rule or other. `worth` is what
+  // the thing judged would have earned done right.
+  function add(points, label, kind = "other", worth = Math.max(0, points)) {
     seq += 1;
     score += points;
-    const e = { id: seq, points, label, kind, mp: at.mp, clockMinutes: at.clockMinutes, total: score };
+    offered += worth;
+    if (points < 0) lost = true;
+    const e = { id: seq, points, label, kind, mp: at.mp, clockMinutes: at.clockMinutes, total: score, offered };
     if (onEvent) onEvent(e);
     return e;
+  }
+
+  // Something the crew does over and over: done right it is paid the first time
+  // only, done wrong it costs every time. `key` names it for the trip.
+  function judge(key, good, { worth, loss, yes, no, kind }) {
+    const first = !tried.has(key);
+    tried.add(key);
+    if (!good) add(-loss, no, kind, first ? worth : 0);
+    else if (first && worth) add(worth, yes, kind);
   }
 
   // Where and when the run is, for the events paid between readings.
@@ -129,10 +172,15 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     // Following a work extra that has gone by, the line is 20 mph (seg.limit).
     const lim = seg.limit || LINE_SPEED_LIMIT;
     const behind = lim < LINE_SPEED_LIMIT ? " behind the work extra" : "";
-    if (seg.over) add(-SPEED_POINTS, `Over ${lim} mph on the line${behind}${run}`, "line");
-    else if (seg.shoveOver) add(-SPEED_POINTS, `Over 20 mph shoving${run}`, "line");
-    else if (seg.shoved) add(SPEED_POINTS, `Held 20 mph shoving${run}`, "line");
-    else add(SPEED_POINTS, `Held ${lim} mph on the line${behind}${run}`, "line");
+    // Out of a yard and back into the same one is no run between stations.
+    const between = seg.fromKey !== toKey;
+    judge(`line:${[seg.fromKey, toKey].sort().join("|")}`, !seg.over && !seg.shoveOver, {
+      worth: between ? HELD_POINTS : 0,
+      loss: SPEED_POINTS,
+      yes: seg.shoved ? `Held 20 mph shoving${run}` : `Held ${lim} mph on the line${behind}${run}`,
+      no: seg.over ? `Over ${lim} mph on the line${behind}${run}` : `Over 20 mph shoving${run}`,
+      kind: "line"
+    });
   }
 
   // Passing a station's yard limit sign inward and back out: slow before it, then
@@ -153,8 +201,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
     const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
     const late = Math.round(effective - sched);
+    const cost = Math.min(LATE_MAX_POINTS, LATE_STEP_POINTS * Math.max(1, Math.floor((effective - sched) / 5)));
     if (effective - sched <= ON_TIME_MINUTES) add(ON_TIME_POINTS, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
-    else add(-LATE_POINTS, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive");
+    else add(-cost, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive", ON_TIME_POINTS);
   }
 
   function yards(key, mp, mph) {
@@ -165,12 +214,17 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     // caboose standing and take the cars out of the yard first (onto T at LJ).
     if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && prev.key !== destinationOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
       arrived.add(prev.key);
-      add(-LATE_POINTS, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive");
+      add(-LATE_MAX_POINTS, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive", ON_TIME_POINTS + DEPOT_POINTS);
     }
     if (prev && (!key || key !== prev.key)) {
       if (now() - prev.t > 2000) {
-        if (prev.over) add(-SPEED_POINTS, `Over 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
-        else add(SPEED_POINTS, `Held 15 mph in ${nameOf(prev.key)} yard limits`, "yard");
+        judge(`yard:${prev.key}`, !prev.over, {
+          worth: HELD_POINTS,
+          loss: SPEED_POINTS,
+          yes: `Held 15 mph in ${nameOf(prev.key)} yard limits`,
+          no: `Over 15 mph in ${nameOf(prev.key)} yard limits`,
+          kind: "yard"
+        });
       }
       visit = null;
     }
@@ -186,7 +240,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // backing — passes over it, either way, as often as the work takes it back and
   // forth over the road: a whistle blown anywhere from 50 yards short of
   // the W board right up to the road — the whole approach a crew sounds it over —
-  // governing that approach earns the points, none loses them. Time plays
+  // governing that approach earns the points (once for each crossing on a trip),
+  // none loses them. Time plays
   // no part — a slow approach, a stop or a pause between the board and the road
   // is still the same approach.
   // `engineMp` is where the engine itself stands: a crossing judged one way is
@@ -242,8 +297,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
             typeof b.end === "number" &&
             (crossing - b.end) * dir >= 0
         );
-      if (blown) add(WHISTLE_POINTS, `Whistled for crossing (MP ${crossing.toFixed(2)})`, "whistle");
-      else add(-WHISTLE_POINTS, `No whistle for crossing (MP ${crossing.toFixed(2)})`, "whistle");
+      const place = `crossing (MP ${crossing.toFixed(2)})`;
+      if (blown) whistled = true;
+      // The first one missed also loses the trip's bonus, which was on offer.
+      if (!blown && !missedWhistle) offered += WHISTLE_BONUS;
+      if (!blown) missedWhistle = true;
+      judge(`crossing:${crossing}`, blown, { worth: WHISTLE_POINTS, loss: WHISTLE_FINE, yes: `Whistled for ${place}`, no: `No whistle for ${place}`, kind: "whistle" });
     });
   }
 
@@ -253,8 +312,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (on && !bridge) bridge = { over: false };
     if (on && Math.abs(mph) > BRIDGE_SPEED_LIMIT) bridge.over = true;
     if (!on && bridge) {
-      if (bridge.over) add(-BRIDGE_OVER_POINTS, "Over 10 mph on the covered bridge", "bridge");
-      else add(SPEED_POINTS, "Held 10 mph on the covered bridge", "bridge");
+      judge("bridge", !bridge.over, {
+        worth: BRIDGE_POINTS,
+        loss: BRIDGE_OVER_POINTS,
+        yes: "Held 10 mph on the covered bridge",
+        no: "Over 10 mph on the covered bridge",
+        kind: "bridge"
+      });
       bridge = null;
     }
   }
@@ -342,25 +406,73 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       const mp = lastEnds ? leadOf(atMp, lastDir) : atMp;
       whistle.blows.push({ mp, until: now() + (WHISTLE_SECONDS * 1000) / (rate || 1), end: null });
     },
-    // A drawbar closing, at the speed the move was making as it came up to the car.
-    coupled(speedMph) {
+    // A drawbar closing, at the speed the move was making as it came up to the
+    // car `id`. A gentle one is paid once for each car on a trip.
+    coupled(speedMph, id = "car") {
       const at = Math.max(1, Math.round(Math.abs(speedMph)));
-      if (Math.abs(speedMph) <= COUPLE_SPEED_LIMIT) add(SPEED_POINTS, `Coupled at ${at} mph`, "couple");
-      else add(-SPEED_POINTS, `Coupled too hard, ${at} mph`, "couple");
+      judge(`couple:${id}`, Math.abs(speedMph) <= COUPLE_SPEED_LIMIT, {
+        worth: HELD_POINTS,
+        loss: SPEED_POINTS,
+        yes: `Coupled at ${at} mph`,
+        no: `Coupled too hard, ${at} mph`,
+        kind: "couple"
+      });
+    },
+    // Waybilled cars lifted from the industries they were waiting at.
+    pickedUp(list = []) {
+      list.forEach((c) => {
+        if (tried.has(`pickup:${c.id}`)) return;
+        tried.add(`pickup:${c.id}`);
+        add(PICKUP_POINTS, `${c.car} picked up${c.industry ? ` at ${c.industry}` : ""}`, "pickup");
+      });
+    },
+    // The combine (or the caboose) standing at a depot.
+    depot(label) {
+      add(DEPOT_POINTS, label, "depot");
+    },
+    // A train order for a meet or a hold: broken it costs `loss` every time;
+    // carried out without once being broken it earns its points.
+    orderBroken(which, loss, label) {
+      const first = !brokenOrders.has(which);
+      brokenOrders.add(which);
+      add(-Math.abs(loss), label, "order", first ? ORDER_KEPT_POINTS : 0);
+    },
+    orderKept(which, label) {
+      if (brokenOrders.has(which) || tried.has(`order:${which}`)) return;
+      tried.add(`order:${which}`);
+      add(ORDER_KEPT_POINTS, label, "order");
+    },
+    // The trip is over: the work left undone is charged, and the whistle bonus
+    // paid if no crossing was missed. `undone` and `attached` are the yard's own
+    // lists. Returns { score, percent, perfect }.
+    finish({ undone = [], attached = [] } = {}) {
+      undone.forEach((u) => add(-UNDONE_POINTS, `${u.car} ${u.why}`, "undone", (u.onT ? INTERCHANGE_POINTS : SPOT_POINTS + MARK_POINTS) + (u.waiting ? PICKUP_POINTS : 0)));
+      attached.forEach((u) => add(-ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
+      if (whistled && !missedWhistle) add(WHISTLE_BONUS, "Whistled for every crossing on the trip", "bonus");
+      return { score, percent: percentOf(score, offered), perfect: !lost };
     },
     // A car set out at its industry, right on the spot or off it.
     // A fine for a rule broken in the yard work: `kind` sorts it for the summary.
     fine(points, label, kind = "rule") {
       add(-Math.abs(points), label, kind);
     },
-    // `what` names the car and where it went: { car, industry, offFt, flying, cut }.
+    // `what` names the car and where it went: { car, industry, offFt, flying, cut,
+    // onT }, `onT` for a car spotted by its track and not by a milepost.
     spotted(correct, what = {}) {
       const car = what.car ? `${what.car} ` : "Car ";
       const where = what.industry ? ` at ${what.industry}` : "";
       const off = what.offFt != null && Number.isFinite(what.offFt) ? `, ${Math.round(what.offFt)} ft off` : "";
       const how = what.flying ? " (flying switch)" : what.cut > 1 ? ` (cut of ${what.cut})` : "";
-      if (correct) add(SPOT_POINTS, `${car}spotted${where}${how}`, "spot");
-      else add(-MISSPOT_POINTS, `${car}misspotted${where}${off}${how}`, "spot");
+      const worth = what.onT ? INTERCHANGE_POINTS : SPOT_POINTS + MARK_POINTS;
+      if (!correct) {
+        add(-MISSPOT_POINTS, `${car}misspotted${where}${off}${how}`, "spot", worth);
+        return;
+      }
+      // On the mark: within a few feet of the milepost itself.
+      const mark = !what.onT && Number.isFinite(what.offFt) && what.offFt <= MARK_FT;
+      const points = what.onT ? INTERCHANGE_POINTS : SPOT_POINTS + (mark ? MARK_POINTS : 0) + (what.flying ? FLYING_POINTS : 0);
+      // A flying switch is a chance taken: its extra is over and above what is offered.
+      add(points, `${car}spotted${where}${mark ? ", on the mark" : what.onT ? "" : off}${how}`, "spot", worth);
     },
     // The train was held this many minutes for the work extra.
     creditHeld(minutes) {
@@ -381,6 +493,12 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   };
 }
 
+// A score as a percentage of what was offered, the opening 100 left out of it.
+export function percentOf(score, offered) {
+  if (!(offered > 0)) return null;
+  return Math.max(0, Math.min(100, Math.round((100 * (score - START_SCORE)) / offered)));
+}
+
 // The trip in a few lines, for the top of the final scorecard: how each kind
 // of work went. `history` is the leg's point events.
 export function scoreSummary(history = []) {
@@ -390,9 +508,15 @@ export function scoreSummary(history = []) {
     const n = count(kind, false);
     return y + n ? `${y} ${yes}${n ? `, ${n} ${no}` : ""}` : null;
   };
+  const last = history[history.length - 1];
+  // (cards kept from before the points were counted this way have no percentage)
+  const percent = last ? percentOf(last.total, last.offered) : null;
   return [
+    ["Of the points possible", percent == null ? null : `${percent}%`],
     ["Cars spotted", part("spot", "right", "wrong")],
+    ["Cars picked up", count("pickup", true) ? String(count("pickup", true)) : null],
     ["Arrivals", part("arrive", "on time", "late")],
+    ["Train orders", part("order", "carried out", "broken")],
     ["Crossings", part("whistle", "whistled", "missed")],
     ["Couplings", part("couple", "gentle", "too hard")],
     ["Yard limits", part("yard", "held", "over")],

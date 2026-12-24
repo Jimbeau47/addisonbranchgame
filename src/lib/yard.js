@@ -155,6 +155,10 @@ export function createYard({ events = () => {} } = {}) {
     const rest = trainOrder.filter((x) => !made.includes(x));
     trainOrder = aheadOfEngine ? [...made].reverse().concat(rest) : [...rest, ...made];
     const picked = new Set(string.map((u) => u.waybill).filter(Boolean));
+    // Cars lifted from the industries they were waiting at, billed to move this trip.
+    const pickups = cars
+      .filter((c) => picked.has(c.id) && c.status === "waiting" && !c.unloading && (!c.direction || c.direction === direction))
+      .map((c) => ({ id: c.id, car: carName(c), industry: c.originIndustry || null }));
     cars = cars.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c));
     rev += 1;
     events({
@@ -163,6 +167,7 @@ export function createYard({ events = () => {} } = {}) {
       closing,
       cars: string.length,
       waybills: [...picked],
+      pickups,
       type: string[0].type,
       speed: now - approach.t < 3 ? approach.v : 0
     });
@@ -251,7 +256,7 @@ export function createYard({ events = () => {} } = {}) {
         kind: "setOut",
         id: j.id,
         correct: j.correct,
-        what: { car: c ? carName(c) : null, industry: c?.destIndustry || null, offFt: j.offFt, flying: j.flying, cut: j.cut }
+        what: { car: c ? carName(c) : null, industry: c?.destIndustry || null, offFt: j.offFt, flying: j.flying, cut: j.cut, onT: !!j.onT }
       });
     });
     if (done.size) {
@@ -272,6 +277,8 @@ export function createYard({ events = () => {} } = {}) {
       .map((c) => ({
         id: c.id,
         car: carName(c),
+        waiting: c.status === "waiting",
+        onT: c.destIndustry === INTERCHANGE,
         why:
           c.status === "waiting"
             ? `never picked up at ${STATIONS[c.location]?.name || c.location}`

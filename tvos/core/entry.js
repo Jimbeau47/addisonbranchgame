@@ -15,7 +15,7 @@ import { rankForTrips } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds, UNDONE_POINTS, SWITCHING_FINE, ATTACHED_POINTS, runOutFine } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, runOutFine } from "@/data/scoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
@@ -65,7 +65,8 @@ const yard = createYard({
       ranOut(e.hit);
       cutBang = true;
     }
-    if (e.kind === "couple" && e.closing) keeper.coupled(e.speed);
+    if (e.kind === "couple" && e.closing) keeper.coupled(e.speed, e.id);
+    if (e.kind === "couple") keeper.pickedUp(e.pickups);
     if (e.kind === "setOut") keeper.spotted(e.correct, e.what);
     // A flying switch (a cut made under way) is the exception to both rules.
     if (e.kind === "cut" && e.spots > 0 && !e.underWay) {
@@ -144,7 +145,7 @@ export function init(startMp, startLeg = "west") {
   trip = null;
   lastMp = null;
   clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
-  freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock });
+  freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock, leg });
   departed = false;
   jumped.clear();
   rate = 1;
@@ -276,7 +277,7 @@ export function step(dt, throttle, brake, reverser) {
   if (moving && lastCard && !trip) lastCard = null;
   if (departed && !trip) {
     clock += span / 60;
-    if (freights) freights.step(span, clock);
+    if (freights) freights.step(span, clock, branchMpOf(sim.track, sim.mp));
     if (work) {
       const train = yard.placed.filter((u) => u.attached);
       const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) }, dt);
@@ -300,7 +301,7 @@ export function step(dt, throttle, brake, reverser) {
     for (const s of passengerSpots(yard.placed, yard.direction, paidDepots, sim.v)) {
       paidDepots.add(s.key);
       keeper.arrive(s.key, clock);
-      keeper.add(5, `${s.label} spotted at ${s.name}`);
+      keeper.depot(`${s.label} spotted at ${s.name}`);
     }
   }
   const events = fresh;
@@ -407,14 +408,15 @@ function watchOrder(prev, mp) {
       const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
       notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
     } else if (e.kind === "breach") {
-      keeper.add(ORDER_PENALTY, `Left ${e.stationName} against train order`);
+      keeper.orderBroken(e.which, ORDER_PENALTY, `Left ${e.stationName} against train order`);
       putTrainAt(e.place);
       notes.push(`Against the order: ${ORDER_PENALTY}. No. ${e.regular} is set back at ${e.stationName} to hold as the order says.`);
     } else if (e.kind === "foul") {
-      keeper.add(ORDER_PENALTY, `Not where the order puts No. ${e.regular} at ${e.stationName} when ${e.extra} arrived`);
+      keeper.orderBroken(e.which, ORDER_PENALTY, `Not where the order puts No. ${e.regular} at ${e.stationName} when ${e.extra} arrived`);
       putTrainAt(e.place);
       notes.push(`Against the order: ${ORDER_PENALTY}. ${e.extra} has arrived at ${e.stationName}. No. ${e.regular} is put where the order says it must stand.`);
     } else if (e.kind === "holdDone") {
+      keeper.orderKept("hold", `Held at ${STATIONS[e.order.stationKey]?.name || ""} as ordered`);
       if (e.minutes > 0) keeper.creditHeld(e.minutes);
       if (e.annul) {
         file(e.annul);
@@ -425,9 +427,10 @@ function watchOrder(prev, mp) {
         (e.early ? `Train order No. ${e.annul?.no ?? ""}: order No. ${e.order.no} annulled, proceed from ${at}.` : `Order No. ${e.order.no}: the hold at ${at} is over.`) +
           (e.minutes > 0 ? ` ${e.minutes} min held is allowed on your later arrivals.` : "")
       );
-    } else if (e.kind === "held" && e.minutes > 0) {
-      keeper.creditHeld(e.minutes);
-      if (e.order) {
+    } else if (e.kind === "held") {
+      keeper.orderKept("meet", `Met ${e.extra} at ${e.stationName} as ordered`);
+      if (e.minutes > 0) keeper.creditHeld(e.minutes);
+      if (e.minutes > 0 && e.order) {
         file(e.order);
         notes.push(`Train order No. ${e.order.no}: ${e.order.lines[0]} Your new times are in the order book.`);
       }
@@ -455,12 +458,11 @@ export function testWork(seed) {
 // of the line is a station too, so what was set out there counts first.
 function finish() {
   yard.lookOver(yard.stationKey);
-  yard.unfinished().forEach((u) => keeper.fine(UNDONE_POINTS, `${u.car} ${u.why}`, "undone"));
-  yard.leftAttached().forEach((u) => keeper.fine(ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
+  const { score, percent, perfect } = keeper.finish({ undone: yard.unfinished(), attached: yard.leftAttached() });
   const ends = legEnds(leg);
-  trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score: keeper.score, clock: formatClock(clock) };
+  trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score, percent, clock: formatClock(clock) };
   // A perfect game: not one point lost on the whole trip.
-  trip.perfect = history.every((e) => e.points >= 0);
+  trip.perfect = perfect;
   trip.card = scorecard();
   // Where every car came to rest, for the scorecard's station pictures.
   trip.card.ends = tripEndStock(yard.everything(), yard.cars.filter((c) => c.unloading || !c.direction || c.direction === leg));
@@ -475,19 +477,15 @@ export function tripReport() {
   return trip;
 }
 
-// The crew closes the logbook: the next leg opens at 100, running the other way.
+// The crew closes the logbook: the next leg opens at 100, running the other way,
+// everything made up afresh as when the game is opened: the train at the end of
+// the line it sets out from, the switches, the dispatcher's plan, and the clock
+// at that train's own leaving time.
 export function nextLeg() {
   if (!trip) return leg;
-  leg = trip.dir === "west" ? "east" : "west";
-  lastCard = { ...trip.card, finished: true };
-  trip = null;
-  // The train is made up afresh for the new leg, as the web game makes it up:
-  // the rear of the caboose at the end of the line it sets out from.
-  makeUp(0);
-  keeper.reset();
-  history = [];
-  jumped.clear();
-  planWork();
+  const card = { ...trip.card, finished: true };
+  init(0, trip.dir === "west" ? "east" : "west");
+  lastCard = card;
   return leg;
 }
 

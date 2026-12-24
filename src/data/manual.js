@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.12";
-export const MANUAL_REVISED = "22 December 2026";
+export const MANUAL_RELEASE = "1.13";
+export const MANUAL_REVISED = "23 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.13",
+    date: "23 December 2026",
+    note:
+      "The scoring is weighted toward the car work: 25 points for a car spotted at its industry, 10 for an interchange car on the team track, 10 more within 5 feet of the milepost, 15 more by a flying switch, 15 for a pickup, and 25 for a meet or hold order carried out. Whistles, speeds and gentle couplings earn less and are paid once for each crossing, yard, run and car, with 50 points at the end of a trip on which no crossing was missed. Late arrivals cost 5 points for every five minutes, up to 25. The scorecard gives the score as a percentage of the points possible, and promotion goes by it. Rutland freights are timed to pass while the crew is at Leicester Junction. The clock is set to the train's own leaving time at the start of every trip."
+  },
   {
     release: "1.12",
     date: "22 December 2026",
@@ -139,7 +145,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Position is not chosen. It is earned in service credits, trip by trip: 1 for each trip finished, 1 more for a score of 250 or better, and 5 more for a Perfect Game (not a point lost all trip). A new hand starts at the bottom of the ladder and works up."
+              "Position is not chosen. It is earned in service credits, trip by trip: 1 for each trip finished, 1 more for 75 percent or better of the points possible, and 5 more for a Perfect Game (not a point lost all trip). A new hand starts at the bottom of the ladder and works up."
           },
           {
             t: "table",
@@ -264,7 +270,7 @@ export const MANUAL_PARTS = [
               "Sound the whistle between the W board and the road crossing it guards. Every pass over a crossing is judged, forward or backing, as often as the work takes the train back and forth over the road: each pass needs its own whistle. The pass is made by the leading end of the train, and a pass counts again once the train has backed clear of the road.",
               "The Shoreham covered bridge is 10 mph, with a 10 board on the engineer's side short of it each way. Over 10 on the bridge costs 25 points.",
               "A coupling must be made at 5 mph or less.",
-              "Each limit kept earns 10 points and each one broken loses 10 (25 on the covered bridge): once for every pass through a yard, every run of line between yards, every crossing of the bridge and every coupling."
+              "Each limit kept earns 5 points (10 on the covered bridge), paid once on a trip for each yard, each run of line between stations, the bridge, and each car coupled to. Each one broken loses 10 (25 on the covered bridge) every time."
             ]
           }
         ]
@@ -446,11 +452,11 @@ export const MANUAL_PARTS = [
             items: [
               "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
-              "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out, +5 if it stands within 20 feet of its industry's milepost and −10 otherwise. Until then you can couple back on and move it.",
+              "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out, +25 if it stands within 20 feet of its industry's milepost, 10 more if it is within 5 feet, and −10 otherwise. An interchange car spotted on the team track at Leicester Junction earns 10. A waybilled car picked up earns 15 when it is coupled on. Until then you can couple back on and move it.",
               "Switch with the combine and caboose left standing on the main: spotting a car while either is still on the engine's train costs 25 points, unless the car goes in by a flying switch.",
               "At the end of the trip, every car whose work is not done (never picked up, still on the train, or left anywhere but its destination) costs 25 points.",
               "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
-              "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost.",
+              "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost, and earns 15 points more than an ordinary spot.",
               "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
               "A car left at the wrong station is not delivered; it has to be picked up again.",
               "A car already standing at an industry that is not waybilled to move this game carries no waybill of yours: it stays put. The cars billed to that industry join it and make one cut with it, and they are correctly spotted when the middle of the whole cut stands within 20 feet of the industry's milepost (or when the standing car is still within 20 feet of it). Such a car may be found (the draw at the start of the trip decides) at the Leicester Junction coal shed, Orwell Feed, and the Hough's Crossing creamery and coal shed, which each have room to unload just one car: it is still being unloaded."
@@ -584,7 +590,8 @@ export const MANUAL_PARTS = [
               "Orders are picked up off the hook as the engine passes a station where one is in effect, on the main, a siding or a spur, and the order book opens by itself to show it. An order cannot be read before it is picked up.",
               "Now and then the dispatcher holds you at a station with a hold order: a section gang at work, cattle on the track, a passenger on the way. It hangs at that station and holds you until the time it names, or six real minutes from its reading, whichever comes first; then the dispatcher lets you go. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on your later arrivals.",
               "Orders are fluid. If the meet can no longer be kept as ordered (you have gone by the meeting station without the order, cannot get there by the time named, or your train is too long for the track named), the dispatcher annuls it and hangs a new order at the next station ahead.",
-              "Once the meet is made, the time you were held past the timetable is given to you as a run-late order, with your new time at every station still ahead. Arrivals are scored against those times."
+              "Once the meet is made, the time you were held past the timetable is given to you as a run-late order, with your new time at every station still ahead. Arrivals are scored against those times.",
+              "A meet order or a hold order carried out without once being broken earns 25 points."
             ]
           },
           {
@@ -601,7 +608,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +5, and a late one costs 10."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +15, and a late one costs 5 for every full five minutes, up to 25. Leaving without the combine having stood at the station costs 25."
           },
           {
             t: "ul",
@@ -645,7 +652,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top; its Print or save button prints it or saves it as a PDF. Every finished trip's scorecard is kept under Past scorecards in the Documents list, newest first: on the website in that browser, on the Apple TV on that set. Pick a trip to read its card again, print it or save it."
+              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top that gives the score as a percentage of the points possible on that trip; its Print or save button prints it or saves it as a PDF. Every finished trip's scorecard is kept under Past scorecards in the Documents list, newest first: on the website in that browser, on the Apple TV on that set. Pick a trip to read its card again, print it or save it."
           }
         ]
       }
