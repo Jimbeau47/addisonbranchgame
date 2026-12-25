@@ -5,7 +5,7 @@
 // at, and the lineside timber — then carried into a local frame whose origin is
 // the engine, so the camera can be driven straight off the route itself.
 import { trackPointAt } from "@/data/routeCoords";
-import { ROAD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, LAKE_END_MP, shownYardBoard } from "@/data/branchLandmarks";
+import { ROAD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, LAKE_END_MP, shownYardBoard, yardBoardSide } from "@/data/branchLandmarks";
 
 const FT_PER_DEG = 364000;
 const SAMPLE_FT = 10;
@@ -71,6 +71,23 @@ export function whistleBoard(p, dir) {
   return { kind: "sign", x: p.x, y: p.y - 0.83, w: 0.6, d: 1.65, h: 10.5, facing: dir > 0 ? 1 : -1 };
 }
 
+// A yard limit board: its post, and the two-armed board on it, facing the trains
+// coming into the yard.
+export function yardLimitBoard(p, dir) {
+  return [
+    { kind: "post", x: p.x, y: p.y - 0.5, w: 0.9, d: 0.9, h: 8.4 },
+    { kind: "yardsign", x: p.x + (dir > 0 ? 1 : -1), y: p.y - 2.45, w: 0.75, d: 4.8, h: 3.6, z0: 4.4, facing: dir > 0 ? 1 : -1 }
+  ];
+}
+
+// A speed board ("25", "10", "15 AHEAD") on its post, facing the trains it governs.
+export function speedLimitBoard(p, dir, text) {
+  return [
+    { kind: "post", x: p.x, y: p.y - 0.3, w: 0.6, d: 0.6, h: 9 },
+    { kind: "speedsign", text, x: p.x + (dir > 0 ? 1 : -1), y: p.y - 1.6, w: 0.5, d: 3.2, h: 3.8, z0: 5, facing: dir > 0 ? 1 : -1 }
+  ];
+}
+
 export function buildLineWorld(anchorMp) {
   const frame = frameAt(anchorMp);
   const lo = anchorMp - SPAN_MP;
@@ -110,10 +127,12 @@ export function buildLineWorld(anchorMp) {
     buildings.push(whistleBoard(at(frame, post.mp, post.dir > 0 ? -19 : 19), post.dir));
   });
   YARD_LIMITS.filter(shownYardBoard).forEach((post) => {
-    const p = at(frame, post.mp, -21);
-    buildings.push({ kind: "post", x: p.x, y: p.y - 0.5, w: 0.9, d: 0.9, h: 8.4 });
-    buildings.push({ kind: "yardsign", x: p.x + 0.45, y: p.y - 2.45, w: 0.75, d: 4.8, h: 3.6, z0: 4.4 });
+    // On the right of the trains coming in.
+    const side = yardBoardSide(post);
+    buildings.push(...yardLimitBoard(at(frame, post.mp, 21 * side), -side));
   });
+  // The speed boards, on the right of the trains they govern.
+  SPEED_SIGNS.forEach((s) => buildings.push(...speedLimitBoard(at(frame, s.mp, s.dir > 0 ? -19 : 19), s.dir, s.text)));
   // Segment 6 (MP 11.2 - 13.5): Larrabees Point approach, Creamery, Depot, Bumper, and Timber Pier
   const lpCreamery = at(frame, 13.36, -28);
   buildings.push({ kind: "creamery", style: "larrabees", x: lpCreamery.x, y: lpCreamery.y - 14, w: 54, d: 28, h: 28 });

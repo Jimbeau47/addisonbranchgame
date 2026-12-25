@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.16";
+export const MANUAL_RELEASE = "1.17";
 export const MANUAL_REVISED = "24 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.17",
+    date: "25 December 2026",
+    note:
+      "Yard limits begin and end 0.1 mile beyond a station's outermost track instead of 0.05: the YARD LIMIT board on the right of trains coming in, the 25 board on the right of trains going out, and the points for holding 15 mph paid there. The 15 MPH AHEAD board stays 0.15 mile out. The website's cab views now show the speed boards too. On the Apple TV a trigger on the pad no longer changes the view after a pause."
+  },
   {
     release: "1.16",
     date: "24 December 2026",
@@ -279,10 +285,10 @@ export const MANUAL_PARTS = [
           {
             t: "ul",
             items: [
-              "Every station has a YARD LIMIT board 0.05 mile out beyond its outermost track at each end: its last switch, or the end of a spur that runs on past it (at Hough's Crossing the board stands beyond the end of the creamery spur). The whole yard lies between its two boards, and between them the limit is 15 mph.",
-              "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
+              "Every station has a YARD LIMIT board 0.1 mile out beyond its outermost track at each end: its last switch, or the end of a spur that runs on past it (at Hough's Crossing the board stands beyond the end of the creamery spur). It is on the right of the trains coming in. (Shoreham's west board is a little nearer, just short of the covered bridge.) The whole yard lies between its two boards, and between them the limit is 15 mph.",
+              "A 15 MPH AHEAD board stands 0.15 mile out, on the right of the trains coming in, to warn you of the yard limit to come.",
               "A yard's limit holds from the moment the engine reaches the first YARD LIMIT board until it reaches the board at the far end, where the points for holding 15 mph are paid. When shoving, the foremost car counts in place of the engine.",
-              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard, at the same milepost as the YARD LIMIT board and across the track from it. (Leaving Shoreham westbound a 10 board stands there instead, for the covered bridge, and the 25 is just past the bridge.) Shoving cars ahead of the engine, the limit on the line is 20 mph.",
+              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard, at the same milepost as the YARD LIMIT board and across the track from it. (Leaving Shoreham westbound a 10 board comes first, inside the yard, for the covered bridge, and the 25 is just past the bridge.) Shoving cars ahead of the engine, the limit on the line is 20 mph.",
               "Once an Extra has passed your train, you are held to 20 mph on the line behind it, to keep clear of it, unless your train order says you need not hold 20 mph behind it.",
               "Whistle posts (W) stand 900 ft before the crossing. Begin the whistle between 50 yards short of the post and 100 ft past it; the signal (long, long, short, long) counts only if it has sounded right through before the train reaches the road. Begun at the post at 25 mph it just finishes; begun 100 ft late it is still sounding at the road. A post that would fall inside a yard stands just outside that yard. Whistle posts stand only outside yard limits. A road crossing inside a yard is guarded by a crewman and needs no whistle, unless its crossing lies within 0.15 mile of the yard limit on the approach; then a post stands outside the yard and the whistle is judged as anywhere else.",
               "Sound the whistle between the W board and the road crossing it guards. Every pass over a crossing is judged, forward or backing, as often as the work takes the train back and forth over the road: each pass needs its own whistle. The pass is made by the leading end of the train, and a pass counts again once the train has backed clear of the road.",

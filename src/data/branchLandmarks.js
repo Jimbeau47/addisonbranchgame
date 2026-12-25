@@ -42,16 +42,17 @@ export const ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 // A whistle post stands 900 ft ahead of the crossing it guards, on the approach:
 // room for the whole crossing signal at line speed when it is begun at the
 // board, but not when it is begun 100 ft past it. (Which
-// crossings inside a yard need one at all is still read from 0.15 mi out.) A yard limit sign stands 0.05 mi out beyond the first switch at each
+// crossings inside a yard need one at all is still read from 0.15 mi out.) A yard limit sign stands 0.1 mi out beyond the first switch at each
 // end of a station, and a "15 MPH AHEAD" sign 0.15 mi out, warning the engineer
 // of the yard limit to come.
 export const WHISTLE_POST_OFFSET_MP = 900 / 5280;
 const WHISTLE_NEED_MP = 0.15;
-export const YARD_LIMIT_OFFSET_MP = 0.05;
+export const YARD_LIMIT_OFFSET_MP = 0.1;
 export const SLOW_AHEAD_OFFSET_MP = 0.15;
 // A whistle post that would fall among a station's switches is set back this far
 // outside the last switch on the approach, so no board stands in the yard itself.
 const POST_SWITCH_CLEAR_MP = 100 / 5280;
+const BOARD_GAP_MP = 40 / 5280;
 
 // The Lemon Fair River comes down onto the south side of the line at 4.7, passes
 // under it at the covered bridge, runs along the north side to 6.5, then turns
@@ -127,9 +128,14 @@ export const yardBoardSide = (y) => (y.mp > STATIONS[y.station].mp ? 1 : -1);
 // switches, so the whole yard lies between them and no sign stands in it.
 // None stands in a road, and none past the bumper at the lake: the end of the
 // rails closes that yard.
+// Nor on the covered bridge: Shoreham's west sign would fall on it, and is set
+// just short of it on the yard's side.
+const BRIDGE_CLEAR_MP = 40 / 5280;
+const offBridge = (mp) =>
+  mp > LEMON_FAIR.bridgeFrom - BRIDGE_CLEAR_MP && mp < LEMON_FAIR.bridgeTo + BRIDGE_CLEAR_MP ? LEMON_FAIR.bridgeFrom - BRIDGE_CLEAR_MP : mp;
 export const YARD_LIMITS = YARD_SPANS.flatMap((s) => [
-  { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3) },
-  { station: s.key, name: STATIONS[s.key].name, mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3) }
+  { station: s.key, name: STATIONS[s.key].name, mp: offBridge(clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3)) },
+  { station: s.key, name: STATIONS[s.key].name, mp: offBridge(clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)) }
 ]).filter((y) => y.mp < LAKE_END_MP - 0.02);
 // Leicester Junction's east board would stand on the team track itself, where the
 // branch runs into the wye; every rail beyond it lies inside the junction's yard
@@ -206,6 +212,9 @@ function postAhead(crossingMp, dir) {
       : (dir > 0 ? yard.hi : yard.lo) + dir * POST_SWITCH_CLEAR_MP;
   }
   mp = clearOfRoads(mp, -dir);
+  // Nor on top of the boards at a yard limit: it is set 40 ft out from them.
+  const limit = YARD_LIMITS.find((y) => Math.abs(y.mp - mp) < BOARD_GAP_MP);
+  if (limit) mp = limit.mp + (limit.mp > STATIONS[limit.station].mp ? 1 : -1) * BOARD_GAP_MP;
   return Math.max(0, Math.min(LAKE_END_MP, mp));
 }
 

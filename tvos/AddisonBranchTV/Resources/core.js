@@ -1689,9 +1689,10 @@ var AB = (function(exports) {
 	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
 	var WHISTLE_POST_OFFSET_MP = 900 / 5280;
 	var WHISTLE_NEED_MP = .15;
-	var YARD_LIMIT_OFFSET_MP = .05;
+	var YARD_LIMIT_OFFSET_MP = .1;
 	var SLOW_AHEAD_OFFSET_MP = .15;
 	var POST_SWITCH_CLEAR_MP = 100 / 5280;
+	var BOARD_GAP_MP = 40 / 5280;
 	var LEMON_FAIR = {
 		southFrom: 4.7,
 		bridgeFrom: 5.9543,
@@ -1728,14 +1729,16 @@ var AB = (function(exports) {
 		});
 		return out;
 	}
+	var BRIDGE_CLEAR_MP = 40 / 5280;
+	var offBridge = (mp) => mp > LEMON_FAIR.bridgeFrom - BRIDGE_CLEAR_MP && mp < LEMON_FAIR.bridgeTo + BRIDGE_CLEAR_MP ? LEMON_FAIR.bridgeFrom - BRIDGE_CLEAR_MP : mp;
 	var YARD_LIMITS = YARD_SPANS.flatMap((s) => [{
 		station: s.key,
 		name: STATIONS[s.key].name,
-		mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3)
+		mp: offBridge(clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3))
 	}, {
 		station: s.key,
 		name: STATIONS[s.key].name,
-		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
+		mp: offBridge(clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3))
 	}]).filter((y) => y.mp < 13.48);
 	var YARD_LIMIT_SPANS = (() => {
 		const byStation = /* @__PURE__ */ new Map();
@@ -1780,6 +1783,8 @@ var AB = (function(exports) {
 		const yard = spanAt(mp);
 		if (yard) mp = crossingMp > yard.lo && crossingMp < yard.hi ? (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP : (dir > 0 ? yard.hi : yard.lo) + dir * POST_SWITCH_CLEAR_MP;
 		mp = clearOfRoads(mp, -dir);
+		const limit = YARD_LIMITS.find((y) => Math.abs(y.mp - mp) < BOARD_GAP_MP);
+		if (limit) mp = limit.mp + (limit.mp > STATIONS[limit.station].mp ? 1 : -1) * BOARD_GAP_MP;
 		return Math.max(0, Math.min(LAKE_END_MP, mp));
 	}
 	function needsWhistle(crossingMp, dir) {
@@ -7476,7 +7481,7 @@ var AB = (function(exports) {
 		["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
 		["Flying switch", "A car cut loose while moving, which rolls in on its own after the switch is thrown behind the engine. It is correctly spotted if it comes to rest +/- 50' of its industry MP."],
 		["Shoving", "Running with cars ahead of the engine."],
-		["In yard limits", "A train is held to the yard's speed from the moment its leading end (the engine, or the foremost car when shoving) reaches the first yard limit board until it reaches the board at the far end. The 25 board for trains leaving the yard stands there, across the track from the yard limit board, and the points for holding 15 mph are paid there. (Leaving Shoreham westbound a 10 board stands there instead, for the covered bridge.)"],
+		["In yard limits", "A train is held to the yard's speed from the moment its leading end (the engine, or the foremost car when shoving) reaches the first yard limit board until it reaches the board at the far end. The yard limit boards stand 0.1 mile beyond the outermost track at each end, on the right of trains coming in. The 25 board for trains leaving the yard stands there, on their right, and the points for holding 15 mph are paid there. (Leaving Shoreham westbound a 10 board comes first, for the covered bridge.)"],
 		["Train order", "A Form 19 from the dispatcher, picked up off a station's hook as the engine passes the station, on any track. It cannot be read until it is picked up, and it takes precedence over the waybills."],
 		["Hold order", "A train order holding the train at a station until a stated time, for the line's own reasons. It is hung at that station, and it can hold the train no more than six real minutes from the time it is read."],
 		["Run-late order", "After a meet, the order giving the train's new times: the timetable plus the minutes held for the work extra. Arrivals are scored against it."]

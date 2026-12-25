@@ -116,8 +116,23 @@ final class Input {
     var gamepadEcho: Bool { Date().timeIntervalSince(padPressed) < 0.6 }
     private var menuButtonAt = Date.distantPast
 
-    /// When the Siri Remote itself was last touched or pressed.
+    /// When the Siri Remote itself was last touched or pressed, and when one of
+    /// its buttons last went down.
     private var remoteAt = Date.distantPast
+    private var remotePressedAt = Date.distantPast
+    /// When a gamepad was last among the controllers.
+    private var padSeen = Date.distantPast
+
+    /// Is any button, trigger or stick of the pad being worked now?
+    private static func inUse(_ g: GCExtendedGamepad) -> Bool {
+        let buttons: [GCControllerButtonInput?] = [
+            g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder, g.leftTrigger, g.rightTrigger,
+            g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right, g.buttonMenu, g.buttonOptions,
+            g.leftThumbstickButton, g.rightThumbstickButton,
+        ]
+        if buttons.contains(where: { $0?.isPressed == true }) { return true }
+        return [g.leftThumbstick, g.rightThumbstick].contains { abs($0.xAxis.value) > 0.3 || abs($0.yAxis.value) > 0.3 }
+    }
 
     /// Is this remote press really the gamepad's own stick or button, passed on
     /// by tvOS? With a gamepad connected, a press counts as the Siri Remote's
@@ -133,8 +148,17 @@ final class Input {
     /// view, a switch thrown, the throttle notched. Now nothing from the pad
     /// gets through as the remote; the remote counts again once it is touched.
     func isEcho(_ type: UIPress.PressType) -> Bool {
-        let hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
-        if !hasPad { return false }
+        let pads = GCController.controllers().compactMap(\.extendedGamepad)
+        // A pad that has just dropped out (asleep through a pause) may still be
+        // passing presses on while it comes back.
+        if !pads.isEmpty { padSeen = Date() }
+        if pads.isEmpty && Date().timeIntervalSince(padSeen) > 30 { return false }
+        // A pad control in use at this moment made the press, whatever the remote
+        // says: the remote's clickpad, resting against a hand or a cushion, keeps
+        // reporting touches, and a button of its own can be left reading as held
+        // after a pause. Either one used to let every press of the pad through as
+        // the remote's, and a trigger turned the view.
+        if pads.contains(where: Input.inUse) || (gamepadEcho && remotePressedAt < padPressed) { return true }
         if Date().timeIntervalSince(remoteAt) <= 1.0 { return false }
         // Menu and Play/Pause need no touch first: a remote button held down now is real.
         let remoteDown = GCController.controllers().contains { c in
@@ -198,7 +222,10 @@ final class Input {
         // a gamepad's echoes.
         if c.extendedGamepad == nil, let m = c.microGamepad {
             m.valueChangedHandler = { [weak self] _, _ in self?.remoteAt = Date() }
-            c.physicalInputProfile.valueDidChangeHandler = { [weak self] _, _ in self?.remoteAt = Date() }
+            c.physicalInputProfile.valueDidChangeHandler = { [weak self] _, element in
+                self?.remoteAt = Date()
+                if let b = element as? GCControllerButtonInput, b.isPressed { self?.remotePressedAt = Date() }
+            }
             return
         }
         guard let g = c.extendedGamepad else { return }

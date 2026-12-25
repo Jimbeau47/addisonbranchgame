@@ -8,8 +8,8 @@ import { buildRail } from "@/lib/planRail";
 import { sidingPoints } from "@/lib/planTrack";
 import { leadOf } from "@/lib/turnoutGeometry";
 import { buildTerrain } from "@/lib/planTerrain";
-import { ROAD_CROSSINGS, WHISTLE_POSTS } from "@/data/branchLandmarks";
-import { whistleBoard } from "@/lib/lineWorld";
+import { ROAD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, shownYardBoard, yardBoardSide } from "@/data/branchLandmarks";
+import { whistleBoard, yardLimitBoard, speedLimitBoard } from "@/lib/lineWorld";
 import { scatterTrees, randomizer, seedOf } from "@/lib/planScatter";
 
 // The station plan seen from the engine: the same yard the sheet draws — its
@@ -55,6 +55,7 @@ const BUILDING = {
   bridge: { h: 26, wall: "#7d6247", roof: "#463526" },
   post: { h: 7.2, wall: "#a99f8a", roof: "#8b8274" },
   sign: { h: 7.2, wall: "#dcd5c2", roof: "#4a463c" },
+  speedsign: { h: 3.8, wall: "#f4f1e4", roof: "#4a463c" },
   yardsign: { h: 7.2, wall: "#d8bd52", roof: "#4a463c" },
   bumper: { h: 4, wall: "#4a4a44", roof: "#2a2a26" },
   telegraph: { h: 22, wall: "#5e4934", roof: "#463525" },
@@ -478,6 +479,16 @@ function paintBoard(ctx, cam, b, x, y1, y2, z0, z1) {
     ctx.font = `700 ${Math.min(h * 0.42, w * 0.17)}px Arial, sans-serif`;
     ctx.fillText("YARD", w * 0.26, h * 0.53);
     ctx.fillText("LIMIT", w * 0.74, h * 0.53);
+  } else if (b.kind === "speedsign") {
+    // The figure alone, or "15 / AHEAD" one over the other.
+    const [figure, word] = b.text.split(" ");
+    ctx.fillStyle = "#2b2a24";
+    ctx.font = `700 ${Math.min(w * 0.7, h * (word ? 0.5 : 0.62))}px Arial, sans-serif`;
+    ctx.fillText(figure, w * 0.5, h * (word ? 0.36 : 0.54));
+    if (word) {
+      ctx.font = `700 ${w * 0.24}px Arial, sans-serif`;
+      ctx.fillText(word, w * 0.5, h * 0.76);
+    }
   } else {
     // The W painted on the post itself, up near the top of it.
     ctx.fillStyle = "#2b2a24";
@@ -666,7 +677,7 @@ function drawBuilding(ctx, cam, b) {
 
   // A lineside board carries its words on whichever face the engineer is standing
   // off, so the sign reads to the crew from either way down the line.
-  if (b.kind === "sign" || b.kind === "yardsign") {
+  if (b.kind === "sign" || b.kind === "yardsign" || b.kind === "speedsign") {
     const faceX = cam.camX > b.x ? x2 : x1;
     paintBoard(ctx, cam, b, faceX, y1, y2, z0, z1);
   }
@@ -866,6 +877,12 @@ export default function StationWorldView({ stationKey, mp, track = null, heading
         .map((x) => ({ kind: "crossbuck", x, y: MAIN_Y - 14.5 - 0.4, w: 0.8, d: 0.8, h: 11.5 })),
       ...WHISTLE_POSTS.filter((post) => inYard(xOf(post.mp))).map((post) =>
         whistleBoard({ x: xOf(post.mp), y: MAIN_Y + (post.dir > 0 ? -19 : 19) }, post.dir)
+      ),
+      ...YARD_LIMITS.filter((y) => shownYardBoard(y) && inYard(xOf(y.mp))).flatMap((y) =>
+        yardLimitBoard({ x: xOf(y.mp), y: MAIN_Y + 21 * yardBoardSide(y) }, -yardBoardSide(y))
+      ),
+      ...SPEED_SIGNS.filter((s) => inYard(xOf(s.mp))).flatMap((s) =>
+        speedLimitBoard({ x: xOf(s.mp), y: MAIN_Y + (s.dir > 0 ? -19 : 19) }, s.dir, s.text)
       )
     ];
     return {
