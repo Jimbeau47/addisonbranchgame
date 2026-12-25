@@ -17,8 +17,9 @@ export function drawCars(count = freightCarCount(), excludeNumbers = new Set()) 
   return picked.map((car) => ({ ...car, ink: inkFor(car.color) }));
 }
 
-// Caboose #45 always rides the tail of the starting consist.
+// Caboose 45 or 28 rides the tail of the starting consist, by the draw.
+const drawOne = (list) => list[Math.floor(Math.random() * list.length)];
 export function pickCaboose() {
-  const caboose = CABOOSES.find((c) => c.number === "45") || CABOOSES.at(0);
+  const caboose = drawOne(CABOOSES.filter((c) => !c.work));
   return { ...caboose, ink: inkFor(caboose.color) };
 }

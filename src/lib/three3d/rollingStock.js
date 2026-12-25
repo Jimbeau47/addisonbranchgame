@@ -831,17 +831,22 @@ function buildCaboose(spec, len) {
   grooves(g, seams, 7.6, 6.3, 4.21, darker(C, 0.82));
   box(g, L + 0.6, 0.32, 9.2, 0x3a2a24, 0, 12.35, 0);
   box(g, L - 1, 0.15, 1.5, 0x6b5038, 0, 12.6, 0, { t: 0.05 });
-  box(g, 7.6, 3.6, 6.8, C, 0.6, 14.25, 0, { tex: grime });
-  box(g, 8.6, 0.3, 7.8, 0x3a2a24, 0.6, 16.2, 0);
-  cyl(g, 0.24, 0.24, 2.4, 0x232323, L / 2 - 4, 13.6, -1.6);
-  cyl(g, 0.42, 0.3, 0.35, 0x232323, L / 2 - 4, 14.95, -1.6, { t: 0.05 });
+  // The branch's own cabooses carry the cupola toward one end, and their number
+  // on the side under the road's name.
+  const own = { 45: L * 0.24, 28: -L * 0.24 }[spec.number];
+  const cx = own ?? 0.6;
+  const stack = own == null ? L / 2 - 4 : -Math.sign(own) * 1.5;
+  box(g, 7.6, 3.6, 6.8, C, cx, 14.25, 0, { tex: grime });
+  box(g, 8.6, 0.3, 7.8, 0x3a2a24, cx, 16.2, 0);
+  cyl(g, 0.24, 0.24, 2.4, 0x232323, stack, 13.6, -1.6);
+  cyl(g, 0.42, 0.3, 0.35, 0x232323, stack, 14.95, -1.6, { t: 0.05 });
   [1, -1].forEach((s) => {
     const z = s * 4.22;
     [-L * 0.37, -L * 0.18, L * 0.2, L * 0.37].forEach((x) => {
       box(g, 1.6, 2.3, 0.1, 0x9fb5bd, x, 9.8, z, { t: 0.05 });
       box(g, 1.95, 0.18, 0.2, D, x, 8.55, z, { t: 0.04 });
     });
-    [-1.6, 2.8].forEach((x) => box(g, 1.5, 1.4, 0.1, 0x9fb5bd, x, 14.4, s * 3.42, { t: 0.05 }));
+    [-2.2, 2.2].forEach((dx) => box(g, 1.5, 1.4, 0.1, 0x9fb5bd, cx + dx, 14.4, s * 3.42, { t: 0.05 }));
     box(g, L, 0.35, 0.2, D, 0, 4.55, z, { t: 0.04 });
     [-1, 1].forEach((e) => {
       const px = e * (L / 2 + 1.25);
@@ -869,8 +874,10 @@ function buildCaboose(spec, len) {
     })
   );
   const letters = lettersFor(spec.road);
-  sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 12 }], 8.2, 1.4, { col: ink }), 8.2, 1.4, 0.2, 6.7, 4.23);
-  sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.2, 1.6, { col: ink }), 3.2, 1.6, 0.6, 14.2, 3.42);
+  sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 12 }], 8.2, 1.4, { col: ink }), 8.2, 1.4, 0.2, own == null ? 6.7 : 7.45, 4.23);
+  if (own == null) sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.2, 1.6, { col: ink }), 3.2, 1.6, 0.6, 14.2, 3.42);
+  else sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 3.2, 1.5, { col: ink }), 3.2, 1.5, 0.2, 6.0, 4.23);
+  if (spec.number === "28") sides(g, paint([{ t: "WATCH YOUR STEP", size: 0.62, y: 0.55, sp: 6 }], 7, 0.7, { col: ink }), 7, 0.7, 0.2, 4.98, 4.23);
   underframe(g.parent, len, [-(L / 2 - 4), L / 2 - 4]);
   return bake(g.parent);
 }

@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.15";
+export const MANUAL_RELEASE = "1.16";
 export const MANUAL_REVISED = "24 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.16",
+    date: "24 December 2026",
+    note:
+      "A car left too near a switch fouls the next track: a train that comes to it stops there, is charged 25 points, and must back away. The work extra now stops well inside its passing track, clear of the main, and waits short of anything fouling its own. At a meet the train must stand clear of both switches. Caboose 28 joins 45 on the branch's trains, one or the other by the draw."
+  },
   {
     release: "1.15",
     date: "24 December 2026",
@@ -512,7 +518,7 @@ export const MANUAL_PARTS = [
           {
             t: "note",
             text:
-              "A standing cut on your rails is a stop, not something to be driven through. The engine is held where its train comes up to the cut, so a move into a string of cars ends in a coupling rather than in a collision."
+              "A standing cut on your rails is a stop, not something to be driven through. The engine is held where its train comes up to the cut, so a move into a string of cars ends in a coupling rather than in a collision. A car on the next track is another matter. Near a switch the two tracks run too close for cars to pass, until about 110 ft from the points. A car left in that stretch is struck by a train on the other track: the train stops there, it costs 25 points, and the engine must back away before the work goes on."
           }
         ]
       },
@@ -586,8 +592,8 @@ export const MANUAL_PARTS = [
             t: "table",
             head: ["The order says", "What you do"],
             rows: [
-              ["No. 457 hold on main track at Orwell until Work Extra 74 South is clear.", "Stand wholly on the main between the passing track's switches until the whole work extra has gone by you."],
-              ["No. 457 hold on siding at Orwell until Work Extra 74 South is clear.", "Head in and stand wholly on the passing track until the whole work extra has gone by you."]
+              ["No. 457 hold on main track at Orwell until Work Extra 74 South is clear.", "Stand wholly on the main between the passing track's switches, clear of each by about 110 ft, until the whole work extra has gone by you."],
+              ["No. 457 hold on siding at Orwell until Work Extra 74 South is clear.", "Head in and stand wholly on the passing track, clear of each switch by about 110 ft, until the whole work extra has gone by you."]
             ]
           },
           {

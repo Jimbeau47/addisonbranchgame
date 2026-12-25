@@ -22,6 +22,7 @@ import {
   createWorkExtra,
   createOrderWatch,
   pickedUpAt,
+  clearanceHelp,
   clearRoom,
   travelMinutes,
   BEHIND_EXTRA_MPH
@@ -55,6 +56,7 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
   let current = null; // the order in force for the meet
   let credited = false;
   let reissues = 0;
+  let helped = false;
 
   function put(order) {
     order.no = orders.length + 1;
@@ -160,7 +162,13 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
         if (extra.hurry && left < etaReal(scale)) extra.hurry(Math.max(0, left), scale, regular);
       } else if (!watch?.watch?.held) heldReal = 0;
       extra.step(seconds, clock, regular);
-      return { notes: extra.state.notes, sounds: extra.state.sounds };
+      // Stopped on the right track but too near a switch: the crew is told, once
+      // for each stop, how far to move.
+      const help = current?.picked && !watch?.watch.released ? clearanceHelp(plan, regular.units, regular.mph) : null;
+      if (Math.abs(regular.mph) >= 1) helped = false;
+      if (!help || helped) return { notes: extra.state.notes, sounds: extra.state.sounds };
+      helped = true;
+      return { notes: [...extra.state.notes, help], sounds: extra.state.sounds };
     },
     // The regular moved from `prevMp` to `mp`: orders picked up, the meet kept
     // or broken, new orders put out. Answers a list of events:

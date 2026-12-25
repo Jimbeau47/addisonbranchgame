@@ -27,6 +27,7 @@ import {
   DRAW_GAP_FT
 } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
+import { strikeLimits, strikeOnRoute } from "@/lib/clearance";
 import { judgeSetOuts } from "@/lib/setOuts";
 import { YARD_LIMIT_SPANS, branchMpOf } from "@/data/branchLandmarks";
 import { LJ_STATION_T_MP } from "@/data/junctionYard";
@@ -37,10 +38,14 @@ const LJ_STATION_SPOT_FT = 60;
 import { carName } from "@/lib/waybills";
 
 const MOVING_MPH = 0.3;
+// Backed this far from a car it struck, the train is away from it.
+const CLEAR_OF_STRUCK_FT = 15;
 
 // `events` hears what happens: { kind: "couple", speed, closing, id, cars }
 // { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", id, correct },
 // and a loose cut running out of rail: { kind: "runout", id, hit: { kind, mph } }.
+// { kind: "struck", id, car, by } is a car struck because it was left standing too
+// near the track the train (or, `by` its id, a loose car) was on.
 // `rev` counts every change to the cars, so a screen knows when to draw them again.
 export function createYard({ events = () => {} } = {}) {
   let cars = [];
@@ -49,6 +54,8 @@ export function createYard({ events = () => {} } = {}) {
   let standing = {};
   let broken = new Set();
   const freshCut = new Set();
+  // Cars struck and not yet backed away from: each is charged once.
+  const struck = new Set();
   const judged = new Set();
   let approach = { v: 0, t: -1e9 };
   let now = 0;
@@ -70,6 +77,7 @@ export function createYard({ events = () => {} } = {}) {
     standing = {};
     broken = new Set();
     freshCut.clear();
+    struck.clear();
     judged.clear();
     approach = { v: 0, t: -1e9 };
     lastStation = null;
@@ -102,6 +110,13 @@ export function createYard({ events = () => {} } = {}) {
   }
 
   const typeOf = (id) => (id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type);
+
+  function unitName(id) {
+    if (id === "combine") return "the combine";
+    if (id === "caboose") return "the caboose";
+    const c = cars.find((x) => x.id === id);
+    return c ? carName(c) : "a car";
+  }
 
   // The engine's own train: what stays coupled to it.
   const coupledIds = () => trainOrder.filter((id) => id !== "loco" && standing[id] == null);
@@ -193,6 +208,10 @@ export function createYard({ events = () => {} } = {}) {
         const gap = Math.max(0, d - u.len / 2);
         if (stop == null || gap < stop.feet) stop = { feet: gap, dir: way };
       });
+      // A car left too near these rails stops a loose one as it does the train.
+      const beside = equipment.filter((o) => o.id !== u.id && !o.attached && !o.v);
+      const hit = strikeOnRoute({ track: u.track, mp: u.mp }, way, u.len / 2, beside, turnouts);
+      if (hit && (stop == null || hit.feet < stop.feet)) stop = { feet: hit.feet, dir: way, rail: "struck", struck: hit.id };
       if (stop) out[u.id] = stop;
     });
     return out;
@@ -380,11 +399,24 @@ export function createYard({ events = () => {} } = {}) {
         if (limits[c.dir] && limits[c.dir].feet <= c.gap) return;
         limits[c.dir] = { feet: c.gap, rail: !!c.rail, stop: c.stop };
       });
+      const beside = strikeLimits(placed, equipment.filter((u) => !u.attached && !u.v), turnouts);
+      Object.entries(beside).forEach(([dir, l]) => {
+        if (!limits[dir] || l.feet < limits[dir].feet) limits[dir] = l;
+      });
+      // Backed well away (or the way changed), the next time counts again.
+      struck.forEach((id) => {
+        if (!Object.values(beside).some((l) => l.struck === id && l.feet < CLEAR_OF_STRUCK_FT)) struck.delete(id);
+      });
     },
     // After the sim has moved the engine dt seconds: roll the cuts, close any
     // drawbar that has come home, and look over the station the train has left.
     settle(dt, sim, turnouts) {
       now += dt;
+      if (sim.struck) {
+        if (!struck.has(sim.struck)) events({ kind: "struck", id: sim.struck, car: unitName(sim.struck), by: null });
+        struck.add(sim.struck);
+        sim.struck = null;
+      }
       if (Math.abs(sim.v) > MOVING_MPH) approach = { v: Math.abs(sim.v), t: now };
       const stops = coastLimits(turnouts);
       Object.entries(standing).forEach(([id, cut]) => {
@@ -393,7 +425,8 @@ export function createYard({ events = () => {} } = {}) {
         stepCoast(u, dt, turnouts, stops[id] || null);
         standing[id] = { ...cut, mp: u.mp, track: u.track, pol: u.pol, v: u.v, bumped: u.bumped || null };
         // A loose cut run into points set against it, or into the bumper.
-        if (u.bang) events({ kind: "runout", id, hit: u.bang });
+        if (u.bang?.kind === "struck") events({ kind: "struck", id: stops[id].struck, car: unitName(stops[id].struck), by: id });
+        else if (u.bang) events({ kind: "runout", id, hit: u.bang });
         rev += 1;
       });
       lay(sim, turnouts);

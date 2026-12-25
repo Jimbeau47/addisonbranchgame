@@ -202,7 +202,7 @@ function drawEastPickups(count, used) {
 
 // Redefine all branch line traffic on every Westbound or Eastbound start:
 // - westbound, 5 to 7 freight cars ride onboard the starting consist (behind
-//   Loco #145, ahead of Combine #260 and Caboose #45) to be set out along the
+//   Loco #145, ahead of Combine #260 and Caboose 45 or 28) to be set out along the
 //   line, and up to 4 more wait at industries for pickups;
 // - eastbound, 3 or 4 ride onboard and 5 to 7 wait along the line.
 // Every car is one of the moves of the traffic table, so each one goes from a

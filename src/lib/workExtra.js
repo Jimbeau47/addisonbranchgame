@@ -38,6 +38,8 @@ import { scheduledMinutes } from "@/data/scoring";
 import { formatClock } from "@/data/timetable";
 import { unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
+import { clearSpan, strikeAhead } from "@/lib/clearance";
+import { onTrack } from "@/lib/three3d/worldPath";
 import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_LINE_MPH, WORK_BRIDGE_MPH } from "@/data/workTrain";
 
 const FT = 5280;
@@ -76,11 +78,19 @@ const CLEAR_FT = 60;
 // Game minutes to turn the extra's engine at Larrabee's Point and run it around.
 const TURN_MINUTES = 8;
 const STAND_OFF_FT = 150;
+const FOUL_STAND_OFF_FT = 40;
 // How hard the extra brakes and pulls, in ft/s/s.
 const DECEL = 1.2;
 const ACCEL = 0.6;
 
-const sidingFt = (key) => (SIDINGS[key].switchMps[1] - SIDINGS[key].switchMps[0]) * FT;
+// The length of a passing track a train can stand on clear of the main at both
+// ends (and of the main, clear of the passing track). A train is not sent where
+// it would not fit with FIT_FT to spare.
+const sidingFt = (key) => {
+  const [a, b] = clearSpan(SIDINGS[key].id).strike;
+  return (b - a) * FT;
+};
+const FIT_FT = 30;
 
 // Each station's yard limits, from its two signs.
 const LIMITS = (() => {
@@ -195,7 +205,18 @@ export function planForCars(args, cars) {
   const lpWork = (cars || []).some(
     (c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || (c.status === "waiting" && c.location === "larrabee"))
   );
-  const a = { ...args, lpWork };
+  // How long the regular will be when it comes to each station: less the cars set
+  // out before it, and with those picked up on the way.
+  const legDir = args.leg === "east" ? -1 : 1;
+  const before = (at, key) => (STATIONS[at]?.mp - STATIONS[key].mp) * legDir < -0.01;
+  const lengthAt = (key) =>
+    (cars || []).reduce((ft, c) => {
+      if (c.unloading) return ft;
+      const one = unitLen(c.type) + DRAW_GAP_FT;
+      if (c.status === "onboard") return before(c.dest, key) ? ft - one : ft;
+      return c.status === "waiting" && before(c.location, key) && !before(c.dest, key) ? ft + one : ft;
+    }, args.regularFt);
+  const a = { ...args, lpWork, lengthAt };
   return (
     planWorkExtra({ ...a, clearFt: clearRoom(cars, true) }) ||
     planWorkExtra({ ...a, clearFt: clearRoom(cars, false) }) ||
@@ -215,11 +236,11 @@ const wordFor = (dir) => (dir > 0 ? "North" : "South");
 // ("west" from Leicester Junction, "east" back), `now` the branch clock,
 // `regularMp` where the regular's engine stands, `regularFt` how long its train
 // is, and `clearFt(key)` how much of a station's passing track stands empty.
-export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random, lpWork = false }) {
+export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, lengthAt = () => regularFt, rng = Math.random, lpWork = false }) {
   const legDir = leg === "east" ? -1 : 1;
   const units = makeUpWorkTrain(rng);
   const extraFt = trainFt(units);
-  const lpRoom = clearFt("larrabee") >= extraFt + CLEAR_FT;
+  const lpRoom = clearFt("larrabee") >= extraFt + FIT_FT;
   const options = [];
 
   MEET_STATIONS.forEach((key) => {
@@ -227,8 +248,10 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
     if ((st.mp - regularMp) * legDir < 0.25) return;
     const room = clearFt(key);
     const tracks = [];
-    if (regularFt + CLEAR_FT <= room) tracks.push("siding");
-    if (extraFt + CLEAR_FT <= room) tracks.push("main");
+    // Both stand between the same two switches, each clear of the other's track.
+    if (lengthAt(key) + FIT_FT > room) return;
+    tracks.push("siding");
+    if (extraFt + FIT_FT <= room) tracks.push("main");
     if (!tracks.length) return;
     // When the regular is due at the meeting station: its time there, or as soon
     // as it could get there from where it stands.
@@ -239,7 +262,7 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       const dir = -legDir;
       const target = due + 4 + Math.floor(rng() * 9);
       const fromLP = dir < 0;
-      const originMp = fromLP ? LP.switchMps[0] + 0.015 : OFF_BRANCH_MP;
+      const originMp = fromLP ? clearSpan(LP.id).park[0] + 5 / FT : OFF_BRANCH_MP;
       // An eastward extra starts from the passing track at Larrabee's Point, so
       // it needs room there; a westward one ties up there when it is done.
       if (lpRoom) {
@@ -255,7 +278,7 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       const dir = legDir;
       const target = due + 6 + Math.floor(rng() * 10);
       const fromLP = dir < 0;
-      const originMp = fromLP ? LP.switchMps[0] + 0.015 : OFF_BRANCH_MP;
+      const originMp = fromLP ? clearSpan(LP.id).park[0] + 5 / FT : OFF_BRANCH_MP;
       const depart = target - travelMinutes(originMp, st.mp);
       // It must set out behind the regular, a few minutes after it, and have
       // room to tie up at Larrabee's Point (or to start from there).
@@ -340,7 +363,7 @@ export function replanWorkExtra(old, { now, regularMp, regularFt, extraHead, ext
   for (const key of candidates) {
     const st = STATIONS[key];
     const room = clearFt(key);
-    const track = regularFt + CLEAR_FT <= room ? "siding" : old.extraFt + CLEAR_FT <= room ? "main" : null;
+    const track = regularFt + FIT_FT <= room ? "siding" : null;
     if (!track) continue;
     const eta = now + travelMinutes(regularMp, st.mp);
     const extraEta = extraHead == null ? old.target : now + travelMinutes(extraHead, st.mp);
@@ -389,7 +412,7 @@ export function meetTrouble(plan, { now, regularMp, regularFt, picked, held, cle
   const exitMp = legDir > 0 ? siding.switchMps[1] : siding.switchMps[0];
   if (!picked && (regularMp - exitMp) * legDir > 0) return "passed";
   const room = clearFt(plan.stationKey);
-  if (plan.regularTrack === "siding" && regularFt + CLEAR_FT > room) return "length";
+  if (regularFt > sidingFt(plan.stationKey) || (plan.regularTrack === "siding" && regularFt > room)) return "length";
   const eta = now + travelMinutes(regularMp, STATIONS[plan.stationKey].mp);
   const latest = plan.until.minutes != null ? plan.until.minutes : plan.target + 15;
   if (eta > latest) return "late";
@@ -419,14 +442,31 @@ export function pickedUpAt(hungAt, prevMp, mp) {
 }
 
 // The regular is in the clear when it stands wholly on the track the order
-// names at the meeting station.
+// names at the meeting station, far enough in from both switches that nothing of
+// it is struck from the other track.
 export function inClearOnOrder(plan, units, mph) {
   const siding = SIDINGS[plan.stationKey];
-  const [lo, hi] = siding.switchMps;
+  const [lo, hi] = clearSpan(siding.id).strike;
   const train = units.filter((u) => u.attached !== false);
   if (!train.length || Math.abs(mph) >= 1) return false;
-  if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
-  return train.every((u) => !u.track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+  const track = plan.regularTrack === "siding" ? siding.id : null;
+  return train.every((u) => (u.track || null) === track && u.mp - u.len / 2 / FT >= lo && u.mp + u.len / 2 / FT <= hi);
+}
+
+// Standing on the track the order names, but too near a switch to be in the
+// clear: what the crew must do about it. Null when there is nothing to say.
+export function clearanceHelp(plan, units, mph) {
+  if (Math.abs(mph) >= 1 || inClearOnOrder(plan, units, mph)) return null;
+  const siding = SIDINGS[plan.stationKey];
+  const [lo, hi] = clearSpan(siding.id).strike;
+  const train = units.filter((u) => u.attached !== false);
+  const track = plan.regularTrack === "siding" ? siding.id : null;
+  if (!train.length || !train.every((u) => (u.track || null) === track && u.mp > siding.switchMps[0] && u.mp < siding.switchMps[1])) return null;
+  const past = Math.max(...train.map((u) => u.mp + u.len / 2 / FT)) - hi;
+  const short = lo - Math.min(...train.map((u) => u.mp - u.len / 2 / FT));
+  if (past > 0 && short > 0) return null;
+  const feet = Math.ceil((Math.max(past, short) * FT) / 5) * 5;
+  return `Not in the clear for ${plan.extraName}: too near the switch. Move ${feet} ft ${past > 0 ? "east" : "west"}.`;
 }
 
 // A running work extra: `plan` from planWorkExtra. step(seconds, clock,
@@ -446,13 +486,14 @@ export function createWorkExtra(plan) {
   const viaSiding = plan.extraTrack === "siding";
   // Where the extra waits until the regular is in the clear: on the main short of
   // the passing track, or inside the passing track short of its far switch.
-  const holdAt = viaSiding ? far - (plan.dir * (CLEAR_FT + 20)) / FT : near - (plan.dir * (CLEAR_FT + 140)) / FT;
+  const [parkLo, parkHi] = clearSpan(siding.id).park;
+  const holdAt = viaSiding ? (plan.dir > 0 ? parkHi : parkLo) - (plan.dir * 5) / FT : near - (plan.dir * (CLEAR_FT + 140)) / FT;
   // Where it ends: on the passing track at Larrabee's Point, its engine stood
   // back clear of the far switch so nothing fouls the main, or off the branch
   // onto the Rutland at Leicester Junction.
   const endsAtLP = plan.dir > 0;
   const offBranch = OFF_BRANCH_MP - (plan.extraFt + 200) / FT;
-  let stopAt = endsAtLP ? LP.switchMps[1] - (CLEAR_FT + 40) / FT : offBranch;
+  let stopAt = endsAtLP ? clearSpan(LP.id).park[1] - 5 / FT : offBranch;
   const lpSpan = YARD_LIMIT_SPANS.find((y) => y.station === "larrabee");
 
   const lens = plan.units.map((u) => unitLen(u.type));
@@ -548,6 +589,23 @@ export function createWorkExtra(plan) {
       if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
       room = Math.min(room, ahead - lens[0] / 2 - u.len / 2 - STAND_OFF_FT);
     });
+    // Nor past anything on the next track that stands too near its own.
+    const near = [...regular.units, ...(regular.others || [])].filter((u) => {
+      const ahead = (u.mp - state.head) * dir * FT;
+      return u.mp > 0.01 && ahead > -60 && ahead < 500 && (u.track || null) !== trackAt(u.mp);
+    });
+    state.fouledBy = null;
+    if (near.length && state.head > 0.01) {
+      const at = (ft) => {
+        const mp = state.head + (dir * ft) / FT;
+        return mp > 0.01 && mp < LAKE_END_MP ? onTrack(trackAt(mp), mp) : null;
+      };
+      const hit = strikeAhead(at, near);
+      if (hit && hit.feet - FOUL_STAND_OFF_FT < room) {
+        room = hit.feet - FOUL_STAND_OFF_FT;
+        state.fouledBy = hit.id;
+      }
+    }
     return room;
   }
 
@@ -644,6 +702,7 @@ export function createWorkExtra(plan) {
       if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
       else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
       else if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
+      else if (state.fouledBy) state.notes.push(`${word} is standing: your equipment is too near the track it is on. Move it farther from the switch.`);
       else if ((stopAt - state.head) * dir * FT > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
     }
     state.standing = standing;
@@ -831,8 +890,9 @@ export function createOrderWatch(plan) {
   // Where the regular should be standing: its engine short of the exit switch,
   // on the track the order names.
   function placeFor() {
+    const [a, b] = clearSpan(siding.id).strike;
     return {
-      mp: exitMp - (legDir * (CLEAR_FT + 30)) / FT,
+      mp: (legDir > 0 ? b : a) - (legDir * (10 + unitLen("loco") / 2)) / FT,
       track: plan.regularTrack === "siding" ? siding.id : null,
       dir: legDir,
       // the switch it came in by, where its own track starts

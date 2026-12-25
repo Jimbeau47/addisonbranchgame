@@ -820,15 +820,24 @@ var AB = (function(exports) {
 			color: "#4e4a42"
 		}
 	];
-	var CABOOSES = [{
-		number: "45",
-		road: "Rutland",
-		color: "#c9573d"
-	}, {
-		number: "X116",
-		road: "Rutland",
-		color: "#a8a9a9"
-	}];
+	var CABOOSES = [
+		{
+			number: "45",
+			road: "Rutland",
+			color: "#c9573d"
+		},
+		{
+			number: "28",
+			road: "Rutland",
+			color: "#a8402f"
+		},
+		{
+			number: "X116",
+			road: "Rutland",
+			color: "#a8a9a9",
+			work: true
+		}
+	];
 	function inkFor(hex) {
 		const n = parseInt(hex.slice(1), 16);
 		const r = n >> 16 & 255;
@@ -853,8 +862,9 @@ var AB = (function(exports) {
 			ink: inkFor(car.color)
 		}));
 	}
+	var drawOne = (list) => list[Math.floor(Math.random() * list.length)];
 	function pickCaboose() {
-		const caboose = CABOOSES.find((c) => c.number === "45") || CABOOSES.at(0);
+		const caboose = drawOne(CABOOSES.filter((c) => !c.work));
 		return {
 			...caboose,
 			ink: inkFor(caboose.color)
@@ -2556,7 +2566,14 @@ var AB = (function(exports) {
 		moveAlongRail(s, dmp, c.turnouts);
 		if (!held) return;
 		if (lim.rail) bump(s, lim.stop || "end");
-		else s.v = 0;
+		else if (lim.struck) {
+			if (Math.abs(s.v) > .5) s.bang = {
+				kind: "struck",
+				mph: Math.abs(s.v)
+			};
+			s.struck = lim.struck;
+			s.v = 0;
+		} else s.v = 0;
 	}
 	// src/lib/switchLine.js
 	var OFFSET_OF = Object.fromEntries(SIDE_TRACKS.map((t) => [t.id, t.offsetFt]));
@@ -3114,7 +3131,7 @@ var AB = (function(exports) {
 		});
 	}
 	// src/lib/three3d/junctionWorld.js
-	var FT$3 = 5280;
+	var FT$4 = 5280;
 	var BRANCH_JOIN_MP = .35;
 	var DIVERGE_MP = .068;
 	var NORTH_CONNECTION_MAIN = [43.86203423284785, -73.15245520147174];
@@ -3259,11 +3276,11 @@ var AB = (function(exports) {
 	}
 	function layJunction(rawCentre, toWorld, { branchEastMp, wyeNorthMp }) {
 		const g = buildJunctionWorld(rawCentre, toWorld);
-		const besideFt = (BRANCH_JOIN_MP - branchEastMp) * FT$3 - g.curve.length;
+		const besideFt = (BRANCH_JOIN_MP - branchEastMp) * FT$4 - g.curve.length;
 		const dQ = g.dK + besideFt;
 		const dS = dQ + 150;
 		const branchAt = (mp) => {
-			const d = (mp - branchEastMp) * FT$3;
+			const d = (mp - branchEastMp) * FT$4;
 			if (d <= besideFt) {
 				const p = g.beside(dQ - d, 28);
 				return {
@@ -3403,15 +3420,15 @@ var AB = (function(exports) {
 		};
 	}
 	// src/lib/three3d/worldPath.js
-	var FT$2 = 5280;
+	var FT$3 = 5280;
 	var FT_PER_DEG = 364e3;
-	var STEP_FT = 5;
+	var STEP_FT$1 = 5;
 	var SMOOTH = 30;
 	var LO = Math.min(TRACK_MIN_MP, -.3) - .2;
 	var HI = Math.max(TRACK_MAX_MP, 13.6) + .4;
 	var ORIGIN = trackPointAt(7);
 	var COS = Math.cos(ORIGIN.lat * Math.PI / 180);
-	var N = Math.ceil((HI - LO) * FT$2 / STEP_FT) + 1;
+	var N = Math.ceil((HI - LO) * FT$3 / STEP_FT$1) + 1;
 	var CX = new Float64Array(N);
 	var CZ = new Float64Array(N);
 	var TX = new Float64Array(N);
@@ -3420,7 +3437,7 @@ var AB = (function(exports) {
 		const rx = new Float64Array(N);
 		const rz = new Float64Array(N);
 		for (let i = 0; i < N; i++) {
-			const p = trackPointAt(LO + i * STEP_FT / FT$2);
+			const p = trackPointAt(LO + i * STEP_FT$1 / FT$3);
 			rx[i] = (p.lng - ORIGIN.lng) * FT_PER_DEG * COS;
 			rz[i] = -(p.lat - ORIGIN.lat) * FT_PER_DEG;
 		}
@@ -3447,7 +3464,7 @@ var AB = (function(exports) {
 		}
 	}
 	function tracedCentre(mp) {
-		const f = Math.max(0, Math.min(N - 1.001, (mp - LO) * FT$2 / STEP_FT));
+		const f = Math.max(0, Math.min(N - 1.001, (mp - LO) * FT$3 / STEP_FT$1));
 		const i = Math.floor(f);
 		const t = f - i;
 		let x = CX[i] + (CX[i + 1] - CX[i]) * t;
@@ -3457,8 +3474,8 @@ var AB = (function(exports) {
 		const len = Math.hypot(tx, tz) || 1;
 		const over = mp < LO ? mp - LO : mp > HI ? mp - HI : 0;
 		if (over) {
-			x += tx / len * over * FT$2;
-			z += tz / len * over * FT$2;
+			x += tx / len * over * FT$3;
+			z += tz / len * over * FT$3;
 		}
 		return {
 			x,
@@ -3479,7 +3496,7 @@ var AB = (function(exports) {
 		if (mp < .35) return JUNCTION.branchAt(mp);
 		return tracedCentre(mp);
 	}
-	var rutlandFt = (mp) => JUNCTION.dS - (mp - T_MP_SOUTH_SWITCH) * FT$2;
+	var rutlandFt = (mp) => JUNCTION.dS - (mp - T_MP_SOUTH_SWITCH) * FT$3;
 	var T_MERGE_AT = () => JUNCTION.dS + T_MERGE_FT_SOUTH;
 	function tOffset(ft) {
 		const t = Math.max(0, Math.min(1, (T_MERGE_AT() - ft) / 130));
@@ -3579,7 +3596,7 @@ var AB = (function(exports) {
 		};
 		const p = r.rail.at(mp);
 		return {
-			mp: r.stationMp - p.x / FT$2,
+			mp: r.stationMp - p.x / FT$3,
 			lat: p.y - 270
 		};
 	}
@@ -3600,7 +3617,7 @@ var AB = (function(exports) {
 				out.push({
 					id: t.id,
 					pts: r.rail.pts.map((p) => ({
-						mp: r.stationMp - p.x / FT$2,
+						mp: r.stationMp - p.x / FT$3,
 						lat: p.y - 270
 					}))
 				});
@@ -3627,7 +3644,7 @@ var AB = (function(exports) {
 				out.push({
 					id: s.id,
 					name: stationSwitchName(key, t.id, s.id, t.kind),
-					...world(st.mp - s.x / FT$2, lat, false)
+					...world(st.mp - s.x / FT$3, lat, false)
 				});
 			}));
 		});
@@ -3637,8 +3654,8 @@ var AB = (function(exports) {
 			return t.mp0 + (t.mp1 - t.mp0) * link.a.f;
 		};
 		const WORLD_AT = {
-			"lj-t-south": () => junctionBeside("lj-t", tMp("lj-t-south") - 16 / FT$2, 8),
-			"lj-t-north": () => junctionBeside("lj-t", tMp("lj-t-north") + 16 / FT$2, 8),
+			"lj-t-south": () => junctionBeside("lj-t", tMp("lj-t-south") - 16 / FT$3, 8),
+			"lj-t-north": () => junctionBeside("lj-t", tMp("lj-t-north") + 16 / FT$3, 8),
 			"lj-wye-n": () => world(WYE_N_BRANCH_MP, 20, false)
 		};
 		JUNCTION_SWITCHES.forEach((s) => {
@@ -4003,7 +4020,7 @@ var AB = (function(exports) {
 		const hi = Math.max(throatFrog, farFrog);
 		return hi - lo > 1 ? [lo, hi] : rangeOf(t);
 	}
-	var spans = (t, x) => {
+	var spans$1 = (t, x) => {
 		const [lo, hi] = clearRange(t);
 		return x >= lo && x <= hi;
 	};
@@ -4095,7 +4112,7 @@ var AB = (function(exports) {
 			if (industry) {
 				const sameSide = yard.filter((t) => t.side === industry.side);
 				const pool = sameSide.length ? sameSide : yard;
-				track = pool.find((t) => spans(t, industry.x)) || yard.find((t) => spans(t, industry.x)) || pool.reduce((a, b) => gapTo(a, industry.x) <= gapTo(b, industry.x) ? a : b);
+				track = pool.find((t) => spans$1(t, industry.x)) || yard.find((t) => spans$1(t, industry.x)) || pool.reduce((a, b) => gapTo(a, industry.x) <= gapTo(b, industry.x) ? a : b);
 				target = industry.x;
 			}
 			if (target == null) {
@@ -4180,6 +4197,118 @@ var AB = (function(exports) {
 			spotted: true,
 			v: 0
 		}));
+	}
+	// src/lib/clearance.js
+	var FT$2 = 5280;
+	var PARK_FT = 11.5;
+	var LOOK_FT = 400;
+	var STEP_FT = 3;
+	function feetFrom(p, body) {
+		let best = Infinity;
+		for (let i = 1; i < body.length; i++) {
+			const a = body[i - 1];
+			const b = body[i];
+			const dx = b.x - a.x;
+			const dz = b.z - a.z;
+			const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+			best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz));
+		}
+		return best;
+	}
+	var bodyOf = (u) => [
+		-.5,
+		0,
+		.5
+	].map((k) => onTrack(trackKey(u.track), u.mp + k * (u.len || 0) / FT$2));
+	function strikeAhead(at, others, look = LOOK_FT) {
+		const start = at(0);
+		if (!start) return null;
+		let best = null;
+		others.forEach((u) => {
+			const body = bodyOf(u);
+			if (Math.hypot(body[1].x - start.x, body[1].z - start.z) > look + (u.len || 0)) return;
+			const first = feetFrom(start, body);
+			const touch = first < 10 ? first - .2 : 10;
+			for (let ft = STEP_FT; ft <= look && (!best || ft < best.feet + STEP_FT); ft += STEP_FT) {
+				const p = at(ft);
+				if (!p) return;
+				if (feetFrom(p, body) >= touch) continue;
+				const feet = Math.max(0, ft - STEP_FT);
+				if (!best || feet < best.feet) best = {
+					feet,
+					id: u.id
+				};
+				return;
+			}
+		});
+		return best;
+	}
+	function strikeOnRoute(start, dir, extentFt, others, turnouts, look = LOOK_FT) {
+		if (!others.length) return null;
+		const segs = walkRoute(start, dir, turnouts, extentFt + look);
+		const beside = others.filter((u) => distanceToUnit(segs, u) == null);
+		if (!beside.length) return null;
+		const at = (ft) => {
+			const d = extentFt + ft;
+			const seg = segs.find((s) => d >= s.startFt - 1e-6 && d <= s.startFt + Math.abs(s.toMp - s.fromMp) * FT$2 + 1e-6);
+			return seg ? onTrack(seg.track, seg.fromMp + seg.way * (d - seg.startFt) / FT$2) : null;
+		};
+		return strikeAhead(at, beside, look);
+	}
+	function strikeLimits(placed, others, turnouts, spareFt = 0) {
+		const out = {};
+		const i = placed.findIndex((u) => u.id === "loco");
+		const loco = placed[i];
+		if (!loco || !others.length) return out;
+		const reach = (step) => {
+			let ft = loco.len / 2;
+			for (let k = i + step; placed[k]?.attached; k += step) ft += 1 + placed[k].len;
+			return ft;
+		};
+		const nose = loco.pol || 1;
+		[[nose, reach(-1)], [-nose, reach(1)]].forEach(([dir, extent]) => {
+			const hit = strikeOnRoute({
+				track: loco.track,
+				mp: loco.mp
+			}, dir, extent, others, turnouts);
+			if (hit) out[dir] = {
+				feet: Math.max(0, hit.feet - spareFt),
+				rail: false,
+				struck: hit.id
+			};
+		});
+		return out;
+	}
+	var spans = /* @__PURE__ */ new Map();
+	function clearSpan(sidingId) {
+		if (spans.has(sidingId)) return spans.get(sidingId);
+		const t = SIDE_TRACKS.find((s) => s.id === sidingId);
+		const [lo, hi] = trackSpan(sidingId);
+		const other = t.offOf || null;
+		const apart = (mp) => {
+			const line = [];
+			for (let ft = -40; ft <= 40; ft += 10) line.push(onTrack(other, mp + ft / FT$2));
+			return feetFrom(onTrack(sidingId, mp), line);
+		};
+		const edge = (from, way, want) => {
+			let mp = from;
+			while (apart(mp) < want && Math.abs(mp - from) < (hi - lo) / 2) mp += way / FT$2;
+			return mp;
+		};
+		const made = {
+			park: [edge(lo, 1, PARK_FT), edge(hi, -1, PARK_FT)],
+			strike: [edge(lo, 1, 10), edge(hi, -1, 10)]
+		};
+		spans.set(sidingId, made);
+		return made;
+	}
+	var heldByExtra = (limits) => Object.fromEntries(Object.entries(limits).map(([d, l]) => [d, {
+		feet: l.feet,
+		rail: false
+	}]));
+	function struckNote({ car, by }) {
+		const name = car.charAt(0).toUpperCase() + car.slice(1);
+		return by ? `${name} was left too near the track, and a loose car struck it.` : `${name} was left too near this track. Back away from it, then carry on.`;
 	}
 	// src/data/timetable.js
 	var BRANCH_TIMETABLE = {
@@ -4299,6 +4428,7 @@ var AB = (function(exports) {
 	function runOutFine(hit) {
 		if (!hit) return null;
 		const mph = Math.abs(hit.mph || 0);
+		if (hit.kind === "struck") return null;
 		if (hit.kind === "switch") return {
 			points: 25,
 			label: "Ran into a switch set against the move"
@@ -4538,6 +4668,7 @@ var AB = (function(exports) {
 	// src/lib/yard.js
 	var LJ_STATION_SPOT_FT = 60;
 	var MOVING_MPH = .3;
+	var CLEAR_OF_STRUCK_FT = 15;
 	function createYard({ events = () => {} } = {}) {
 		let cars = [];
 		let caboose = null;
@@ -4545,6 +4676,7 @@ var AB = (function(exports) {
 		let standing = {};
 		let broken = /* @__PURE__ */ new Set();
 		const freshCut = /* @__PURE__ */ new Set();
+		const struck = /* @__PURE__ */ new Set();
 		const judged = /* @__PURE__ */ new Set();
 		let approach = {
 			v: 0,
@@ -4571,6 +4703,7 @@ var AB = (function(exports) {
 			standing = {};
 			broken = /* @__PURE__ */ new Set();
 			freshCut.clear();
+			struck.clear();
 			judged.clear();
 			approach = {
 				v: 0,
@@ -4617,6 +4750,12 @@ var AB = (function(exports) {
 			return [...train, ...all.filter((u) => !on.has(u.id))];
 		}
 		const typeOf = (id) => id === "combine" || id === "caboose" ? id : cars.find((c) => c.id === id)?.type;
+		function unitName(id) {
+			if (id === "combine") return "the combine";
+			if (id === "caboose") return "the caboose";
+			const c = cars.find((x) => x.id === id);
+			return c ? carName(c) : "a car";
+		}
 		const coupledIds = () => trainOrder.filter((id) => id !== "loco" && standing[id] == null);
 		function consistFt() {
 			return unitLen("loco") / 2 + coupledIds().reduce((sum, id) => sum + unitLen(typeOf(id)) + 1, 0);
@@ -4718,6 +4857,17 @@ var AB = (function(exports) {
 						dir: way
 					};
 				});
+				const beside = equipment.filter((o) => o.id !== u.id && !o.attached && !o.v);
+				const hit = strikeOnRoute({
+					track: u.track,
+					mp: u.mp
+				}, way, u.len / 2, beside, turnouts);
+				if (hit && (stop == null || hit.feet < stop.feet)) stop = {
+					feet: hit.feet,
+					dir: way,
+					rail: "struck",
+					struck: hit.id
+				};
 				if (stop) out[u.id] = stop;
 			});
 			return out;
@@ -4898,9 +5048,26 @@ var AB = (function(exports) {
 						stop: c.stop
 					};
 				});
+				const beside = strikeLimits(placed, equipment.filter((u) => !u.attached && !u.v), turnouts);
+				Object.entries(beside).forEach(([dir, l]) => {
+					if (!limits[dir] || l.feet < limits[dir].feet) limits[dir] = l;
+				});
+				struck.forEach((id) => {
+					if (!Object.values(beside).some((l) => l.struck === id && l.feet < CLEAR_OF_STRUCK_FT)) struck.delete(id);
+				});
 			},
 			settle(dt, sim, turnouts) {
 				now += dt;
+				if (sim.struck) {
+					if (!struck.has(sim.struck)) events({
+						kind: "struck",
+						id: sim.struck,
+						car: unitName(sim.struck),
+						by: null
+					});
+					struck.add(sim.struck);
+					sim.struck = null;
+				}
 				if (Math.abs(sim.v) > MOVING_MPH) approach = {
 					v: Math.abs(sim.v),
 					t: now
@@ -4923,7 +5090,13 @@ var AB = (function(exports) {
 						v: u.v,
 						bumped: u.bumped || null
 					};
-					if (u.bang) events({
+					if (u.bang?.kind === "struck") events({
+						kind: "struck",
+						id: stops[id].struck,
+						car: unitName(stops[id].struck),
+						by: id
+					});
+					else if (u.bang) events({
 						kind: "runout",
 						id,
 						hit: u.bang
@@ -6166,12 +6339,16 @@ var AB = (function(exports) {
 		};
 	}
 	var LP = SIDINGS.larrabee;
-	var CLEAR_FT = 60;
 	var TURN_MINUTES = 8;
 	var STAND_OFF_FT = 150;
+	var FOUL_STAND_OFF_FT = 40;
 	var DECEL = 1.2;
 	var ACCEL = .6;
-	var sidingFt = (key) => (SIDINGS[key].switchMps[1] - SIDINGS[key].switchMps[0]) * FT$1;
+	var sidingFt = (key) => {
+		const [a, b] = clearSpan(SIDINGS[key].id).strike;
+		return (b - a) * FT$1;
+	};
+	var FIT_FT = 30;
 	var LIMITS = (() => {
 		const by = {};
 		YARD_LIMITS.forEach((l) => {
@@ -6282,9 +6459,18 @@ var AB = (function(exports) {
 	}
 	function planForCars(args, cars) {
 		const lpWork = (cars || []).some((c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || c.status === "waiting" && c.location === "larrabee"));
+		const legDir = args.leg === "east" ? -1 : 1;
+		const before = (at, key) => (STATIONS[at]?.mp - STATIONS[key].mp) * legDir < -.01;
+		const lengthAt = (key) => (cars || []).reduce((ft, c) => {
+			if (c.unloading) return ft;
+			const one = unitLen(c.type) + 1;
+			if (c.status === "onboard") return before(c.dest, key) ? ft - one : ft;
+			return c.status === "waiting" && before(c.location, key) && !before(c.dest, key) ? ft + one : ft;
+		}, args.regularFt);
 		const a = {
 			...args,
-			lpWork
+			lpWork,
+			lengthAt
 		};
 		return planWorkExtra({
 			...a,
@@ -6309,26 +6495,27 @@ var AB = (function(exports) {
 		}
 	};
 	var wordFor = (dir) => dir > 0 ? "North" : "South";
-	function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, rng = Math.random, lpWork = false }) {
+	function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, lengthAt = () => regularFt, rng = Math.random, lpWork = false }) {
 		const legDir = leg === "east" ? -1 : 1;
 		const units = makeUpWorkTrain(rng);
 		const extraFt = trainFt(units);
-		const lpRoom = clearFt("larrabee") >= extraFt + CLEAR_FT;
+		const lpRoom = clearFt("larrabee") >= extraFt + FIT_FT;
 		const options = [];
 		MEET_STATIONS.forEach((key) => {
 			const st = STATIONS[key];
 			if ((st.mp - regularMp) * legDir < .25) return;
 			const room = clearFt(key);
 			const tracks = [];
-			if (regularFt + CLEAR_FT <= room) tracks.push("siding");
-			if (extraFt + CLEAR_FT <= room) tracks.push("main");
+			if (lengthAt(key) + FIT_FT > room) return;
+			tracks.push("siding");
+			if (extraFt + FIT_FT <= room) tracks.push("main");
 			if (!tracks.length) return;
 			const due = Math.max(scheduledMinutes(key, leg) ?? now, now + travelMinutes(regularMp, st.mp));
 			{
 				const dir = -legDir;
 				const target = due + 4 + Math.floor(rng() * 9);
 				const fromLP = dir < 0;
-				const originMp = fromLP ? LP.switchMps[0] + .015 : OFF_BRANCH_MP;
+				const originMp = fromLP ? clearSpan(LP.id).park[0] + 5 / FT$1 : OFF_BRANCH_MP;
 				if (lpRoom) {
 					const depart = target - travelMinutes(originMp, st.mp);
 					const start = depart >= now ? {
@@ -6354,7 +6541,7 @@ var AB = (function(exports) {
 				const dir = legDir;
 				const target = due + 6 + Math.floor(rng() * 10);
 				const fromLP = dir < 0;
-				const originMp = fromLP ? LP.switchMps[0] + .015 : OFF_BRANCH_MP;
+				const originMp = fromLP ? clearSpan(LP.id).park[0] + 5 / FT$1 : OFF_BRANCH_MP;
 				const depart = target - travelMinutes(originMp, st.mp);
 				if (depart >= now + 3 && lpRoom && !(dir > 0 && lpWork)) tracks.forEach((track) => options.push({
 					kind: "pass",
@@ -6426,7 +6613,7 @@ var AB = (function(exports) {
 		for (const key of candidates) {
 			const st = STATIONS[key];
 			const room = clearFt(key);
-			const track = regularFt + CLEAR_FT <= room ? "siding" : old.extraFt + CLEAR_FT <= room ? "main" : null;
+			const track = regularFt + FIT_FT <= room ? "siding" : null;
 			if (!track) continue;
 			const eta = now + travelMinutes(regularMp, st.mp);
 			const extraEta = extraHead == null ? old.target : now + travelMinutes(extraHead, st.mp);
@@ -6475,7 +6662,7 @@ var AB = (function(exports) {
 		const exitMp = legDir > 0 ? siding.switchMps[1] : siding.switchMps[0];
 		if (!picked && (regularMp - exitMp) * legDir > 0) return "passed";
 		const room = clearFt(plan.stationKey);
-		if (plan.regularTrack === "siding" && regularFt + CLEAR_FT > room) return "length";
+		if (regularFt > sidingFt(plan.stationKey) || plan.regularTrack === "siding" && regularFt > room) return "length";
 		if (now + travelMinutes(regularMp, STATIONS[plan.stationKey].mp) > (plan.until.minutes != null ? plan.until.minutes : plan.target + 15)) return "late";
 		return null;
 	}
@@ -6492,11 +6679,24 @@ var AB = (function(exports) {
 	}
 	function inClearOnOrder(plan, units, mph) {
 		const siding = SIDINGS[plan.stationKey];
-		const [lo, hi] = siding.switchMps;
+		const [lo, hi] = clearSpan(siding.id).strike;
 		const train = units.filter((u) => u.attached !== false);
 		if (!train.length || Math.abs(mph) >= 1) return false;
-		if (plan.regularTrack === "siding") return train.every((u) => u.track === siding.id);
-		return train.every((u) => !u.track && u.mp - u.len / 2 / FT$1 >= lo && u.mp + u.len / 2 / FT$1 <= hi);
+		const track = plan.regularTrack === "siding" ? siding.id : null;
+		return train.every((u) => (u.track || null) === track && u.mp - u.len / 2 / FT$1 >= lo && u.mp + u.len / 2 / FT$1 <= hi);
+	}
+	function clearanceHelp(plan, units, mph) {
+		if (Math.abs(mph) >= 1 || inClearOnOrder(plan, units, mph)) return null;
+		const siding = SIDINGS[plan.stationKey];
+		const [lo, hi] = clearSpan(siding.id).strike;
+		const train = units.filter((u) => u.attached !== false);
+		const track = plan.regularTrack === "siding" ? siding.id : null;
+		if (!train.length || !train.every((u) => (u.track || null) === track && u.mp > siding.switchMps[0] && u.mp < siding.switchMps[1])) return null;
+		const past = Math.max(...train.map((u) => u.mp + u.len / 2 / FT$1)) - hi;
+		const short = lo - Math.min(...train.map((u) => u.mp - u.len / 2 / FT$1));
+		if (past > 0 && short > 0) return null;
+		const feet = Math.ceil(Math.max(past, short) * FT$1 / 5) * 5;
+		return `Not in the clear for ${plan.extraName}: too near the switch. Move ${feet} ft ${past > 0 ? "east" : "west"}.`;
 	}
 	function createWorkExtra(plan) {
 		let dir = plan.dir;
@@ -6506,10 +6706,11 @@ var AB = (function(exports) {
 		const near = plan.dir > 0 ? lo : hi;
 		const far = plan.dir > 0 ? hi : lo;
 		const viaSiding = plan.extraTrack === "siding";
-		const holdAt = viaSiding ? far - plan.dir * 80 / FT$1 : near - plan.dir * 200 / FT$1;
+		const [parkLo, parkHi] = clearSpan(siding.id).park;
+		const holdAt = viaSiding ? (plan.dir > 0 ? parkHi : parkLo) - plan.dir * 5 / FT$1 : near - plan.dir * 200 / FT$1;
 		const endsAtLP = plan.dir > 0;
 		const offBranch = OFF_BRANCH_MP - (plan.extraFt + 200) / FT$1;
-		let stopAt = endsAtLP ? LP.switchMps[1] - 100 / FT$1 : offBranch;
+		let stopAt = endsAtLP ? clearSpan(LP.id).park[1] - 5 / FT$1 : offBranch;
 		const lpSpan = YARD_LIMIT_SPANS.find((y) => y.station === "larrabee");
 		const lens = plan.units.map((u) => unitLen(u.type));
 		const state = {
@@ -6573,6 +6774,22 @@ var AB = (function(exports) {
 				if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
 				room = Math.min(room, ahead - lens[0] / 2 - u.len / 2 - STAND_OFF_FT);
 			});
+			const near = [...regular.units, ...regular.others || []].filter((u) => {
+				const ahead = (u.mp - state.head) * dir * FT$1;
+				return u.mp > .01 && ahead > -60 && ahead < 500 && (u.track || null) !== trackAt(u.mp);
+			});
+			state.fouledBy = null;
+			if (near.length && state.head > .01) {
+				const at = (ft) => {
+					const mp = state.head + dir * ft / FT$1;
+					return mp > .01 && mp < 13.5 ? onTrack(trackAt(mp), mp) : null;
+				};
+				const hit = strikeAhead(at, near);
+				if (hit && hit.feet - FOUL_STAND_OFF_FT < room) {
+					room = hit.feet - FOUL_STAND_OFF_FT;
+					state.fouledBy = hit.id;
+				}
+			}
 			return room;
 		}
 		function headMeets(regular) {
@@ -6647,6 +6864,7 @@ var AB = (function(exports) {
 				if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
 				else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
 				else if (!state.met && Math.abs(state.head - holdAt) * FT$1 < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
+				else if (state.fouledBy) state.notes.push(`${word} is standing: your equipment is too near the track it is on. Move it farther from the switch.`);
 				else if ((stopAt - state.head) * dir * FT$1 > 30) state.notes.push(`${word} is standing, waiting for the main to clear.`);
 			}
 			state.standing = standing;
@@ -6798,8 +7016,9 @@ var AB = (function(exports) {
 			return false;
 		}
 		function placeFor() {
+			const [a, b] = clearSpan(siding.id).strike;
 			return {
-				mp: exitMp - legDir * 90 / FT$1,
+				mp: (legDir > 0 ? b : a) - legDir * (10 + unitLen("loco") / 2) / FT$1,
 				track: plan.regularTrack === "siding" ? siding.id : null,
 				dir: legDir,
 				from: legDir > 0 ? lo : hi
@@ -6972,6 +7191,7 @@ var AB = (function(exports) {
 		let current = null;
 		let credited = false;
 		let reissues = 0;
+		let helped = false;
 		function put(order) {
 			order.no = orders.length + 1;
 			orders.push(order);
@@ -7100,8 +7320,15 @@ var AB = (function(exports) {
 					if (extra.hurry && left < etaReal(scale)) extra.hurry(Math.max(0, left), scale, regular);
 				} else if (!watch?.watch?.held) heldReal = 0;
 				extra.step(seconds, clock, regular);
-				return {
+				const help = current?.picked && !watch?.watch.released ? clearanceHelp(plan, regular.units, regular.mph) : null;
+				if (Math.abs(regular.mph) >= 1) helped = false;
+				if (!help || helped) return {
 					notes: extra.state.notes,
+					sounds: extra.state.sounds
+				};
+				helped = true;
+				return {
+					notes: [...extra.state.notes, help],
 					sounds: extra.state.sounds
 				};
 			},
@@ -7278,10 +7505,11 @@ var AB = (function(exports) {
 		[10, "Each car that is incorrectly spotted per Waybill instructions."],
 		[10, "Each time a car or string of cars is coupled at more than 5 mph."],
 		[25, "Each time the engine, the end of the train, or a loose cut runs into a switch set against the move."],
+		[25, "Each time the train, or a loose cut, strikes a car left standing too near the track it is on. The train stops there and must back away from the car before carrying on. A car on a siding or spur is clear of the next track about 110 ft in from the switch."],
 		[10, "Each time the engine, the end of the train, or a loose cut hits the bumper at the end of a track faster than 5 mph."],
 		[10, "Failure to maintain speed of 25 mph or less on the line between yard limits (20 mph when shoving, or behind an Extra that has passed)."],
 		[25, "Exceed 10 mph on the Shoreham covered bridge."],
-		[25, "Not being where a train order puts the train: leaving the station before the order releases it, or, when the Extra comes up to the meet, standing at the station anywhere but wholly on the track the order names. The train is then moved to where the order says it must stand."],
+		[25, "Not being where a train order puts the train: leaving the station before the order releases it, or, when the Extra comes up to the meet, standing at the station anywhere but wholly on the track the order names and clear of its switches (about 110 ft in from each). The train is then moved to where the order says it must stand."],
 		[25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first), unless the car is spotted by a flying switch."],
 		[25, "Spotting a car at a station before the combine (or caboose) has made the arrival at its depot. The combine is spotted first; the exceptions are clearing the line for the Extra, and cars arriving ahead of the engine for a facing-point spur, which may be spotted first with the combine and caboose left short of the station (the arrival is then timed from the train's first stand in the yard limits). The rule does not apply at LJ at the end of an Eastbound trip, where the combine comes last."],
 		[25, "Spotting a car at a meeting station before the meet is complete (the order is fulfilled first), unless the car is spotted by a flying switch."],
@@ -7675,6 +7903,12 @@ var AB = (function(exports) {
 			ranOut(e.hit);
 			cutBang = true;
 		}
+		if (e.kind === "struck") {
+			keeper.fine(25, `Struck ${e.car}, standing too near the track`);
+			notes.push(`Collision: −25. ${struckNote(e)}`);
+			cutBang = true;
+			if (!e.by) setBack = true;
+		}
 		if (e.kind === "couple" && e.closing) keeper.coupled(e.speed, e.id);
 		if (e.kind === "couple") keeper.pickedUp(e.pickups);
 		if (e.kind === "setOut") keeper.spotted(e.correct, e.what);
@@ -7806,9 +8040,9 @@ var AB = (function(exports) {
 				continue;
 			}
 			const pol = u.pol || 1;
-			const c = u.mp + pol * list[i + 1] / FT$2;
-			const a = onTrack(u.track, c + pol * list[i + 2] / FT$2);
-			const b = onTrack(u.track, c - pol * list[i + 2] / FT$2);
+			const c = u.mp + pol * list[i + 1] / FT$3;
+			const a = onTrack(u.track, c + pol * list[i + 2] / FT$3);
+			const b = onTrack(u.track, c - pol * list[i + 2] / FT$3);
 			out.push((a.x + b.x) / 2, (a.z + b.z) / 2, Math.atan2(-(a.z - b.z), a.x - b.x));
 		}
 		return out;
@@ -7837,9 +8071,10 @@ var AB = (function(exports) {
 		const span = dt * rate;
 		yard.prepare(sim, turnouts);
 		const lim = yard.limits;
-		Object.entries(limitsForExtra(yard.placed, work?.extra ? work.extra.units() : [])).forEach(([d, l]) => {
+		const extraOn = work?.extra ? work.extra.units() : [];
+		[limitsForExtra(yard.placed, extraOn), heldByExtra(strikeLimits(yard.placed, extraOn, turnouts, 25))].forEach((set) => Object.entries(set).forEach(([d, l]) => {
 			if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
-		});
+		}));
 		stepSim(sim, {
 			throttle,
 			brake,
@@ -8410,7 +8645,7 @@ var AB = (function(exports) {
 		const nose = 25;
 		let best = null;
 		train.forEach((u) => {
-			const half = (u.len || 40) / 2 / FT$2;
+			const half = (u.len || 40) / 2 / FT$3;
 			[u.mp + half, u.mp - half].forEach((m) => {
 				const w = along(u.track, m);
 				const d = (w.x - e.x) * e.hx + (w.z - e.z) * e.hz;

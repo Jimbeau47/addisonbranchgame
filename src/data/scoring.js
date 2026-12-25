@@ -46,6 +46,8 @@ export const ATTACHED_POINTS = 10;
 // but only when the engine, cut or car hits it faster than BUMPER_FREE_MPH:
 // easing up to the stop is how a track is filled to the end.
 export const RUN_THROUGH_POINTS = 25;
+// Striking a car left standing too near the track the train is on.
+export const STRUCK_POINTS = 25;
 export const BUMPER_POINTS = 10;
 export const BUMPER_FREE_MPH = 5;
 // An arrival: ON_TIME_POINTS on time; late, LATE_STEP_POINTS off for every five
@@ -108,6 +110,8 @@ export { WHISTLE_POSTS, ROAD_CROSSINGS, whistlePostFor };
 export function runOutFine(hit) {
   if (!hit) return null;
   const mph = Math.abs(hit.mph || 0);
+  // Charged by the yard, once for each car struck (STRUCK_POINTS).
+  if (hit.kind === "struck") return null;
   if (hit.kind === "switch") return { points: RUN_THROUGH_POINTS, label: "Ran into a switch set against the move" };
   if (mph <= BUMPER_FREE_MPH) return null;
   return { points: BUMPER_POINTS, label: `Hit the bumper at ${Math.round(mph)} mph` };

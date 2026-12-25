@@ -23,10 +23,12 @@ export const CAR_ROSTER = [
   { number: "2764", road: "Rutland", type: "flat", color: "#4e4a42" }
 ];
 
-// The cabooses that may ride the tail of a train, one drawn at random each run.
+// The cabooses. One of the branch's own, 45 or 28, is drawn at random to ride the
+// tail of each trip's train; X116 is the work extra's (`work`).
 export const CABOOSES = [
   { number: "45", road: "Rutland", color: "#c9573d" },
-  { number: "X116", road: "Rutland", color: "#a8a9a9" }
+  { number: "28", road: "Rutland", color: "#a8402f" },
+  { number: "X116", road: "Rutland", color: "#a8a9a9", work: true }
 ];
 
 // White or black, whichever stands out against the car's own colour.

@@ -14,6 +14,7 @@ import { tripEndStock } from "@/lib/stationMaps";
 import { initTurnouts, TURNOUTS } from "@/data/turnouts";
 import { createYard } from "@/lib/yard";
 import { switchFouled } from "@/lib/switchFouling";
+import { heldByExtra, strikeLimits, struckNote } from "@/lib/clearance";
 import { nextTurnout } from "@/lib/switchLine";
 import { unitLen } from "@/lib/consistUnits";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -34,13 +35,13 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, 
 import PlanDocumentViewer from "@/components/documents/PlanDocumentViewer";
 import TrainOrdersPanel from "@/components/orders/TrainOrdersPanel";
 import useWorkExtra from "@/hooks/useWorkExtra";
-import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
+import { limitsForExtra, mergeLimits, ORDER_PENALTY } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
-import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, runOutFine } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, STRUCK_POINTS, runOutFine } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -567,7 +568,7 @@ export default function Game() {
 
   // The equipment is held short of the work extra, which it never couples to or
   // runs through; the yard holds it at everything else.
-  limitRef.current = limitsForExtra(train, work.units);
+  limitRef.current = mergeLimits(limitsForExtra(train, work.units), heldByExtra(strikeLimits(placed, work.units, turnouts, 25)));
 
   // What the yard reports as the crew works: a drawbar closing, cuts running
   // together, a cut made, and each car set out judged as the train leaves.
@@ -588,6 +589,13 @@ export default function Game() {
       }
     } else if (e.kind === "impact") {
       fireImpact();
+    } else if (e.kind === "struck") {
+      // A car left too near the track the train is on: it stops there, is
+      // charged, and must back away.
+      fireImpact();
+      if (!e.by) setThrottle(0);
+      scoringRef.current?.fine?.(STRUCK_POINTS, `Struck ${e.car}, standing too near the track`);
+      toast({ title: `Collision: −${STRUCK_POINTS}`, description: struckNote(e) });
     } else if (e.kind === "runout") {
       // A loose cut run into points set against it, or into the bumper.
       fireImpact();

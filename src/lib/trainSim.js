@@ -210,6 +210,11 @@ export function stepSim(s, c, dt) {
   // the rails, is a collision: it is struck like the engine's own, so the bump
   // rings out and the move is penalised. Coming up to a car is a coupling, and
   // the coupling judges that on its own.
+  // A car on the next track, standing too near this one, is struck as well.
   if (lim.rail) bump(s, lim.stop || "end");
-  else s.v = 0;
+  else if (lim.struck) {
+    if (Math.abs(s.v) > 0.5) s.bang = { kind: "struck", mph: Math.abs(s.v) };
+    s.struck = lim.struck;
+    s.v = 0;
+  } else s.v = 0;
 }

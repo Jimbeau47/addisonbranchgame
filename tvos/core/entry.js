@@ -15,13 +15,14 @@ import { rankForTrips } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, runOutFine } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, STRUCK_POINTS, runOutFine } from "@/data/scoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder, summerDate } from "@/data/trainOrders";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
+import { strikeLimits, heldByExtra, struckNote } from "@/lib/clearance";
 import { createDispatcher } from "@/lib/dispatcher";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { stationMaps as buildStationMaps, MAP_INTRO, tripEndStock, tripEndMap, END_LEGEND } from "@/lib/stationMaps";
@@ -64,6 +65,12 @@ const yard = createYard({
     if (e.kind === "runout") {
       ranOut(e.hit);
       cutBang = true;
+    }
+    if (e.kind === "struck") {
+      keeper.fine(STRUCK_POINTS, `Struck ${e.car}, standing too near the track`);
+      notes.push(`Collision: −${STRUCK_POINTS}. ${struckNote(e)}`);
+      cutBang = true;
+      if (!e.by) setBack = true;
     }
     if (e.kind === "couple" && e.closing) keeper.coupled(e.speed, e.id);
     if (e.kind === "couple") keeper.pickedUp(e.pickups);
@@ -251,9 +258,12 @@ export function step(dt, throttle, brake, reverser) {
   yard.prepare(sim, turnouts);
   // The train is held short of the work extra as it is of anything on the rails.
   const lim = yard.limits;
-  Object.entries(limitsForExtra(yard.placed, work?.extra ? work.extra.units() : [])).forEach(([d, l]) => {
-    if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
-  });
+  const extraOn = work?.extra ? work.extra.units() : [];
+  [limitsForExtra(yard.placed, extraOn), heldByExtra(strikeLimits(yard.placed, extraOn, turnouts, 25))].forEach((set) =>
+    Object.entries(set).forEach(([d, l]) => {
+      if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
+    })
+  );
   stepSim(sim, { throttle, brake, reverser, cars: yard.coupledCount(), turnouts, limits: { current: yard.limits } }, span);
   if (sim.path.length > 40) sim.path.splice(0, sim.path.length - 40);
   const stationKey = yard.settle(span, sim, turnouts);
