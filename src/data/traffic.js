@@ -5,8 +5,8 @@
 // lake, and the pier at Larrabee's Point is not an industry.
 //
 // Milk leaves the creameries for the Boston market by way of the Rutland, and
-// the empties come back to them. Coal, fuel oil and kerosene come in to the
-// coal sheds and the fuel dealer. Feed comes in to the feed stores, merchandise
+// the empties come back to them. Coal comes in to the coal sheds and the fuel
+// dealer, oil in drums to the fuel dealer; the dealer sends coal on to the sheds. Feed comes in to the feed stores, merchandise
 // to the freight houses, lumber on flat cars; butter and the empties go back out.
 //
 // Each move is [car type, shipper station, shipper, receiver station, receiver,
@@ -48,16 +48,20 @@ export const TRAFFIC = [
   ["hopper", "leicester", LJ, "larrabee", "Lake Champlain Fuels", "Coal"],
   ["hopper", "houghs", "Coal shed", "leicester", LJ, "Empty"],
   ["gondola", "leicester", LJ, "houghs", "Coal shed", "Coal"],
+  ["gondola", "leicester", LJ, "larrabee", "Lake Champlain Fuels", "Coal"],
+  ["hopper", "larrabee", "Lake Champlain Fuels", "leicester", "Coal shed", "Coal"],
+  ["hopper", "larrabee", "Lake Champlain Fuels", "houghs", "Coal shed", "Coal"],
+  ["gondola", "larrabee", "Lake Champlain Fuels", "leicester", "Coal shed", "Coal"],
+  ["gondola", "larrabee", "Lake Champlain Fuels", "houghs", "Coal shed", "Coal"],
+  ["hopper", "houghs", "Coal shed", "larrabee", "Lake Champlain Fuels", "Empty"],
+  ["gondola", "houghs", "Coal shed", "leicester", LJ, "Empty"],
+  ["gondola", "houghs", "Coal shed", "larrabee", "Lake Champlain Fuels", "Empty"],
   ["gondola", "orwell", "Freight house", "leicester", LJ, "Scrap"],
   ["gondola", "whiting", "Freight house", "leicester", LJ, "Scrap"],
 
-  // Fuel oil and kerosene in tank cars.
-  ["tank", "leicester", LJ, "larrabee", "Lake Champlain Fuels", "Fuel oil"],
-  ["tank", "leicester", LJ, "houghs", "Coal shed", "Kerosene"],
-  ["tank", "larrabee", "Lake Champlain Fuels", "leicester", "Coal shed", "Fuel oil"],
-  ["tank", "larrabee", "Lake Champlain Fuels", "houghs", "Coal shed", "Fuel oil"],
-  ["tank", "houghs", "Coal shed", "leicester", LJ, "Empty"],
-  ["tank", "houghs", "Coal shed", "larrabee", "Lake Champlain Fuels", "Empty"],
+  // Oil in drums, by boxcar: the branch has no oil tank cars.
+  ["boxcar", "leicester", LJ, "larrabee", "Lake Champlain Fuels", "Oil in drums"],
+  ["boxcar", "larrabee", "Lake Champlain Fuels", "leicester", LJ, "Empty drums"],
 
   // Lumber and machinery on flat cars, to the freight houses.
   ["flat", "leicester", LJ, "whiting", "Freight house", "Lumber"],

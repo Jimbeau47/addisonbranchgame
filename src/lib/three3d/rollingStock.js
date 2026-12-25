@@ -65,7 +65,8 @@ const ROAD_LETTERS = {
   "Central Vermont": "CENTRAL VERMONT",
   Pennsylvania: "PENNSYLVANIA",
   Erie: "ERIE",
-  Lackawanna: "LACKAWANNA"
+  Lackawanna: "LACKAWANNA",
+  "Delaware, Lackawanna & Western": "D. L. & W."
 };
 const lettersFor = (road) => ROAD_LETTERS[road] || (road || "RUTLAND").toUpperCase();
 
@@ -561,13 +562,15 @@ function buildBoxcar(spec, len) {
   for (let x = -L / 2 + 0.5; x < L / 2; x += 0.55) if (Math.abs(x) > 3.2) seams.push(x);
   grooves(g, seams, 8.7, 8.6, 4.51, darker(C, 0.72));
   const e = L / 2 - 0.25;
+  const braced = spec.braced ?? !CAR_ROSTER.some((c) => c.number === spec.number);
   const posts = [-e, -e + (e - 3.35) / 3, -e + (2 * (e - 3.35)) / 3, -3.35, 3.35, e - (2 * (e - 3.35)) / 3, e - (e - 3.35) / 3, e];
   [1, -1].forEach((s) => {
     const z = s * 4.62;
     box(g, L, 0.55, 0.26, D, 0, 4.55, z, { t: 0.05 });
     box(g, L, 0.55, 0.26, D, 0, 12.85, z, { t: 0.05 });
-    posts.forEach((x) => box(g, 0.42, 7.8, 0.26, D, x, 8.7, z, { t: 0.05 }));
-    for (let i = 0; i < posts.length - 1; i++) {
+    // Outside bracing, on the cars built with it; the rest are plain sheathed.
+    (braced ? posts : [-e, e]).forEach((x) => box(g, 0.42, 7.8, 0.26, D, x, 8.7, z, { t: 0.05 }));
+    for (let i = 0; braced && i < posts.length - 1; i++) {
       if (i === 3) continue;
       const a = posts[i];
       const b = posts[i + 1];
@@ -646,7 +649,13 @@ function buildMilk(spec, len) {
   const letters = lettersFor(spec.road);
   const w = roadSize(letters, L / 2 - 4);
   sides(g, paint([{ t: letters, size: 0.62, y: 0.52, sp: 6 }], w, 1.6, { col: ink }), w, 1.6, -(L / 4 + 1.2), 11.1, 4.62);
-  sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 5.2, 1.9, { col: ink }), 5.2, 1.9, L / 4 + 1.2, 11.1, 4.62);
+  if (spec.title) {
+    const tw = roadSize(spec.title, L / 2 - 4);
+    sides(g, paint([{ t: spec.title, size: 0.62, y: 0.52, sp: 6 }], tw, 1.6, { col: ink }), tw, 1.6, L / 4 + 0.3, 11.1, 4.62);
+    sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 5.2, 1.9, { col: ink }), 5.2, 1.9, -(L / 4 + 1.2), 9.0, 4.62);
+  } else {
+    sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 5.2, 1.9, { col: ink }), 5.2, 1.9, L / 4 + 1.2, 11.1, 4.62);
+  }
   tube(g, [-L / 2 - 0.25, 4.6, 2.6], [-L / 2 - 0.25, 13.4, 2.6], 0.08, 0x2a2a2a, { t: 0.03 });
   torus(g, 0.8, 0.08, 0x2a2a2a, -L / 2 - 0.25, 13.6, 2.6, { rx: Math.PI / 2 });
   underframe(g.parent, len, [-(L / 2 - 6), L / 2 - 6]);

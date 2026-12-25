@@ -91,7 +91,7 @@ export function createYard({ events = () => {} } = {}) {
             c.status === "standing" ||
             (c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id)))
         )
-        .map((c) => ({ id: c.id, type: c.type, number: c.number, color: c.color, ink: c.ink, road: c.road, waybill: c.id })),
+        .map((c) => ({ id: c.id, type: c.type, label: c.label, number: c.number, color: c.color, ink: c.ink, road: c.road, waybill: c.id })),
       { id: "combine", type: "combine" },
       { id: "caboose", type: "caboose", number: caboose.number, color: caboose.color, ink: caboose.ink }
     ];

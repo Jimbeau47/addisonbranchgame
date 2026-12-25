@@ -1,6 +1,6 @@
 import { CAR_ROSTER, CABOOSES, inkFor } from "@/data/carRoster";
 
-// Starting consist always carries 5 to 7 randomly selected freight cars.
+// A westbound starting consist carries 5 to 7 randomly selected freight cars.
 export function freightCarCount() {
   return 5 + Math.floor(Math.random() * 3);
 }

@@ -92,4 +92,4 @@ export function stationWork(cars, atStation) {
   return { pulls, spots };
 }
 
-export const carName = (c) => `${CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;
+export const carName = (c) => `${c.label || CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;

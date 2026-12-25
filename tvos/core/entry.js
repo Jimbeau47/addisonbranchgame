@@ -728,7 +728,7 @@ function label(u) {
   if (u.id === "loco") return "145";
   if (u.type === "combine") return "Combine 260";
   if (u.type === "caboose") return `Caboose ${u.number}`;
-  return `${CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
+  return `${u.label || CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
 }
 
 export function crew() {

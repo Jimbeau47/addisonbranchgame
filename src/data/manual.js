@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.14";
-export const MANUAL_REVISED = "23 December 2026";
+export const MANUAL_RELEASE = "1.15";
+export const MANUAL_REVISED = "24 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.15",
+    date: "24 December 2026",
+    note:
+      "Eastbound trips carry as much switching as westbound ones: the train leaves Larrabee's Point with 3 or 4 freight cars, and 5 to 7 more wait along the line to be picked up. Four boxcars join the roster (Rutland 8016 and 8138, Delaware & Hudson 23758, Delaware, Lackawanna & Western 43528). Sheffield Farms 990 is a milk tank car and works the creameries; coal and drummed oil take the place of its fuel oil."
+  },
   {
     release: "1.14",
     date: "24 December 2026",
@@ -181,7 +187,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Runs alternate direction: after a westbound trip the next run starts eastbound at Larrabee's Point, and after an eastbound trip the next starts westbound at Leicester Junction. The clock stands at 8:00 AM when a westbound run opens, the hour No. 457 is called at Leicester Junction, and at 9:25 AM when an eastbound run opens, the hour No. 458 leaves Larrabee's Point. It stays there until the wheels first turn, and from that moment it runs with the simulation at whatever rate the crew has set."
+              "Runs alternate direction: after a westbound trip the next run starts eastbound at Larrabee's Point, and after an eastbound trip the next starts westbound at Leicester Junction. A westbound train starts with 5 to 7 freight cars, most of the work being to set them out along the line; an eastbound train starts with 3 or 4 and picks up 5 to 7 more on the way. The clock stands at 8:00 AM when a westbound run opens, the hour No. 457 is called at Leicester Junction, and at 9:25 AM when an eastbound run opens, the hour No. 458 leaves Larrabee's Point. It stays there until the wheels first turn, and from that moment it runs with the simulation at whatever rate the crew has set."
           },
           {
             t: "p",
@@ -424,11 +430,10 @@ export const MANUAL_PARTS = [
             t: "table",
             head: ["Car", "What it moves"],
             rows: [
-              ["Milk car", "Milk from the creameries to the Leicester Junction interchange; empties back to the creameries"],
-              ["Boxcar", "Feed to Crosby Feed and Orwell Feed; merchandise to the freight houses; butter and empties out to Leicester Junction"],
-              ["Hopper", "Coal to the coal sheds and Lake Champlain Fuels; empties back"],
-              ["Gondola", "Coal in; scrap out to Leicester Junction"],
-              ["Tank car", "Fuel oil and kerosene to Lake Champlain Fuels and the coal sheds; empties back"],
+              ["Milk car or milk tank car", "Milk from the creameries to the Leicester Junction interchange; empties back to the creameries"],
+              ["Boxcar", "Feed to Crosby Feed and Orwell Feed; merchandise to the freight houses; oil in drums to Lake Champlain Fuels; butter and empties out to Leicester Junction"],
+              ["Hopper", "Coal to the coal sheds and Lake Champlain Fuels, and from the fuel dealer to the coal sheds; empties back"],
+              ["Gondola", "Coal, as the hopper; scrap out to Leicester Junction"],
               ["Flat car", "Lumber and farm machinery to the freight houses; empties back"]
             ]
           },

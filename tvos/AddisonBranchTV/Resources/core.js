@@ -726,6 +726,12 @@ var AB = (function(exports) {
 	// src/data/carRoster.js
 	var CAR_ROSTER = [
 		{
+			number: "8016",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#87382a"
+		},
+		{
 			number: "8065",
 			road: "Rutland",
 			type: "boxcar",
@@ -744,6 +750,12 @@ var AB = (function(exports) {
 			color: "#9d3d2a"
 		},
 		{
+			number: "8138",
+			road: "Rutland",
+			type: "boxcar",
+			color: "#8a3a2c"
+		},
+		{
 			number: "8201",
 			road: "Rutland",
 			type: "boxcar",
@@ -753,7 +765,8 @@ var AB = (function(exports) {
 			number: "209175",
 			road: "Canadian Pacific",
 			type: "boxcar",
-			color: "#823434"
+			color: "#823434",
+			braced: true
 		},
 		{
 			number: "10738",
@@ -762,16 +775,31 @@ var AB = (function(exports) {
 			color: "#5d4036"
 		},
 		{
+			number: "23758",
+			road: "Delaware & Hudson",
+			type: "boxcar",
+			color: "#874039"
+		},
+		{
+			number: "43528",
+			road: "Delaware, Lackawanna & Western",
+			type: "boxcar",
+			color: "#6f3a34"
+		},
+		{
 			number: "380",
 			road: "Whiting Milk Co.",
 			type: "milk",
-			color: "#4a5a42"
+			color: "#4a5a42",
+			title: "MILK REFRIGERATOR"
 		},
 		{
 			number: "990",
 			road: "Sheffield Farms",
-			type: "tank",
-			color: "#435a3e"
+			type: "milk",
+			color: "#435a3e",
+			label: "Milk tank car",
+			title: "MILK TANK CAR"
 		},
 		{
 			number: "27487",
@@ -1061,6 +1089,70 @@ var AB = (function(exports) {
 		],
 		[
 			"gondola",
+			"leicester",
+			LJ,
+			"larrabee",
+			"Lake Champlain Fuels",
+			"Coal"
+		],
+		[
+			"hopper",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"leicester",
+			"Coal shed",
+			"Coal"
+		],
+		[
+			"hopper",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"houghs",
+			"Coal shed",
+			"Coal"
+		],
+		[
+			"gondola",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"leicester",
+			"Coal shed",
+			"Coal"
+		],
+		[
+			"gondola",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"houghs",
+			"Coal shed",
+			"Coal"
+		],
+		[
+			"hopper",
+			"houghs",
+			"Coal shed",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"Empty"
+		],
+		[
+			"gondola",
+			"houghs",
+			"Coal shed",
+			"leicester",
+			LJ,
+			"Empty"
+		],
+		[
+			"gondola",
+			"houghs",
+			"Coal shed",
+			"larrabee",
+			"Lake Champlain Fuels",
+			"Empty"
+		],
+		[
+			"gondola",
 			"orwell",
 			"Freight house",
 			"leicester",
@@ -1076,52 +1168,20 @@ var AB = (function(exports) {
 			"Scrap"
 		],
 		[
-			"tank",
+			"boxcar",
 			"leicester",
 			LJ,
 			"larrabee",
 			"Lake Champlain Fuels",
-			"Fuel oil"
+			"Oil in drums"
 		],
 		[
-			"tank",
+			"boxcar",
+			"larrabee",
+			"Lake Champlain Fuels",
 			"leicester",
 			LJ,
-			"houghs",
-			"Coal shed",
-			"Kerosene"
-		],
-		[
-			"tank",
-			"larrabee",
-			"Lake Champlain Fuels",
-			"leicester",
-			"Coal shed",
-			"Fuel oil"
-		],
-		[
-			"tank",
-			"larrabee",
-			"Lake Champlain Fuels",
-			"houghs",
-			"Coal shed",
-			"Fuel oil"
-		],
-		[
-			"tank",
-			"houghs",
-			"Coal shed",
-			"leicester",
-			LJ,
-			"Empty"
-		],
-		[
-			"tank",
-			"houghs",
-			"Coal shed",
-			"larrabee",
-			"Lake Champlain Fuels",
-			"Empty"
+			"Empty drums"
 		],
 		[
 			"flat",
@@ -1331,6 +1391,7 @@ var AB = (function(exports) {
 			number: car.number,
 			road: car.road,
 			type: car.type,
+			label: car.label,
 			color: car.color,
 			ink: car.ink,
 			direction,
@@ -1353,7 +1414,7 @@ var AB = (function(exports) {
 		const out = [];
 		for (const car of drawCars(CAR_ROSTER.length, used)) {
 			if (out.length >= count) break;
-			const moves = movesFor(car.type, direction, onboard);
+			const moves = movesFor(car.type, direction, onboard).filter((m) => onboard || !isOneCarSpot(m.from, m.shipper) || !out.some((c) => c.origin === m.from && c.originIndustry === m.shipper));
 			if (!moves.length) continue;
 			used.add(car.number);
 			out.push(billFor(car, pickRandom(moves), direction, onboard));
@@ -1405,11 +1466,39 @@ var AB = (function(exports) {
 		}
 		return out;
 	}
+	var EAST_ONBOARD = [3, 4];
+	var EAST_PICKUPS = [5, 7];
+	var PASSING_STATIONS = [
+		"whiting",
+		"shoreham",
+		"orwell"
+	];
+	var STATION_PICKUPS = 3;
+	var between$1 = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+	function drawEastPickups(count, used) {
+		const clear = pickRandom(PASSING_STATIONS);
+		const at = {};
+		const spot = (m) => `${m.from}|${m.shipper}`;
+		const out = [];
+		for (const car of drawCars(CAR_ROSTER.length, used)) {
+			if (out.length >= count) break;
+			const moves = movesFor(car.type, "east", false).filter((m) => m.from !== clear && (at[spot(m)] || 0) < (isOneCarSpot(m.from, m.shipper) ? 1 : 2) && (at[m.from] || 0) < STATION_PICKUPS);
+			if (!moves.length) continue;
+			const load = (m) => (at[spot(m)] || 0) * 10 + (at[m.from] || 0);
+			const least = Math.min(...moves.map(load));
+			const move = pickRandom(moves.filter((m) => load(m) === least));
+			at[spot(move)] = (at[spot(move)] || 0) + 1;
+			at[move.from] = (at[move.from] || 0) + 1;
+			used.add(car.number);
+			out.push(billFor(car, move, "east", false));
+		}
+		return out;
+	}
 	function initCars(direction = "west") {
 		const dir = direction === "east" ? "east" : "west";
 		const used = /* @__PURE__ */ new Set();
-		const onboard = drawWorking(freightCarCount(), used, dir, true).sort((a, b) => dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp);
-		const pickups = drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
+		const onboard = drawWorking(dir === "east" ? between$1(EAST_ONBOARD) : freightCarCount(), used, dir, true).sort((a, b) => dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp);
+		const pickups = dir === "east" ? drawEastPickups(between$1(EAST_PICKUPS), used) : drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
 		const empties = unloadingCars([...onboard, ...pickups], used, dir);
 		return [
 			...onboard,
@@ -4445,7 +4534,7 @@ var AB = (function(exports) {
 			spots
 		};
 	}
-	var carName = (c) => `${CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;
+	var carName = (c) => `${c.label || CAR_TYPES[c.type]?.label || "Car"} ${c.id}`;
 	// src/lib/yard.js
 	var LJ_STATION_SPOT_FT = 60;
 	var MOVING_MPH = .3;
@@ -4503,6 +4592,7 @@ var AB = (function(exports) {
 				...cars.filter((c) => c.status === "onboard" || c.status === "standing" || c.status === "delivered" && (standing[c.id] != null || trainOrder.includes(c.id))).map((c) => ({
 					id: c.id,
 					type: c.type,
+					label: c.label,
 					number: c.number,
 					color: c.color,
 					ink: c.ink,
@@ -8247,7 +8337,7 @@ var AB = (function(exports) {
 		if (u.id === "loco") return "145";
 		if (u.type === "combine") return "Combine 260";
 		if (u.type === "caboose") return `Caboose ${u.number}`;
-		return `${CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
+		return `${u.label || CAR_TYPES[u.type]?.label || "Car"} ${u.number}`;
 	}
 	function crew() {
 		return {

@@ -90,6 +90,7 @@ function billFor(car, move, direction, onboard) {
     number: car.number,
     road: car.road,
     type: car.type,
+    label: car.label,
     color: car.color,
     ink: car.ink,
     direction,
@@ -113,12 +114,15 @@ function movesFor(type, direction, onboard) {
   return TRAFFIC.filter((m) => m.type === type && legOf(m) === direction && (onboard ? m.from === start : m.from !== start));
 }
 
-// Draws cars that have work on this leg, as many as asked, from the roster.
+// Draws cars that have work on this leg, as many as asked, from the roster. No
+// two wait at an industry with room for just one.
 function drawWorking(count, used, direction, onboard) {
   const out = [];
   for (const car of drawCars(CAR_ROSTER.length, used)) {
     if (out.length >= count) break;
-    const moves = movesFor(car.type, direction, onboard);
+    const moves = movesFor(car.type, direction, onboard).filter(
+      (m) => onboard || !isOneCarSpot(m.from, m.shipper) || !out.some((c) => c.origin === m.from && c.originIndustry === m.shipper)
+    );
     if (!moves.length) continue;
     used.add(car.number);
     out.push(billFor(car, pickRandom(moves), direction, onboard));
@@ -160,19 +164,56 @@ function unloadingCars(working, used, direction) {
 // The cars with work on the waybills: every car but those still unloading.
 export const billedCars = (cars = []) => cars.filter((c) => !c.unloading);
 
+// Eastbound, nearly all of the freight is bound for the Rutland, so the work is
+// in the lifting: most of the trip's cars wait along the line to be picked up.
+const EAST_ONBOARD = [3, 4];
+const EAST_PICKUPS = [5, 7];
+// The stations whose passing track can hold the meet with the work extra. The
+// eastbound pickups leave one of them, drawn at random, clear for it.
+const PASSING_STATIONS = ["whiting", "shoreham", "orwell"];
+const STATION_PICKUPS = 3;
+
+const between = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+// The eastbound pickups, spread along the line: each car waits at one of its
+// shippers with the fewest cars so far, no more than two at one industry (one
+// where there is room for just one) and three at one station.
+function drawEastPickups(count, used) {
+  const clear = pickRandom(PASSING_STATIONS);
+  const at = {};
+  const spot = (m) => `${m.from}|${m.shipper}`;
+  const out = [];
+  for (const car of drawCars(CAR_ROSTER.length, used)) {
+    if (out.length >= count) break;
+    const moves = movesFor(car.type, "east", false).filter(
+      (m) => m.from !== clear && (at[spot(m)] || 0) < (isOneCarSpot(m.from, m.shipper) ? 1 : 2) && (at[m.from] || 0) < STATION_PICKUPS
+    );
+    if (!moves.length) continue;
+    const load = (m) => (at[spot(m)] || 0) * 10 + (at[m.from] || 0);
+    const least = Math.min(...moves.map(load));
+    const move = pickRandom(moves.filter((m) => load(m) === least));
+    at[spot(move)] = (at[spot(move)] || 0) + 1;
+    at[move.from] = (at[move.from] || 0) + 1;
+    used.add(car.number);
+    out.push(billFor(car, move, "east", false));
+  }
+  return out;
+}
+
 // Redefine all branch line traffic on every Westbound or Eastbound start:
-// - 5 to 7 freight cars ride onboard the starting consist
-//   (behind Loco #145, ahead of Combine #260 and Caboose #45).
-// - 1 to 4 additional cars wait at industries along the line for pickups.
+// - westbound, 5 to 7 freight cars ride onboard the starting consist (behind
+//   Loco #145, ahead of Combine #260 and Caboose #45) to be set out along the
+//   line, and up to 4 more wait at industries for pickups;
+// - eastbound, 3 or 4 ride onboard and 5 to 7 wait along the line.
 // Every car is one of the moves of the traffic table, so each one goes from a
 // shipper that really loads it to a receiver that really takes it.
 export function initCars(direction = "west") {
   const dir = direction === "east" ? "east" : "west";
   const used = new Set();
-  const onboard = drawWorking(freightCarCount(), used, dir, true).sort((a, b) =>
+  const onboard = drawWorking(dir === "east" ? between(EAST_ONBOARD) : freightCarCount(), used, dir, true).sort((a, b) =>
     dir === "east" ? b.destMp - a.destMp : a.destMp - b.destMp
   );
-  const pickups = drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
+  const pickups = dir === "east" ? drawEastPickups(between(EAST_PICKUPS), used) : drawWorking(1 + Math.floor(Math.random() * 4), used, dir, false);
   const empties = unloadingCars([...onboard, ...pickups], used, dir);
   return [...onboard, ...pickups, ...empties];
 }
