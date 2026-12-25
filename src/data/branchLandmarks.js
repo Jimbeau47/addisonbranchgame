@@ -6,7 +6,6 @@
 // bridge, and the bumper where the rails end at Lake Champlain.
 import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
-import { WYE_N_BRANCH_MP } from "@/data/junctionYard";
 
 // Every public road the branch crosses at grade, by the milepost where the road
 // meets the traced right-of-way. Checked against OpenStreetMap's roads laid over
@@ -118,6 +117,12 @@ export function clearOfRoads(mp, away = 0, halfFt = 2) {
   return out;
 }
 
+// Which side of the line a yard limit board stands on: the engineer's side for
+// the trains coming into that yard past it (-1 the side of a westbound's
+// engineer, +1 an eastbound's), so the board for the trains going out, on their
+// own engineer's side, stands right across the track from it.
+export const yardBoardSide = (y) => (y.mp > STATIONS[y.station].mp ? 1 : -1);
+
 // Every yard limit sign: two to a station, one out beyond each end of its
 // switches, so the whole yard lies between them and no sign stands in it.
 // None stands in a road, and none past the bumper at the lake: the end of the
@@ -155,9 +160,9 @@ export function yardAt(mp) {
 }
 
 /**
- * The station whose yard limits the train is in: from the moment its leading
- * end reaches a yard limit board until its rear end has passed the board at the
- * other end. `lo` and `hi` are the mileposts of the two ends of the train; the
+ * The station whose yard limits any part of the train is in: from the moment its
+ * leading end reaches a yard limit board until its rear end has passed the board
+ * at the other end. (The yard's speed limit goes by the leading end alone.) `lo` and `hi` are the mileposts of the two ends of the train; the
  * yard the engine stands in comes first.
  */
 export function yardOver(lo, hi, engineMp = null) {
@@ -254,18 +259,14 @@ export function onCoveredBridge(mp) {
 // (`dir` +1 westbound, -1 eastbound) and stands on their engineer's side:
 //   "15 AHEAD"  0.15 mi out from a station's first switch, on the approach
 //   "25"        where the line limit starts again, leaving a yard or the bridge;
-//               out of a yard it stands a whole train's length past the yard
-//               limit board, since the yard's 15 holds until the caboose is by
-//   "10"        0.05 mi short of the covered bridge, each way
+//               out of a yard it stands right across the track from the yard
+//               limit board, where the yard's 15 ends and its points are paid
+//   "10"        0.05 mi short of the covered bridge, each way (at the yard limit
+//               board leaving Shoreham westbound)
 // A 25 is not put up where a lower limit comes first: leaving Shoreham westbound
 // the bridge's 10 governs, and coming off the bridge eastbound the yard's.
 const BRIDGE_SIGN_OFFSET_MP = 0.05;
 const PAST_SIGN_MP = 0.01;
-// The longest train the branch runs (engine, combine, caboose and eleven cars),
-// with a little to spare: a 25 board out of a yard stands this far past the
-// yard limit board, so the whole train is clear of the yard when the engine
-// reaches it.
-export const TRAIN_CLEAR_MP = 700 / 5280;
 export const SPEED_SIGNS = (() => {
   const out = [];
   const bridge = [LEMON_FAIR.bridgeFrom, LEMON_FAIR.bridgeTo];
@@ -284,44 +285,29 @@ export const SPEED_SIGNS = (() => {
     // leaving the yard onto the line, where there is line beyond it
     const lims = YARD_LIMITS.filter((y) => y.station === s.key).map((y) => y.mp);
     if (i < YARD_SPANS.length - 1 && lims.length > 1) {
-      const mp = Math.max(...lims) + PAST_SIGN_MP;
+      const mp = Math.max(...lims);
       if (!lowerAhead(mp, 1)) out.push({ dir: 1, mp, text: "25" });
     }
     if (i > 0) {
-      const mp = Math.min(...lims) - PAST_SIGN_MP;
+      const mp = Math.min(...lims);
       if (!lowerAhead(mp, -1)) out.push({ dir: -1, mp, text: "25" });
     }
   });
-  // A 10 board that would stand on top of a yard limit board is set just past it,
-  // still short of the bridge.
-  const clearOfLimits = (mp, dir) => {
-    const y = YARD_LIMITS.find((l) => Math.abs(l.mp - mp) < 0.012);
-    return y ? y.mp + dir * PAST_SIGN_MP : mp;
-  };
-  out.push({ dir: 1, mp: clearOfLimits(bridge[0] - BRIDGE_SIGN_OFFSET_MP, 1), text: "10" });
-  out.push({ dir: -1, mp: clearOfLimits(bridge[1] + BRIDGE_SIGN_OFFSET_MP, -1), text: "10" });
+  // A 10 board that would stand close by a yard limit board is set right across
+  // the track from it, still short of the bridge.
+  const atLimits = (mp) => YARD_LIMITS.find((l) => Math.abs(l.mp - mp) < 0.012)?.mp ?? mp;
+  out.push({ dir: 1, mp: atLimits(bridge[0] - BRIDGE_SIGN_OFFSET_MP), text: "10" });
+  out.push({ dir: -1, mp: atLimits(bridge[1] + BRIDGE_SIGN_OFFSET_MP), text: "10" });
   [
     { dir: 1, mp: bridge[1] + PAST_SIGN_MP },
     { dir: -1, mp: bridge[0] - PAST_SIGN_MP }
   ].forEach((a) => {
     if (!lowerAhead(a.mp, a.dir) && !yardAt(a.mp)) out.push({ ...a, text: "25" });
   });
-  // No 25 stands within a train's length past a yard limit board the trains it
-  // governs have just passed: it is moved out to that length (leaving Shoreham
-  // westbound, the bridge's 25 goes out past the bridge to clear the yard).
-  out.forEach((b) => {
-    if (b.text !== "25") return;
-    YARD_LIMITS.forEach((y) => {
-      const past = (b.mp - y.mp) * b.dir;
-      if (past >= 0 && past < TRAIN_CLEAR_MP) b.mp = y.mp + b.dir * TRAIN_CLEAR_MP;
-    });
-    b.mp = clearOfRoads(b.mp, b.dir);
-    // nor where the wye's north leg comes alongside the branch: past its switch
-    if (b.dir > 0 && b.mp > WYE_N_BRANCH_MP - 0.1 && b.mp < WYE_N_BRANCH_MP + 0.01) b.mp = WYE_N_BRANCH_MP + 0.01;
-  });
   // A board that would stand on top of a whistle board on the same side is set
-  // 50 ft further out on the approach.
+  // 50 ft further out on the approach; never one that stands at a yard limit.
   out.forEach((b) => {
+    if (YARD_LIMITS.some((y) => y.mp === b.mp)) return;
     const w = WHISTLE_POSTS.find((p) => p.dir === b.dir && Math.abs(p.mp - b.mp) * 5280 < 40);
     if (w) b.mp = clearOfRoads(w.mp - b.dir * (50 / 5280), -b.dir);
   });

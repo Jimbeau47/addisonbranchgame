@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, stationBuildings, MAIN_Y } from "@/data/stationSchematic";
-import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, shownYardBoard, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
+import { CROSSINGS, YARD_CROSSINGS, WHISTLE_POSTS, YARD_LIMITS, SPEED_SIGNS, shownYardBoard, yardBoardSide, LEMON_FAIR, LAKE_END_MP, ROAD_HALF_FT, clearOfRoads } from "@/data/branchLandmarks";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { JUNCTION_TRACKS, JUNCTION_SWITCHES, BRANCH_EAST_MP, LJ_STATION_T_MP, T_X, WYE_N_BRANCH_MP } from "@/data/junctionYard";
 
@@ -1368,12 +1368,15 @@ export function buildLine() {
     if (p.dir < 0) b.rotation.y += Math.PI;
     fixed.add(b);
   });
-  YARD_LIMITS.filter(shownYardBoard).forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, -21, 3), false)));
+  YARD_LIMITS.filter(shownYardBoard).forEach((y) => fixed.add(placeOn(yardBoard(), y.mp, beside(y.mp, 21 * yardBoardSide(y), 3), false)));
   // The speed boards stand on the engineer's side for the trains they govern,
   // as the whistle boards do, and face those trains only.
   SPEED_SIGNS.forEach((p) => {
     const b = speedBoard(p.text);
-    placeOn(b, p.mp, beside(p.mp, p.dir > 0 ? -19 : 19, 1.8), false);
+    // Just past a road it stands nearer the rails, clear of the crossbuck there.
+    const road = CROSSINGS.some((c) => (p.mp - c.mp) * p.dir > 0 && (p.mp - c.mp) * p.dir * FT < 120);
+    const out = road ? 13 : 19;
+    placeOn(b, p.mp, beside(p.mp, p.dir > 0 ? -out : out, 1.8), false);
     if (p.dir < 0) b.rotation.y += Math.PI;
     fixed.add(b);
   });

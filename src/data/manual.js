@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.13";
+export const MANUAL_RELEASE = "1.14";
 export const MANUAL_REVISED = "23 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.14",
+    date: "24 December 2026",
+    note:
+      "The 25 board leaving a yard stands at the same milepost as the YARD LIMIT board, across the track from it, and the points for holding 15 mph are paid as the leading end of the train reaches it; the train need no longer wait for the caboose to clear. At Leicester Junction at the end of an eastbound trip the combine is placed at the station last: it may be left with the caboose west of the station, with or without other cars, while the engine works the coal shed and the interchange. Cars left standing together with the combine and caboose, at any station, are no longer taken as spotted with them on the train."
+  },
   {
     release: "1.13",
     date: "23 December 2026",
@@ -263,8 +269,8 @@ export const MANUAL_PARTS = [
             items: [
               "Every station has a YARD LIMIT board 0.05 mile out beyond its outermost track at each end: its last switch, or the end of a spur that runs on past it (at Hough's Crossing the board stands beyond the end of the creamery spur). The whole yard lies between its two boards, and between them the limit is 15 mph.",
               "A 15 MPH AHEAD board stands 0.15 mile out from the first switch, on the engineer's side, to warn you of the yard limit to come.",
-              "A yard's limit holds from the moment the engine reaches the first YARD LIMIT board until the caboose has passed the board at the far end.",
-              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard. Shoving cars ahead of the engine, the limit on the line is 20 mph.",
+              "A yard's limit holds from the moment the engine reaches the first YARD LIMIT board until it reaches the board at the far end, where the points for holding 15 mph are paid. When shoving, the foremost car counts in place of the engine.",
+              "Out on the line between yards the limit is 25 mph; a 25 board marks where it starts again as you leave a yard, at the same milepost as the YARD LIMIT board and across the track from it. (Leaving Shoreham westbound a 10 board stands there instead, for the covered bridge, and the 25 is just past the bridge.) Shoving cars ahead of the engine, the limit on the line is 20 mph.",
               "Once an Extra has passed your train, you are held to 20 mph on the line behind it, to keep clear of it, unless your train order says you need not hold 20 mph behind it.",
               "Whistle posts (W) stand 900 ft before the crossing. Begin the whistle between 50 yards short of the post and 100 ft past it; the signal (long, long, short, long) counts only if it has sounded right through before the train reaches the road. Begun at the post at 25 mph it just finishes; begun 100 ft late it is still sounding at the road. A post that would fall inside a yard stands just outside that yard. Whistle posts stand only outside yard limits. A road crossing inside a yard is guarded by a crewman and needs no whistle, unless its crossing lies within 0.15 mile of the yard limit on the approach; then a post stands outside the yard and the whistle is judged as anywhere else.",
               "Sound the whistle between the W board and the road crossing it guards. Every pass over a crossing is judged, forward or backing, as often as the work takes the train back and forth over the road: each pass needs its own whistle. The pass is made by the leading end of the train, and a pass counts again once the train has backed clear of the road.",
@@ -453,7 +459,7 @@ export const MANUAL_PARTS = [
               "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
               "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out, +25 if it stands within 20 feet of its industry's milepost, 10 more if it is within 5 feet, and −10 otherwise. An interchange car spotted on the team track at Leicester Junction earns 10. A waybilled car picked up earns 15 when it is coupled on. Until then you can couple back on and move it.",
-              "Switch with the combine and caboose left standing on the main: spotting a car while either is still on the engine's train costs 25 points, unless the car goes in by a flying switch.",
+              "Switch with the combine and caboose left standing on the main: spotting a car while either is still on the engine's train costs 25 points, unless the car goes in by a flying switch. Cars left standing together with the combine and caboose are not taken as spotted.",
               "At the end of the trip, every car whose work is not done (never picked up, still on the train, or left anywhere but its destination) costs 25 points.",
               "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
               "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost, and earns 15 points more than an ordinary spot.",
@@ -637,7 +643,7 @@ export const MANUAL_PARTS = [
               {
                 t: "p",
                 text:
-              "A westbound trip begins on the team track (T) at Leicester Junction, the caboose at the station and the engine at the head of the train to the north; a long train reaches round the wye's south switch onto the branch. An eastbound trip is complete when the cars for the Rutland interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye's south switch. The train need not be turned. Any other car still coupled there costs 10 points. Until then, stopping on T tells you what is still to be done."
+              "A westbound trip begins on the team track (T) at Leicester Junction, the caboose at the station and the engine at the head of the train to the north; a long train reaches round the wye's south switch onto the branch. An eastbound trip is complete when the cars for the Rutland interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye's south switch. The station is at the far end of the yard, so place the combine there last: leave it and the caboose west of the station, with or without other cars, while the engine sets out at the coal shed and on T. The arrival is timed from the train's first stand in the yard limits. The train need not be turned. Any other car still coupled there costs 10 points. Until then, stopping on T tells you what is still to be done."
               },
               {
                 t: "p",

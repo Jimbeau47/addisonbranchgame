@@ -311,14 +311,22 @@ export function createYard({ events = () => {} } = {}) {
     const combine = placed.find((u) => u.id === "combine");
     const onT = (u) => u && u.track === "lj-t";
     if (!placed.some((u) => u.attached && onT(u))) return { done: false };
-    if (!onT(combine) || Math.abs(combine.mp - LJ_STATION_T_MP) * 5280 > LJ_STATION_SPOT_FT)
-      return { done: false, why: "Spot the combine on the team track at Leicester Junction station." };
     const forT = cars.filter((c) => c.direction === direction && c.destIndustry === INTERCHANGE);
     const missing = forT.filter((c) => {
       const u = placed.find((p) => p.id === c.id);
       return !onT(u) || u.attached;
     });
-    if (missing.length) return { done: false, why: `Spot the interchange cars on the team track first: ${missing.map(carName).join(", ")}.` };
+    // The combine goes to the station last: until then, what is still to be set out.
+    const others = cars.filter((c) => c.direction === direction && c.dest === "leicester" && c.destIndustry !== INTERCHANGE && c.status === "onboard");
+    const atStation = onT(combine) && Math.abs(combine.mp - LJ_STATION_T_MP) * 5280 <= LJ_STATION_SPOT_FT;
+    if (missing.length || (others.length && !atStation)) {
+      const work = [
+        missing.length ? `the interchange cars on the team track (${missing.map(carName).join(", ")})` : "",
+        others.length ? others.map((c) => `${carName(c)} at ${c.destIndustry}`).join(", ") : ""
+      ].filter(Boolean);
+      return { done: false, why: `Still to spot: ${work.join("; ")}. The combine goes to the station last.` };
+    }
+    if (!atStation) return { done: false, why: "Last move: spot the combine on the team track at Leicester Junction station." };
     return { done: true };
   }
 
@@ -406,7 +414,10 @@ export function createYard({ events = () => {} } = {}) {
         if (lastStation) lookOver(lastStation);
         lastStation = stationKey;
       }
-      if (lastStation && pastFarLimit(lastStation)) {
+      // Not at Leicester Junction at the end of an eastbound trip: the station on
+      // T lies past the branch's yard limit, and the work there is looked over
+      // when the trip ends.
+      if (lastStation && !(direction === "east" && lastStation === "leicester") && pastFarLimit(lastStation)) {
         lookOver(lastStation);
         lastStation = null;
       }
@@ -449,9 +460,11 @@ export function createYard({ events = () => {} } = {}) {
       const spotIds = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)) : [];
       const spots = spotIds.length;
       const spotTracks = spotIds.map((id) => cut[id]?.track).filter(Boolean);
-      const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
       Object.assign(standing, cut);
       trainOrder = trainOrder.filter((id) => !cut[id]);
+      // Still on the engine's train once the pin is pulled: cars left standing
+      // with the combine and caboose are only put by, not spotted with them on.
+      const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
       const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
       if (billed.size) cars = cars.map((x) => (billed.has(x.id) ? { ...x, status: "standing", location: at } : x));
       lay(sim, turnouts);

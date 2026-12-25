@@ -1507,6 +1507,286 @@ var AB = (function(exports) {
 		}
 	];
 	STATIONS.ticonderoga.mp - .027, STATIONS.ticonderoga.mp + .025, STATIONS.ticonderoga.mp - .006;
+	// src/data/branchLandmarks.js
+	var CROSSINGS = [
+		{
+			mp: .85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 3.85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 6.85,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 8.8,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 11.9,
+			name: "Farm crossing",
+			farm: true
+		},
+		{
+			mp: 1.6,
+			name: "Leicester-Whiting Road"
+		},
+		{
+			mp: 2.124,
+			name: "Walker Road"
+		},
+		{
+			mp: 2.941,
+			name: "South Main Street"
+		},
+		{
+			mp: 3.312,
+			name: "Shoreham-Whiting Road"
+		},
+		{
+			mp: 4.356,
+			name: "Shoreham-Whiting Road"
+		},
+		{
+			mp: 5.895,
+			name: "Shoreham Depot Road"
+		},
+		{
+			mp: 7.668,
+			name: "Smith Road"
+		},
+		{
+			mp: 8.12,
+			name: "North Orwell Road"
+		},
+		{
+			mp: 9.457,
+			name: "Vermont Route 22A"
+		},
+		{
+			mp: 10.124,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 10.564,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 13.24,
+			name: "Vermont Route 73"
+		},
+		{
+			mp: 13.321,
+			name: "Hanson Road"
+		}
+	].sort((a, b) => a.mp - b.mp);
+	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
+	var WHISTLE_POST_OFFSET_MP = 900 / 5280;
+	var WHISTLE_NEED_MP = .15;
+	var YARD_LIMIT_OFFSET_MP = .05;
+	var SLOW_AHEAD_OFFSET_MP = .15;
+	var POST_SWITCH_CLEAR_MP = 100 / 5280;
+	var LEMON_FAIR = {
+		southFrom: 4.7,
+		bridgeFrom: 5.9543,
+		bridgeTo: 5.975,
+		northTo: 6.5
+	};
+	var LAKE_END_MP = 13.5;
+	var STATION_KEYS$2 = Object.keys(STATIONS);
+	function nearestStationKey$2(mp) {
+		return STATION_KEYS$2.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS$2[0]);
+	}
+	STATION_KEYS$2.map((key) => {
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
+		return mps.length ? {
+			key,
+			name: STATIONS[key].name,
+			mp: Math.min(...mps)
+		} : null;
+	}).filter(Boolean);
+	var YARD_SPANS = STATION_KEYS$2.map((key) => {
+		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? t.offOf ? [t.switchMp] : [t.switchMp, t.endMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
+		return mps.length ? {
+			key,
+			lo: Math.min(...mps),
+			hi: Math.max(...mps)
+		} : null;
+	}).filter(Boolean);
+	function clearOfRoads(mp, away = 0, halfFt = 2) {
+		const need = (20 + halfFt) / 5280;
+		let out = mp;
+		for (let pass = 0; pass < 3; pass++) CROSSINGS.forEach((c) => {
+			const d = out - c.mp;
+			if (Math.abs(d) < need) out = c.mp + (away || Math.sign(d) || 1) * need;
+		});
+		return out;
+	}
+	var YARD_LIMITS = YARD_SPANS.flatMap((s) => [{
+		station: s.key,
+		name: STATIONS[s.key].name,
+		mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3)
+	}, {
+		station: s.key,
+		name: STATIONS[s.key].name,
+		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
+	}]).filter((y) => y.mp < 13.48);
+	var YARD_LIMIT_SPANS = (() => {
+		const byStation = /* @__PURE__ */ new Map();
+		YARD_LIMITS.forEach((y) => byStation.set(y.station, [...byStation.get(y.station) || [], y.mp]));
+		return [...byStation.entries()].map(([station, mps]) => ({
+			station,
+			lo: Math.min(...mps),
+			hi: mps.length > 1 ? Math.max(...mps) : LAKE_END_MP
+		}));
+	})();
+	/** True while milepost `mp` lies inside any station's yard limits. */
+	function inYardLimits$1(mp) {
+		return YARD_LIMIT_SPANS.some((y) => mp > y.lo && mp < y.hi);
+	}
+	/** The station whose yard limits take in milepost `mp`, or null out on the line. */
+	function yardAt(mp) {
+		return YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi)?.station || null;
+	}
+	/**
+	* The station whose yard limits any part of the train is in: from the moment its
+	* leading end reaches a yard limit board until its rear end has passed the board
+	* at the other end. (The yard's speed limit goes by the leading end alone.) `lo` and `hi` are the mileposts of the two ends of the train; the
+	* yard the engine stands in comes first.
+	*/
+	function yardOver(lo, hi, engineMp = null) {
+		if (engineMp != null) {
+			const here = yardAt(engineMp);
+			if (here) return here;
+		}
+		return YARD_LIMIT_SPANS.find((y) => hi > y.lo && lo < y.hi)?.station || null;
+	}
+	var LJ_YARD_MP = (() => {
+		const y = YARD_LIMIT_SPANS.find((s) => s.station === "leicester");
+		return y ? (y.lo + y.hi) / 2 : 0;
+	})();
+	var onJunctionTrack = (track) => typeof track === "string" && track.startsWith("lj-");
+	var branchMpOf = (track, mp) => onJunctionTrack(track) ? LJ_YARD_MP : mp;
+	var naturalPost = (crossingMp, dir, offset = WHISTLE_POST_OFFSET_MP) => crossingMp - dir * offset;
+	var spanAt = (mp) => YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi) || null;
+	function postAhead(crossingMp, dir) {
+		let mp = naturalPost(crossingMp, dir);
+		const yard = spanAt(mp);
+		if (yard) mp = crossingMp > yard.lo && crossingMp < yard.hi ? (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP : (dir > 0 ? yard.hi : yard.lo) + dir * POST_SWITCH_CLEAR_MP;
+		mp = clearOfRoads(mp, -dir);
+		return Math.max(0, Math.min(LAKE_END_MP, mp));
+	}
+	function needsWhistle(crossingMp, dir) {
+		const yard = spanAt(crossingMp);
+		if (!yard) return true;
+		const post = naturalPost(crossingMp, dir, WHISTLE_NEED_MP);
+		return post <= yard.lo || post >= yard.hi;
+	}
+	var WHISTLE_POSTS = [1, -1].flatMap((dir) => {
+		const ordered = ROAD_CROSSINGS.filter((mp) => needsWhistle(mp, dir)).sort((a, b) => dir * a - dir * b);
+		const posts = [];
+		ordered.forEach((mp) => {
+			const last = posts[posts.length - 1];
+			const prevCrossing = last && last.crossings[last.crossings.length - 1];
+			if (last && (mp - prevCrossing) * dir < .17045454545454544) {
+				last.crossings.push(mp);
+				return;
+			}
+			posts.push({
+				dir,
+				mp: postAhead(mp, dir),
+				crossing: mp,
+				crossings: [mp]
+			});
+		});
+		return posts;
+	});
+	function whistlePostFor(crossingMp, dir) {
+		return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
+	}
+	/** True while milepost `mp` is on the covered bridge, where 10 mph is the limit. */
+	function onCoveredBridge(mp) {
+		return mp >= LEMON_FAIR.bridgeFrom && mp <= LEMON_FAIR.bridgeTo;
+	}
+	var BRIDGE_SIGN_OFFSET_MP = .05;
+	var PAST_SIGN_MP = .01;
+	(() => {
+		const out = [];
+		const bridge = [LEMON_FAIR.bridgeFrom, LEMON_FAIR.bridgeTo];
+		const lowerAhead = (mp, dir) => {
+			const ahead = (m) => (m - mp) * dir > 0 && (m - mp) * dir < .15;
+			return ahead(dir > 0 ? bridge[0] : bridge[1]) || YARD_LIMITS.some((y) => ahead(y.mp));
+		};
+		YARD_SPANS.forEach((s, i) => {
+			[{
+				dir: 1,
+				mp: s.lo - SLOW_AHEAD_OFFSET_MP
+			}, {
+				dir: -1,
+				mp: s.hi + SLOW_AHEAD_OFFSET_MP
+			}].forEach((a) => {
+				if (a.mp > 0 && a.mp < 13.48) out.push({
+					...a,
+					mp: clearOfRoads(a.mp, -a.dir),
+					text: "15 AHEAD"
+				});
+			});
+			const lims = YARD_LIMITS.filter((y) => y.station === s.key).map((y) => y.mp);
+			if (i < YARD_SPANS.length - 1 && lims.length > 1) {
+				const mp = Math.max(...lims);
+				if (!lowerAhead(mp, 1)) out.push({
+					dir: 1,
+					mp,
+					text: "25"
+				});
+			}
+			if (i > 0) {
+				const mp = Math.min(...lims);
+				if (!lowerAhead(mp, -1)) out.push({
+					dir: -1,
+					mp,
+					text: "25"
+				});
+			}
+		});
+		const atLimits = (mp) => YARD_LIMITS.find((l) => Math.abs(l.mp - mp) < .012)?.mp ?? mp;
+		out.push({
+			dir: 1,
+			mp: atLimits(bridge[0] - BRIDGE_SIGN_OFFSET_MP),
+			text: "10"
+		});
+		out.push({
+			dir: -1,
+			mp: atLimits(bridge[1] + BRIDGE_SIGN_OFFSET_MP),
+			text: "10"
+		});
+		[{
+			dir: 1,
+			mp: bridge[1] + PAST_SIGN_MP
+		}, {
+			dir: -1,
+			mp: bridge[0] - PAST_SIGN_MP
+		}].forEach((a) => {
+			if (!lowerAhead(a.mp, a.dir) && !yardAt(a.mp)) out.push({
+				...a,
+				text: "25"
+			});
+		});
+		out.forEach((b) => {
+			if (YARD_LIMITS.some((y) => y.mp === b.mp)) return;
+			const w = WHISTLE_POSTS.find((p) => p.dir === b.dir && Math.abs(p.mp - b.mp) * 5280 < 40);
+			if (w) b.mp = clearOfRoads(w.mp - b.dir * (50 / 5280), -b.dir);
+		});
+		return out.sort((a, b) => a.mp - b.mp);
+	})();
+	CROSSINGS.filter((c) => inYardLimits$1(c.mp));
 	// src/data/junctionYard.js
 	var FT_PER_MI$3 = 5280;
 	var BRANCH_EAST_MP = -300 / FT_PER_MI$3;
@@ -1718,298 +1998,6 @@ var AB = (function(exports) {
 		angle: STAND_ROUTES[link.id][0],
 		sidingAngle: STAND_ROUTES[link.id][1]
 	}));
-	// src/data/branchLandmarks.js
-	var CROSSINGS = [
-		{
-			mp: .85,
-			name: "Farm crossing",
-			farm: true
-		},
-		{
-			mp: 3.85,
-			name: "Farm crossing",
-			farm: true
-		},
-		{
-			mp: 6.85,
-			name: "Farm crossing",
-			farm: true
-		},
-		{
-			mp: 8.8,
-			name: "Farm crossing",
-			farm: true
-		},
-		{
-			mp: 11.9,
-			name: "Farm crossing",
-			farm: true
-		},
-		{
-			mp: 1.6,
-			name: "Leicester-Whiting Road"
-		},
-		{
-			mp: 2.124,
-			name: "Walker Road"
-		},
-		{
-			mp: 2.941,
-			name: "South Main Street"
-		},
-		{
-			mp: 3.312,
-			name: "Shoreham-Whiting Road"
-		},
-		{
-			mp: 4.356,
-			name: "Shoreham-Whiting Road"
-		},
-		{
-			mp: 5.895,
-			name: "Shoreham Depot Road"
-		},
-		{
-			mp: 7.668,
-			name: "Smith Road"
-		},
-		{
-			mp: 8.12,
-			name: "North Orwell Road"
-		},
-		{
-			mp: 9.457,
-			name: "Vermont Route 22A"
-		},
-		{
-			mp: 10.124,
-			name: "Vermont Route 73"
-		},
-		{
-			mp: 10.564,
-			name: "Vermont Route 73"
-		},
-		{
-			mp: 13.24,
-			name: "Vermont Route 73"
-		},
-		{
-			mp: 13.321,
-			name: "Hanson Road"
-		}
-	].sort((a, b) => a.mp - b.mp);
-	var ROAD_CROSSINGS = CROSSINGS.map((c) => c.mp);
-	var WHISTLE_POST_OFFSET_MP = 900 / 5280;
-	var WHISTLE_NEED_MP = .15;
-	var YARD_LIMIT_OFFSET_MP = .05;
-	var SLOW_AHEAD_OFFSET_MP = .15;
-	var POST_SWITCH_CLEAR_MP = 100 / 5280;
-	var LEMON_FAIR = {
-		southFrom: 4.7,
-		bridgeFrom: 5.9543,
-		bridgeTo: 5.975,
-		northTo: 6.5
-	};
-	var LAKE_END_MP = 13.5;
-	var STATION_KEYS$2 = Object.keys(STATIONS);
-	function nearestStationKey$2(mp) {
-		return STATION_KEYS$2.reduce((best, key) => Math.abs(STATIONS[key].mp - mp) < Math.abs(STATIONS[best].mp - mp) ? key : best, STATION_KEYS$2[0]);
-	}
-	STATION_KEYS$2.map((key) => {
-		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? [t.switchMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
-		return mps.length ? {
-			key,
-			name: STATIONS[key].name,
-			mp: Math.min(...mps)
-		} : null;
-	}).filter(Boolean);
-	var YARD_SPANS = STATION_KEYS$2.map((key) => {
-		const mps = SIDE_TRACKS.flatMap((t) => t.kind === "spur" ? t.offOf ? [t.switchMp] : [t.switchMp, t.endMp] : t.switchMps).filter((m) => nearestStationKey$2(m) === key);
-		return mps.length ? {
-			key,
-			lo: Math.min(...mps),
-			hi: Math.max(...mps)
-		} : null;
-	}).filter(Boolean);
-	function clearOfRoads(mp, away = 0, halfFt = 2) {
-		const need = (20 + halfFt) / 5280;
-		let out = mp;
-		for (let pass = 0; pass < 3; pass++) CROSSINGS.forEach((c) => {
-			const d = out - c.mp;
-			if (Math.abs(d) < need) out = c.mp + (away || Math.sign(d) || 1) * need;
-		});
-		return out;
-	}
-	var YARD_LIMITS = YARD_SPANS.flatMap((s) => [{
-		station: s.key,
-		name: STATIONS[s.key].name,
-		mp: clearOfRoads(s.lo - YARD_LIMIT_OFFSET_MP, 0, 3)
-	}, {
-		station: s.key,
-		name: STATIONS[s.key].name,
-		mp: clearOfRoads(s.hi + YARD_LIMIT_OFFSET_MP, 0, 3)
-	}]).filter((y) => y.mp < 13.48);
-	var YARD_LIMIT_SPANS = (() => {
-		const byStation = /* @__PURE__ */ new Map();
-		YARD_LIMITS.forEach((y) => byStation.set(y.station, [...byStation.get(y.station) || [], y.mp]));
-		return [...byStation.entries()].map(([station, mps]) => ({
-			station,
-			lo: Math.min(...mps),
-			hi: mps.length > 1 ? Math.max(...mps) : LAKE_END_MP
-		}));
-	})();
-	/** True while milepost `mp` lies inside any station's yard limits. */
-	function inYardLimits$1(mp) {
-		return YARD_LIMIT_SPANS.some((y) => mp > y.lo && mp < y.hi);
-	}
-	/** The station whose yard limits take in milepost `mp`, or null out on the line. */
-	function yardAt(mp) {
-		return YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi)?.station || null;
-	}
-	/**
-	* The station whose yard limits the train is in: from the moment its leading
-	* end reaches a yard limit board until its rear end has passed the board at the
-	* other end. `lo` and `hi` are the mileposts of the two ends of the train; the
-	* yard the engine stands in comes first.
-	*/
-	function yardOver(lo, hi, engineMp = null) {
-		if (engineMp != null) {
-			const here = yardAt(engineMp);
-			if (here) return here;
-		}
-		return YARD_LIMIT_SPANS.find((y) => hi > y.lo && lo < y.hi)?.station || null;
-	}
-	var LJ_YARD_MP = (() => {
-		const y = YARD_LIMIT_SPANS.find((s) => s.station === "leicester");
-		return y ? (y.lo + y.hi) / 2 : 0;
-	})();
-	var onJunctionTrack = (track) => typeof track === "string" && track.startsWith("lj-");
-	var branchMpOf = (track, mp) => onJunctionTrack(track) ? LJ_YARD_MP : mp;
-	var naturalPost = (crossingMp, dir, offset = WHISTLE_POST_OFFSET_MP) => crossingMp - dir * offset;
-	var spanAt = (mp) => YARD_LIMIT_SPANS.find((y) => mp > y.lo && mp < y.hi) || null;
-	function postAhead(crossingMp, dir) {
-		let mp = naturalPost(crossingMp, dir);
-		const yard = spanAt(mp);
-		if (yard) mp = crossingMp > yard.lo && crossingMp < yard.hi ? (dir > 0 ? yard.lo : yard.hi) - dir * POST_SWITCH_CLEAR_MP : (dir > 0 ? yard.hi : yard.lo) + dir * POST_SWITCH_CLEAR_MP;
-		mp = clearOfRoads(mp, -dir);
-		return Math.max(0, Math.min(LAKE_END_MP, mp));
-	}
-	function needsWhistle(crossingMp, dir) {
-		const yard = spanAt(crossingMp);
-		if (!yard) return true;
-		const post = naturalPost(crossingMp, dir, WHISTLE_NEED_MP);
-		return post <= yard.lo || post >= yard.hi;
-	}
-	var WHISTLE_POSTS = [1, -1].flatMap((dir) => {
-		const ordered = ROAD_CROSSINGS.filter((mp) => needsWhistle(mp, dir)).sort((a, b) => dir * a - dir * b);
-		const posts = [];
-		ordered.forEach((mp) => {
-			const last = posts[posts.length - 1];
-			const prevCrossing = last && last.crossings[last.crossings.length - 1];
-			if (last && (mp - prevCrossing) * dir < .17045454545454544) {
-				last.crossings.push(mp);
-				return;
-			}
-			posts.push({
-				dir,
-				mp: postAhead(mp, dir),
-				crossing: mp,
-				crossings: [mp]
-			});
-		});
-		return posts;
-	});
-	function whistlePostFor(crossingMp, dir) {
-		return WHISTLE_POSTS.find((p) => p.dir === dir && p.crossings.includes(crossingMp)) || null;
-	}
-	/** True while milepost `mp` is on the covered bridge, where 10 mph is the limit. */
-	function onCoveredBridge(mp) {
-		return mp >= LEMON_FAIR.bridgeFrom && mp <= LEMON_FAIR.bridgeTo;
-	}
-	var BRIDGE_SIGN_OFFSET_MP = .05;
-	var PAST_SIGN_MP = .01;
-	var TRAIN_CLEAR_MP = 700 / 5280;
-	(() => {
-		const out = [];
-		const bridge = [LEMON_FAIR.bridgeFrom, LEMON_FAIR.bridgeTo];
-		const lowerAhead = (mp, dir) => {
-			const ahead = (m) => (m - mp) * dir > 0 && (m - mp) * dir < .15;
-			return ahead(dir > 0 ? bridge[0] : bridge[1]) || YARD_LIMITS.some((y) => ahead(y.mp));
-		};
-		YARD_SPANS.forEach((s, i) => {
-			[{
-				dir: 1,
-				mp: s.lo - SLOW_AHEAD_OFFSET_MP
-			}, {
-				dir: -1,
-				mp: s.hi + SLOW_AHEAD_OFFSET_MP
-			}].forEach((a) => {
-				if (a.mp > 0 && a.mp < 13.48) out.push({
-					...a,
-					mp: clearOfRoads(a.mp, -a.dir),
-					text: "15 AHEAD"
-				});
-			});
-			const lims = YARD_LIMITS.filter((y) => y.station === s.key).map((y) => y.mp);
-			if (i < YARD_SPANS.length - 1 && lims.length > 1) {
-				const mp = Math.max(...lims) + PAST_SIGN_MP;
-				if (!lowerAhead(mp, 1)) out.push({
-					dir: 1,
-					mp,
-					text: "25"
-				});
-			}
-			if (i > 0) {
-				const mp = Math.min(...lims) - PAST_SIGN_MP;
-				if (!lowerAhead(mp, -1)) out.push({
-					dir: -1,
-					mp,
-					text: "25"
-				});
-			}
-		});
-		const clearOfLimits = (mp, dir) => {
-			const y = YARD_LIMITS.find((l) => Math.abs(l.mp - mp) < .012);
-			return y ? y.mp + dir * PAST_SIGN_MP : mp;
-		};
-		out.push({
-			dir: 1,
-			mp: clearOfLimits(bridge[0] - BRIDGE_SIGN_OFFSET_MP, 1),
-			text: "10"
-		});
-		out.push({
-			dir: -1,
-			mp: clearOfLimits(bridge[1] + BRIDGE_SIGN_OFFSET_MP, -1),
-			text: "10"
-		});
-		[{
-			dir: 1,
-			mp: bridge[1] + PAST_SIGN_MP
-		}, {
-			dir: -1,
-			mp: bridge[0] - PAST_SIGN_MP
-		}].forEach((a) => {
-			if (!lowerAhead(a.mp, a.dir) && !yardAt(a.mp)) out.push({
-				...a,
-				text: "25"
-			});
-		});
-		out.forEach((b) => {
-			if (b.text !== "25") return;
-			YARD_LIMITS.forEach((y) => {
-				const past = (b.mp - y.mp) * b.dir;
-				if (past >= 0 && past < .13257575757575757) b.mp = y.mp + b.dir * TRAIN_CLEAR_MP;
-			});
-			b.mp = clearOfRoads(b.mp, b.dir);
-			if (b.dir > 0 && b.mp > WYE_N_BRANCH_MP - .1 && b.mp < WYE_N_BRANCH_MP + .01) b.mp = WYE_N_BRANCH_MP + .01;
-		});
-		out.forEach((b) => {
-			const w = WHISTLE_POSTS.find((p) => p.dir === b.dir && Math.abs(p.mp - b.mp) * 5280 < 40);
-			if (w) b.mp = clearOfRoads(w.mp - b.dir * (50 / 5280), -b.dir);
-		});
-		return out.sort((a, b) => a.mp - b.mp);
-	})();
-	CROSSINGS.filter((c) => inYardLimits$1(c.mp));
 	// src/lib/routing.js
 	var MAIN_TANGENT = [-1, 0];
 	var MAIN_MP_LO = BRANCH_EAST_MP;
@@ -4754,17 +4742,19 @@ var AB = (function(exports) {
 			const combine = placed.find((u) => u.id === "combine");
 			const onT = (u) => u && u.track === "lj-t";
 			if (!placed.some((u) => u.attached && onT(u))) return { done: false };
-			if (!onT(combine) || Math.abs(combine.mp - -.34325757575757576) * 5280 > LJ_STATION_SPOT_FT) return {
-				done: false,
-				why: "Spot the combine on the team track at Leicester Junction station."
-			};
 			const missing = cars.filter((c) => c.direction === direction && c.destIndustry === "Leicester Junction interchange").filter((c) => {
 				const u = placed.find((p) => p.id === c.id);
 				return !onT(u) || u.attached;
 			});
-			if (missing.length) return {
+			const others = cars.filter((c) => c.direction === direction && c.dest === "leicester" && c.destIndustry !== "Leicester Junction interchange" && c.status === "onboard");
+			const atStation = onT(combine) && Math.abs(combine.mp - -.34325757575757576) * 5280 <= LJ_STATION_SPOT_FT;
+			if (missing.length || others.length && !atStation) return {
 				done: false,
-				why: `Spot the interchange cars on the team track first: ${missing.map(carName).join(", ")}.`
+				why: `Still to spot: ${[missing.length ? `the interchange cars on the team track (${missing.map(carName).join(", ")})` : "", others.length ? others.map((c) => `${carName(c)} at ${c.destIndustry}`).join(", ") : ""].filter(Boolean).join("; ")}. The combine goes to the station last.`
+			};
+			if (!atStation) return {
+				done: false,
+				why: "Last move: spot the combine on the team track at Leicester Junction station."
 			};
 			return { done: true };
 		}
@@ -4865,7 +4855,7 @@ var AB = (function(exports) {
 					if (lastStation) lookOver(lastStation);
 					lastStation = stationKey;
 				}
-				if (lastStation && pastFarLimit(lastStation)) {
+				if (lastStation && !(direction === "east" && lastStation === "leicester") && pastFarLimit(lastStation)) {
 					lookOver(lastStation);
 					lastStation = null;
 				}
@@ -4905,9 +4895,9 @@ var AB = (function(exports) {
 				const spotIds = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)) : [];
 				const spots = spotIds.length;
 				const spotTracks = spotIds.map((id) => cut[id]?.track).filter(Boolean);
-				const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
 				Object.assign(standing, cut);
 				trainOrder = trainOrder.filter((id) => !cut[id]);
+				const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
 				const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
 				if (billed.size) cars = cars.map((x) => billed.has(x.id) ? {
 					...x,
@@ -5038,6 +5028,7 @@ var AB = (function(exports) {
 		let whistled;
 		let missedWhistle;
 		let visit;
+		let inYard;
 		let line;
 		let bridge = null;
 		let arrived;
@@ -5067,6 +5058,7 @@ var AB = (function(exports) {
 			whistled = false;
 			missedWhistle = false;
 			visit = null;
+			inYard = null;
 			bridge = null;
 			line = {
 				open: false,
@@ -5151,12 +5143,13 @@ var AB = (function(exports) {
 			if (effective - sched <= 5) add(15, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
 			else add(-cost, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive", 15);
 		}
+		function leftYard(key) {
+			if (!key || arrived.has(key) || key === originOf(legDirection) || key === destinationOf(legDirection) || scheduledMinutes(key, legDirection) == null) return;
+			arrived.add(key);
+			add(-25, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", 20);
+		}
 		function yards(key, mp, mph) {
 			const prev = visit;
-			if (prev && (!key || key !== prev.key) && !arrived.has(prev.key) && prev.key !== originOf(legDirection) && prev.key !== destinationOf(legDirection) && scheduledMinutes(prev.key, legDirection) != null) {
-				arrived.add(prev.key);
-				add(-25, `No stop at ${nameOf(prev.key)}: the combine did not stand at the depot`, "arrive", 20);
-			}
 			if (prev && (!key || key !== prev.key)) {
 				if (now() - prev.t > 2e3) judge(`yard:${prev.key}`, !prev.over, {
 					worth: 5,
@@ -5252,7 +5245,13 @@ var AB = (function(exports) {
 			whistle.blows.forEach((b) => {
 				if (b.end === null && t >= b.until) b.end = lastLead ?? b.mp;
 			});
-			const key = ends ? yardOver(ends[0], ends[1], mp) : yardAt(mp);
+			if (prevMp != null && prevMp !== mp) lastDir = Math.sign(mp - prevMp);
+			const key = yardAt(leadOf(mp, lastDir));
+			const over = ends ? yardOver(ends[0], ends[1], mp) : key;
+			if (active) {
+				if (inYard && over !== inYard) leftYard(inYard);
+				inYard = over;
+			}
 			if (fresh || key !== lastKey || active !== lastActive) {
 				if (active) {
 					yards(key, mp, mph);
@@ -5261,8 +5260,8 @@ var AB = (function(exports) {
 			}
 			lastKey = key;
 			lastActive = active;
-			if (active && key && Math.abs(mph) < .5 && firstStand[key] == null) firstStand[key] = clockMinutes;
-			if (active && key && key === destinationOf(direction) && Math.abs(mph) < .5) arrive(key, clockMinutes);
+			if (active && over && Math.abs(mph) < .5 && firstStand[over] == null) firstStand[over] = clockMinutes;
+			if (active && over && over === destinationOf(direction) && Math.abs(mph) < .5) arrive(over, clockMinutes);
 			if (active) {
 				const v = Math.abs(mph);
 				if (key && visit && v > 15) visit.over = true;
@@ -5277,7 +5276,6 @@ var AB = (function(exports) {
 			}
 			const prev = prevMp;
 			prevMp = mp;
-			if (prev != null && prev !== mp) lastDir = Math.sign(mp - prev);
 			if (active && prev != null && prev !== mp) {
 				const lead = leadOf(mp, lastDir);
 				crossings(lead - (mp - prev), lead, mp);
@@ -5869,6 +5867,7 @@ var AB = (function(exports) {
 	}
 	// src/lib/combineFirst.js
 	var originOf$1 = (leg) => leg === "east" ? "larrabee" : "leicester";
+	var combineLast = (key, leg) => leg === "east" && key === "leicester";
 	function facingSpurs(leg) {
 		return SIDE_TRACKS.filter((t) => facingFor(t) === leg).map((t) => t.id);
 	}
@@ -5879,7 +5878,7 @@ var AB = (function(exports) {
 	}
 	function beforeArrival(cut, { leg, arrived, meetPending }) {
 		if (!cut || !cut.stationKey || !(cut.spots > 0)) return false;
-		if (cut.stationKey === originOf$1(leg)) return false;
+		if (cut.stationKey === originOf$1(leg) || combineLast(cut.stationKey, leg)) return false;
 		if (arrived(cut.stationKey)) return false;
 		if (meetPending && meetPending(cut.stationKey)) return false;
 		return !facingPointWork(cut, leg);
@@ -7160,7 +7159,7 @@ var AB = (function(exports) {
 		["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
 		["Flying switch", "A car cut loose while moving, which rolls in on its own after the switch is thrown behind the engine. It is correctly spotted if it comes to rest +/- 50' of its industry MP."],
 		["Shoving", "Running with cars ahead of the engine."],
-		["In yard limits", "A train is held to the yard's speed from the moment its engine reaches the first yard limit board until its caboose has passed the board at the far end."],
+		["In yard limits", "A train is held to the yard's speed from the moment its leading end (the engine, or the foremost car when shoving) reaches the first yard limit board until it reaches the board at the far end. The 25 board for trains leaving the yard stands there, across the track from the yard limit board, and the points for holding 15 mph are paid there. (Leaving Shoreham westbound a 10 board stands there instead, for the covered bridge.)"],
 		["Train order", "A Form 19 from the dispatcher, picked up off a station's hook as the engine passes the station, on any track. It cannot be read until it is picked up, and it takes precedence over the waybills."],
 		["Hold order", "A train order holding the train at a station until a stated time, for the line's own reasons. It is hung at that station, and it can hold the train no more than six real minutes from the time it is read."],
 		["Run-late order", "After a meet, the order giving the train's new times: the timetable plus the minutes held for the work extra. Arrivals are scored against it."]
@@ -7176,7 +7175,7 @@ var AB = (function(exports) {
 		[5, "The combine (or caboose) stopped within +/- 20' of a station MP."],
 		[5, "Sound the whistle between the W sign on the right of the track, 900 ft out, and the road or farm crossing it guards: begun no more than 100 ft past the W sign, the whole signal (long, long, short, long) finished before the train reaches the road; a pull of the cord cuts the last signal short and starts afresh (every pass over a crossing needs its own whistle, forward or backing up; the points are paid once for each crossing on a trip, but a pass without a whistle costs points every time; a pass counts again once the train has backed clear of the road). No W sign stands inside yard limits: a crossing inside a yard is guarded by the crew, unless its W sign would naturally stand outside the yard, where it then stands. The whistle is judged only for a train that has come past a W sign outside yard limits, and only on that pass; switching back and forth over a crossing inside a yard needs no whistle, and blowing there is the crew's choice."],
 		[50, "At the end of a trip on which no crossing was missed."],
-		[5, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning). Paid once for each yard on a trip."],
+		[5, "Enter and maintain speed of 15 mph or less between a station's Yard Limit signs (a 15 MPH AHEAD sign gives warning). Paid as the train reaches the far sign, once for each yard on a trip."],
 		[5, "Couple to a car or string of cars at 5 mph or less. Paid once for each car on a trip."],
 		[5, "Maintain speed of 25 mph or less on the line between yard limits (20 mph or less when shoving cars ahead of the engine, or once an Extra has passed the train, unless a train order says the train need not hold 20 mph behind it). Paid once for each run between stations."],
 		[10, "Cross the Shoreham covered bridge at 10 mph or less. Paid once on a trip."]
@@ -7194,7 +7193,7 @@ var AB = (function(exports) {
 		[25, "Exceed 10 mph on the Shoreham covered bridge."],
 		[25, "Not being where a train order puts the train: leaving the station before the order releases it, or, when the Extra comes up to the meet, standing at the station anywhere but wholly on the track the order names. The train is then moved to where the order says it must stand."],
 		[25, "Spotting a car with the combine or caboose still on the engine's train (leave them on the main first), unless the car is spotted by a flying switch."],
-		[25, "Spotting a car at a station before the combine (or caboose) has made the arrival at its depot. The combine is spotted first; the exceptions are clearing the line for the Extra, and cars arriving ahead of the engine for a facing-point spur, which may be spotted first with the combine and caboose left short of the station (the arrival is then timed from the train's first stand in the yard limits)."],
+		[25, "Spotting a car at a station before the combine (or caboose) has made the arrival at its depot. The combine is spotted first; the exceptions are clearing the line for the Extra, and cars arriving ahead of the engine for a facing-point spur, which may be spotted first with the combine and caboose left short of the station (the arrival is then timed from the train's first stand in the yard limits). The rule does not apply at LJ at the end of an Eastbound trip, where the combine comes last."],
 		[25, "Spotting a car at a meeting station before the meet is complete (the order is fulfilled first), unless the car is spotted by a flying switch."],
 		[25, "At the end of the trip, each car not picked up, still on the train, or left anywhere but its destination."],
 		[10, "At the end of the trip, each freight car still coupled to the train (only the engine, combine and caboose should finish), where not already counted above."]
@@ -7203,7 +7202,7 @@ var AB = (function(exports) {
 		"A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
 		"Every point event will trigger a brief graphic of the points awarded.",
 		"A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
-		"An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye. A Westbound trip begins with the caboose at the station on T.",
+		"An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye. The station is at the far end of the yard, so the combine is placed there last: leave the combine and caboose standing west of the station, with or without other cars, while the engine sets out at the coal shed and on T. The arrival is timed from the train's first stand in the yard limits. A Westbound trip begins with the caboose at the station on T.",
 		"Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
 		"A car already standing at an industry that is not waybilled to move this game is no work of yours and stays put. Cars billed to that industry join it and make one cut with it, and they are correctly spotted when the middle of the whole cut stands within 20' of the industry MP (or when the standing car is still within 20' of it). Such a car may be found (decided at random at the start of the game) at the LJ coal shed, OR Feed, and the HC creamery and coal shed, which have room to unload just one car.",
 		"Trip completion will trigger the crew logbook window to open and pause the game until the window is closed.",
