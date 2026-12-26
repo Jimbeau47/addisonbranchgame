@@ -10,7 +10,7 @@
 // One line from the game (src/lib/dispatcherBox.js).
 struct State {
   std::string signal, reason, clock, next, due, train;
-  bool flash = false, over = false, paused = false, done = false;
+  bool flash = false, whistle = false, over = false, paused = false, done = false;
   int limit = 0, mph = 0, score = 0, orderNo = 0;
   std::vector<std::string> order;
 };
@@ -127,6 +127,7 @@ class Reader {
     if (k == "due") return string(s.due);
     if (k == "train") return string(s.train);
     if (k == "flash") return boolean(s.flash);
+    if (k == "whistle") return boolean(s.whistle);
     if (k == "over") return boolean(s.over);
     if (k == "paused") return boolean(s.paused);
     if (k == "done") return boolean(s.done);
@@ -174,8 +175,9 @@ inline bool lively(const State& was, const State& s) {
 }
 
 // The light unit's colour, turned down to suit a dim room. 0 is dark.
+// A red warning with a whistle due as well flashes red and yellow in turn.
 inline uint32_t lightColour(const State& s, uint32_t ms) {
-  if (!lampLit(s, ms)) return 0;
+  if (!lampLit(s, ms)) return s.whistle && s.signal == "red" ? 0x200E00 : 0;
   return s.signal == "red" ? 0x240000 : s.signal == "yellow" ? 0x200E00 : s.signal == "green" ? 0x001C03 : 0;
 }
 
@@ -222,7 +224,7 @@ template <class Pen> void drawBoard(Pen& g, const State& s, uint32_t ms) {
   g.text("mph", 102, 80, MEDIUM, LEFT, s.over ? col::red : col::ink);
   if (!s.done) g.text("Limit " + std::to_string(s.limit), 14, 112, MEDIUM, LEFT, s.over ? col::red : col::faint);
   g.disc(262, 82, 42, col::ink);
-  g.disc(262, 82, 35, lampLit(s, ms) ? lampColour(s.signal) : col::dark);
+  g.disc(262, 82, 35, lampLit(s, ms) ? lampColour(s.signal) : s.whistle && s.signal == "red" ? col::yellow : col::dark);
 
   uint32_t band = s.paused ? col::dark : lampColour(s.signal);
   g.rect(0, 132, 320, 30, band);

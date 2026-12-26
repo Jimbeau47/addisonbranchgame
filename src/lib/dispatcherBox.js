@@ -9,7 +9,10 @@
 //                     shoving on the line, or behind a work extra that has passed
 //           "green"   the line is clear at 25
 //           "off"     the trip is over
-//   flash   true coming up on a W board, until the whistle is begun
+//   flash   with "yellow", coming up on a W board, until the whistle is begun;
+//           with "red", within a mile an hour of the limit or over it, or coming
+//           up on a switch set against the train
+//   whistle true when a whistle is due too: the red flashes in turn with yellow
 import { STATIONS } from "@/data/branch";
 import { LEMON_FAIR, WHISTLE_POSTS, onCoveredBridge, yardAt } from "@/data/branchLandmarks";
 import { BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
@@ -31,6 +34,22 @@ export const FLASH_AHEAD_MP = 600 / FT;
 // the signal does not clear between two slow places close together.
 const YARD_AHEAD_MP = 60 / FT;
 const BRIDGE_AHEAD_MP = 0.05;
+
+// A switch set against the train is warned of this many seconds away.
+export const SWITCH_WARN_S = 30;
+
+// Is the speed, as it is shown, within a mile an hour of the limit? Once it is,
+// it is until the train is slower by a clear half mile an hour (`was`).
+export function nearLimit(mph, limit, was = false) {
+  const v = Math.abs(mph);
+  return Math.round(v) >= limit - 1 || (was && v > limit - 2);
+}
+
+// Is a switch set against the train `feet` ahead of it (null: none) near enough to warn of?
+export function switchNear(feet, mph) {
+  const v = Math.abs(mph);
+  return feet != null && v > 0.3 && feet <= Math.max(100, (v * FT * SWITCH_WARN_S) / 3600);
+}
 
 // The limit where the train is, and why: { limit, reason }. `mp` is the engine's
 // milepost, `lead` that of the end of the train going first, `dir` its way.
@@ -70,18 +89,22 @@ export function nextStation({ leg, mp, arrived, held = 0 }) {
   return { next: STATIONS[next.key].name, due: formatClock(scheduledMinutes(next.key, leg) + held) };
 }
 
-export function boxState({ mp, mph, ends, dir, leg, lineLimit, holding, stopAt, blownAt, blownDir, arrived, held, clock, score, order, paused, done }) {
+export function boxState({ mp, mph, ends, dir, leg, lineLimit, holding, stopAt, blownAt, blownDir, againstFt = null, wasNear = false, arrived, held, clock, score, order, paused, done }) {
   const lead = ends ? (dir > 0 ? ends[1] : ends[0]) : mp;
   const { limit, reason } = limitHere({ mp, lead, dir, lineLimit });
   // An order to stop here: told on the way in, and red on running out past it.
   const stop = !holding && stopAt && yardAt(mp) === stopAt ? stopAt : null;
   const red = holding || (stop && yardAt(lead) !== stop ? stop : null);
   const post = !done && !red && Math.abs(mph) > 0.3 ? whistleDue({ lead, dir, blownAt, blownDir }) : null;
+  const against = !done && switchNear(againstFt, mph);
+  const near = !done && nearLimit(mph, limit, wasNear);
   return {
     v: 1,
-    signal: done ? "off" : red ? "red" : post ? "yellow" : limit < LINE_SPEED_LIMIT ? "yellow" : "green",
-    flash: !!post,
-    reason: done ? "Trip complete" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
+    signal: done ? "off" : red || against || near ? "red" : post ? "yellow" : limit < LINE_SPEED_LIMIT ? "yellow" : "green",
+    flash: !paused && (against || near || !!post),
+    whistle: !!post,
+    near,
+    reason: done ? "Trip complete" : against ? "Switch set against you" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : near ? (Math.abs(mph) > limit ? "Over the limit" : "Close to the limit") : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
     limit,
     mph: Math.round(Math.abs(mph)),
     over: Math.abs(mph) > limit,

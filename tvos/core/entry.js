@@ -107,6 +107,7 @@ let lastMp = null;
 // dispatcher's box.
 let travel = 1;
 let blown = null;
+let nearLimit = false;
 
 // The leg's work extra and the train order that protects it, by the web game's
 // own rules (lib/workExtra.js): the order hangs on the hooks ahead until the
@@ -158,6 +159,7 @@ export function init(startMp, startLeg = "west") {
   lastMp = null;
   travel = leg === "east" ? -1 : 1;
   blown = null;
+  nearLimit = false;
   clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
   freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock, leg });
   departed = false;
@@ -593,7 +595,9 @@ export function blowWhistle() {
 // What the dispatcher's box beside the television shows now (lib/dispatcherBox.js).
 export function boxState(paused) {
   const o = book[book.length - 1];
-  return boxStateOf({
+  // The rails ahead of the leading end, as the train itself is held by them.
+  const ahead = yard.limits[Math.sign(sim.v) * (sim.pol || 1)];
+  const state = boxStateOf({
     mp: branchMpOf(sim.track, sim.mp),
     mph: sim.v,
     ends: trainEnds(yard.placed),
@@ -604,6 +608,8 @@ export function boxState(paused) {
     stopAt: work ? work.stopAt : null,
     blownAt: blown?.mp ?? null,
     blownDir: blown?.dir ?? 0,
+    againstFt: ahead?.rail && ahead.stop === "switch" ? ahead.feet : null,
+    wasNear: nearLimit,
     arrived: (key) => keeper.hasArrived(key),
     held: keeper.heldMinutes || 0,
     clock,
@@ -612,6 +618,8 @@ export function boxState(paused) {
     paused,
     done: !!trip
   });
+  nearLimit = state.near;
+  return state;
 }
 
 export function startScore() {

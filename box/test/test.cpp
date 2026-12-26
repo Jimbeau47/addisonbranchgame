@@ -28,6 +28,10 @@ int main(int argc, char** argv) {
   b.clock = "8:01 AM"; assert(!lively(a, b));               // only the clock
   b.mph = 5; assert(lively(b, b)); b.paused = true; assert(!lively(b, b) && lively(a, b));
   a.signal = "red"; assert(lively(a, a)); a.paused = true; assert(!lively(a, a));
+  State f; f.signal = "red"; f.flash = true;
+  assert(lightColour(f, 0) == 0x240000 && lightColour(f, 400) == 0);
+  f.whistle = true; assert(lightColour(f, 400) == 0x200E00);
+  f.flash = false; assert(lightColour(f, 400) == 0x240000);
   std::string l, all; int n = 0, spills = 0;
   while (std::getline(std::cin, l)) {
     if (!Reader(l).state(s)) { std::cout << "NOT READ: " << l << "\n"; return 1; }

@@ -7476,6 +7476,14 @@ var AB = (function(exports) {
 	var FT$1 = 5280;
 	var YARD_AHEAD_MP = 60 / FT$1;
 	var BRIDGE_AHEAD_MP = .05;
+	function nearLimit$1(mph, limit, was = false) {
+		const v = Math.abs(mph);
+		return Math.round(v) >= limit - 1 || was && v > limit - 2;
+	}
+	function switchNear(feet, mph) {
+		const v = Math.abs(mph);
+		return feet != null && v > .3 && feet <= Math.max(100, v * FT$1 * 30 / 3600);
+	}
 	function limitHere({ mp, lead, dir, lineLimit = 25 }) {
 		const bridge = ((dir > 0 ? LEMON_FAIR.bridgeFrom : LEMON_FAIR.bridgeTo) - lead) * dir;
 		if (onCoveredBridge(mp) || onCoveredBridge(lead) || bridge > 0 && bridge <= BRIDGE_AHEAD_MP) return {
@@ -7521,7 +7529,7 @@ var AB = (function(exports) {
 			due: formatClock(scheduledMinutes(next.key, leg) + held)
 		};
 	}
-	function boxState$1({ mp, mph, ends, dir, leg, lineLimit, holding, stopAt, blownAt, blownDir, arrived, held, clock, score, order, paused, done }) {
+	function boxState$1({ mp, mph, ends, dir, leg, lineLimit, holding, stopAt, blownAt, blownDir, againstFt = null, wasNear = false, arrived, held, clock, score, order, paused, done }) {
 		const lead = ends ? dir > 0 ? ends[1] : ends[0] : mp;
 		const { limit, reason } = limitHere({
 			mp,
@@ -7537,11 +7545,15 @@ var AB = (function(exports) {
 			blownAt,
 			blownDir
 		}) : null;
+		const against = !done && switchNear(againstFt, mph);
+		const near = !done && nearLimit$1(mph, limit, wasNear);
 		return {
 			v: 1,
-			signal: done ? "off" : red ? "red" : post ? "yellow" : limit < 25 ? "yellow" : "green",
-			flash: !!post,
-			reason: done ? "Trip complete" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
+			signal: done ? "off" : red || against || near ? "red" : post ? "yellow" : limit < 25 ? "yellow" : "green",
+			flash: !paused && (against || near || !!post),
+			whistle: !!post,
+			near,
+			reason: done ? "Trip complete" : against ? "Switch set against you" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : near ? Math.abs(mph) > limit ? "Over the limit" : "Close to the limit" : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
 			limit,
 			mph: Math.round(Math.abs(mph)),
 			over: Math.abs(mph) > limit,
@@ -8038,6 +8050,7 @@ var AB = (function(exports) {
 	var lastMp = null;
 	var travel = 1;
 	var blown = null;
+	var nearLimit = false;
 	var work = null;
 	var book = [];
 	var orderDate = summerDate();
@@ -8066,6 +8079,7 @@ var AB = (function(exports) {
 		lastMp = null;
 		travel = leg === "east" ? -1 : 1;
 		blown = null;
+		nearLimit = false;
 		clock = leg === "east" ? RETURN_MINUTES : 480;
 		freights = createRutlandFreights({
 			rng: testRng || Math.random,
@@ -8525,7 +8539,8 @@ var AB = (function(exports) {
 	}
 	function boxState(paused) {
 		const o = book[book.length - 1];
-		return boxState$1({
+		const ahead = yard.limits[Math.sign(sim.v) * (sim.pol || 1)];
+		const state = boxState$1({
 			mp: branchMpOf(sim.track, sim.mp),
 			mph: sim.v,
 			ends: trainEnds(yard.placed),
@@ -8536,6 +8551,8 @@ var AB = (function(exports) {
 			stopAt: work ? work.stopAt : null,
 			blownAt: blown?.mp ?? null,
 			blownDir: blown?.dir ?? 0,
+			againstFt: ahead?.rail && ahead.stop === "switch" ? ahead.feet : null,
+			wasNear: nearLimit,
 			arrived: (key) => keeper.hasArrived(key),
 			held: keeper.heldMinutes || 0,
 			clock,
@@ -8547,6 +8564,8 @@ var AB = (function(exports) {
 			paused,
 			done: !!trip
 		});
+		nearLimit = state.near;
+		return state;
 	}
 	function startScore() {
 		return 100;
