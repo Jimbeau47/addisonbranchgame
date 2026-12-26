@@ -10,6 +10,8 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const [events, setEvents] = useState([]);
   const [history, setHistory] = useState([]);
   const timers = useRef(new Set());
+  // While a trip's last points are paid: all of them are shown, and for longer.
+  const finishing = useRef(false);
 
   const keeper = useRef(null);
   if (!keeper.current) {
@@ -18,11 +20,13 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
       onEvent: (e) => {
         setScore(e.total);
         setHistory((h) => [...h, e]);
-        setEvents((list) => [...list, { id: e.id, points: e.points, label: e.label }].slice(-4));
+        const last = finishing.current;
+        const ms = last ? 7000 : 3700;
+        setEvents((list) => [...list, { id: e.id, points: e.points, label: e.label, ms }].slice(last ? -9 : -4));
         const t = setTimeout(() => {
           timers.current.delete(t);
           setEvents((list) => list.filter((x) => x.id !== e.id));
-        }, 3700);
+        }, ms);
         timers.current.add(t);
       }
     });
@@ -50,6 +54,7 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const add = useCallback((points, label) => keeper.current.add(points, label), []);
   const reset = useCallback(() => {
     keeper.current.reset();
+    finishing.current = false;
     setScore(START_SCORE);
     setEvents([]);
     setHistory([]);
@@ -60,6 +65,9 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const depot = useCallback((label) => keeper.current.depot(label), []);
   const orderBroken = useCallback((which, loss, label) => keeper.current.orderBroken(which, loss, label), []);
   const orderKept = useCallback((which, label) => keeper.current.orderKept(which, label), []);
+  const lastPoints = useCallback(() => {
+    finishing.current = true;
+  }, []);
   const finish = useCallback((left) => keeper.current.finish(left), []);
   const spotted = useCallback((correct, what) => keeper.current.spotted(correct, what), []);
   const fine = useCallback((points, label, kind) => keeper.current.fine(points, label, kind), []);
@@ -69,5 +77,5 @@ export default function useScoring({ active, mp, mph, stationKey, atStation, clo
   const creditHeld = useCallback((minutes) => keeper.current.creditHeld(minutes), []);
   const excuse = useCallback((key) => keeper.current.excuse(key), []);
 
-  return { score, events, history, add, arrive, blowWhistle, coupled, pickedUp, depot, orderBroken, orderKept, finish, spotted, fine, hasArrived, creditHeld, excuse, reset };
+  return { score, events, history, add, arrive, blowWhistle, coupled, pickedUp, depot, orderBroken, orderKept, lastPoints, finish, spotted, fine, hasArrived, creditHeld, excuse, reset };
 }

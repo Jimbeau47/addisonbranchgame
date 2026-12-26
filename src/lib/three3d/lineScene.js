@@ -514,7 +514,7 @@ function depot(name, W, D, toward, key) {
   return g;
 }
 
-function freightHouse(W, D, toward) {
+function freightHouse(name, W, D, toward) {
   const { boards } = textures();
   const g = new THREE.Group();
   const wall = 0x8a4a32;
@@ -525,7 +525,10 @@ function freightHouse(W, D, toward) {
   box(g, L + 2, 4.0, Dd + 9, 0x7d6c58, 0, 2, toward * 3.5);
   gable(g, L, Dd, 17, 5, 0x3e3833, 2);
   [-L / 4, L / 4].forEach((x) => [1, -1].forEach((s) => box(g, 8, 9, 0.25, 0x6e3624, x, 9, s * (Dd / 2 + 0.1))));
-  sides(g, paint([{ t: "FREIGHT HOUSE", size: 0.6, y: 0.54, sp: 8 }], 12, 1.4, { bg: "#ece2c8", col: "#2a2018" }), 12, 1.4, 0, 15.6, Dd / 2 + 0.15);
+  // A dealer's building of this pattern (Orwell Feed, the fuels) carries his own name.
+  const label = /freight house/i.test(name) ? "FREIGHT HOUSE" : name.toUpperCase();
+  const wide = Math.min(L - 6, Math.max(12, label.length * 0.92));
+  sides(g, paint([{ t: label, size: 0.6, y: 0.54, sp: 8 }], wide, 1.4, { bg: "#ece2c8", col: "#2a2018" }), wide, 1.4, 0, 15.6, Dd / 2 + 0.15);
   return g;
 }
 
@@ -1480,7 +1483,7 @@ export function buildLine() {
       const toward = lat > 0 ? 1 : -1;
       let g;
       if (b.kind === "depot") g = depot(STATIONS[key].name, b.w, depth, toward, key);
-      else if (b.kind === "freight") g = freightHouse(b.w, depth, toward);
+      else if (b.kind === "freight") g = freightHouse(b.name || "Freight house", b.w, depth, toward);
       else if (b.kind === "creamery") g = creamery(b.name || "Creamery", b.w, depth, toward);
       else if (b.kind === "coal") g = coalShed(b.w, depth);
       else if (b.kind === "turn") g = turntable(b.d || 46, ((b.yawDeg || 0) * Math.PI) / 180);

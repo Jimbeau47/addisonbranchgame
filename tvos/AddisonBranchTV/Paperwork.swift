@@ -157,11 +157,14 @@ final class Paperwork: UIView {
     }
 
     /// The logbook page for a finished trip; it is posted to the logbook kept on
-    /// this Apple TV as it opens.
-    func openLogbook(_ report: [String: Any]) {
-        trip = report
+    /// this Apple TV first, while the last points are still showing.
+    func postLogbook(_ report: [String: Any]) {
         Logbook.post(score: report["score"] as? Int ?? 0, percent: (report["percent"] as? NSNumber)?.intValue, direction: report["dir"] as? String ?? "west",
                      perfect: report["perfect"] as? Bool ?? false, card: report["card"] as? [String: Any])
+    }
+
+    func openLogbook(_ report: [String: Any]) {
+        trip = report
         open(.logbook)
     }
 

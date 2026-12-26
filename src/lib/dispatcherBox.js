@@ -29,7 +29,7 @@ import {
 
 const FT = 5280;
 // The signal begins to flash this far short of a W board.
-export const FLASH_AHEAD_MP = 600 / FT;
+export const FLASH_AHEAD_MP = 300 / FT;
 // A yard shows this far short of its board, and the bridge from its 10 board, so
 // the signal does not clear between two slow places close together.
 const YARD_AHEAD_MP = 60 / FT;

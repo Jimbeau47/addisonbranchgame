@@ -56,6 +56,8 @@ const keeper = createScoreKeeper({
 // is fined by the web game's rule; a loose cut doing it bumps as the engine does.
 let cutBang = false;
 function ranOut(hit) {
+  // Rolling to a stand once the trip is over costs nothing.
+  if (trip) return;
   const fine = runOutFine(hit);
   if (fine) keeper.add(-fine.points, fine.label);
 }
@@ -323,9 +325,6 @@ export function step(dt, throttle, brake, reverser) {
       keeper.depot(`${s.label} spotted at ${s.name}`);
     }
   }
-  const events = fresh;
-  fresh = [];
-
   const prev = lastMp;
   lastMp = branchMpOf(sim.track, sim.mp);
   if (prev != null && lastMp !== prev) travel = Math.sign(lastMp - prev);
@@ -340,6 +339,9 @@ export function step(dt, throttle, brake, reverser) {
       }
     }
   }
+  // Read last, so the final points of a trip come with the step that ends it.
+  const events = fresh;
+  fresh = [];
 
   return {
     mp: sim.mp,

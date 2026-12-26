@@ -15,6 +15,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var holds: [UIPress.PressType: DispatchWorkItem] = [:]
     private lazy var paperwork = Paperwork(core: core)
     private var logbookShown = false
+    /// The finished trip's logbook page, held back while its last points show.
+    private var logbookWaiting: DispatchWorkItem?
     private let scene = SCNScene()
     /// The engine piece: the cameras ride on it.
     private var loco = SCNNode()
@@ -220,6 +222,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         paperwork.onAbandon = { [weak self] in
             guard let self else { return }
+            self.logbookWaiting?.cancel()
+            self.logbookWaiting = nil
+            self.logbookShown = false
             let leg = self.core.abandon()
             self.rate = 1
             self.input.setReverser(1)
@@ -901,8 +906,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         work.isHidden = false
     }
 
-    /// One point event: a burst that holds a moment, then fades.
-    private func burst(_ points: Int, _ label: String) {
+    /// The last points of a trip stay up this long before the logbook opens over them.
+    private static let finalHold: TimeInterval = 8.5
+
+    /// One point event: a burst that holds a moment, then fades. The `last` ones
+    /// of a trip are all shown, and for longer.
+    private func burst(_ points: Int, _ label: String, last: Bool = false) {
         let good = points >= 0
         let b = PaddedLabel()
         b.text = "\(good ? "+" : "")\(points)  \(label)"
@@ -914,13 +923,16 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         b.clipsToBounds = true
         b.alpha = 0
         b.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        b.adjustsFontSizeToFitWidth = true
+        b.minimumScaleFactor = 0.5
         bursts.addArrangedSubview(b)
-        while bursts.arrangedSubviews.count > 4 { bursts.arrangedSubviews.first?.removeFromSuperview() }
+        b.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -180).isActive = true
+        while bursts.arrangedSubviews.count > (last ? 9 : 4) { bursts.arrangedSubviews.first?.removeFromSuperview() }
         UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0.8) {
             b.alpha = 1
             b.transform = .identity
         }
-        UIView.animate(withDuration: 0.8, delay: 6.0) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
+        UIView.animate(withDuration: 0.8, delay: last ? 7.7 : 6.0) { b.alpha = 0 } completion: { _ in b.removeFromSuperview() }
     }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
@@ -958,12 +970,21 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             let report = core.tripReport()
             // The next game opens running the other way.
             UserDefaults.standard.set((report["dir"] as? String) == "west" ? "east" : "west", forKey: Core.nextLegKey)
+            let hold = p.events.isEmpty ? 0 : GameViewController.finalHold
             DispatchQueue.main.async {
-                self.paperwork.openLogbook(report)
-                // Not a point lost all trip: the Perfect Game card goes up over the logbook.
-                if (report["perfect"] as? Bool) == true {
-                    self.showTitle(perfect: true, score: (report["score"] as? NSNumber)?.intValue ?? 0)
+                // Kept at once, so nothing is lost if the app is closed meanwhile.
+                self.paperwork.postLogbook(report)
+                let page = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.logbookWaiting = nil
+                    self.paperwork.openLogbook(report)
+                    // Not a point lost all trip: the Perfect Game card goes up over the logbook.
+                    if (report["perfect"] as? Bool) == true {
+                        self.showTitle(perfect: true, score: (report["score"] as? NSNumber)?.intValue ?? 0)
+                    }
                 }
+                self.logbookWaiting = page
+                DispatchQueue.main.asyncAfter(deadline: .now() + hold, execute: page)
             }
         }
         if p.bang { flash("Bump! Out of rail") }
@@ -1041,6 +1062,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let clacks = p.clacks
         let open = throttle
         let score = p.score
+        let tripDone = p.tripDone
         // Smoke from the stack: a lazy wisp standing, harder working with speed
         // and throttle. The exported engine's stack, or the stand-in's.
         let stackAt = pieces.isEmpty ? SCNVector3(21.5, 15.4, 0) : SCNVector3(8.7, 16.2, 0)
@@ -1176,7 +1198,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.hud.text = status
             self.note.text = [station, msg].filter { !$0.isEmpty }.joined(separator: "\n")
             self.badge.text = "Score \(score)\n\(clock)"
-            events.forEach { self.burst($0.points, $0.label) }
+            events.forEach { self.burst($0.points, $0.label, last: tripDone) }
             self.sound.engine(on: engineOn, inYard: inYard, mph: mph, throttle: open, timeScale: rate)
             if engineOn { clacks.forEach { self.sound.clack(gap: $0.gap, gain: Float($0.gain)) } }
             self.strip.isHidden = !stripOut

@@ -491,13 +491,14 @@ export function createYard({ events = () => {} } = {}) {
       // caboose are to be left out of the switching, standing clear on the main:
       // a car spotted with either of them still on the engine's train is noted.
       const spotIds = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)) : [];
-      const spots = spotIds.length;
-      const spotTracks = spotIds.map((id) => cut[id]?.track).filter(Boolean);
       Object.assign(standing, cut);
       trainOrder = trainOrder.filter((id) => !cut[id]);
       // Still on the engine's train once the pin is pulled: cars left standing
       // with the combine and caboose are only put by, not spotted with them on.
       const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
+      const putBy = !towed && piece.some((id) => id === "combine" || id === "caboose");
+      const spots = putBy ? 0 : spotIds.length;
+      const spotTracks = putBy ? [] : spotIds.map((id) => cut[id]?.track).filter(Boolean);
       const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
       if (billed.size) cars = cars.map((x) => (billed.has(x.id) ? { ...x, status: "standing", location: at } : x));
       lay(sim, turnouts);

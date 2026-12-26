@@ -5161,11 +5161,12 @@ var AB = (function(exports) {
 				ids.forEach((id) => freshCut.add(id));
 				const at = stationKey || nearestStation(cut[ids[0]].mp).key;
 				const spotIds = stationKey ? piece.filter((id) => cars.some((c) => c.id === id && c.dest === stationKey && !c.unloading)) : [];
-				const spots = spotIds.length;
-				const spotTracks = spotIds.map((id) => cut[id]?.track).filter(Boolean);
 				Object.assign(standing, cut);
 				trainOrder = trainOrder.filter((id) => !cut[id]);
 				const towed = trainOrder.includes("combine") || trainOrder.includes("caboose");
+				const putBy = !towed && piece.some((id) => id === "combine" || id === "caboose");
+				const spots = putBy ? 0 : spotIds.length;
+				const spotTracks = putBy ? [] : spotIds.map((id) => cut[id]?.track).filter(Boolean);
 				const billed = new Set(piece.filter((id) => cars.some((c) => c.id === id)));
 				if (billed.size) cars = cars.map((x) => billed.has(x.id) ? {
 					...x,
@@ -5289,6 +5290,7 @@ var AB = (function(exports) {
 	}
 	function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
 		let score;
+		let closed = false;
 		let offered;
 		let lost;
 		let tried;
@@ -5345,6 +5347,7 @@ var AB = (function(exports) {
 			};
 			lastLead = null;
 			fresh = true;
+			closed = false;
 		}
 		reset();
 		function add(points, label, kind = "other", worth = Math.max(0, points)) {
@@ -5411,21 +5414,26 @@ var AB = (function(exports) {
 			if (effective - sched <= 5) add(15, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
 			else add(-cost, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive", 15);
 		}
-		function leftYard(key) {
+		function leftYard(key, mp) {
+			const span = YARD_LIMIT_SPANS.find((y) => y.station === key);
+			if (span && (legDirection === "east" ? mp > span.hi : mp < span.lo)) return;
 			if (!key || arrived.has(key) || key === originOf(legDirection) || key === destinationOf(legDirection) || scheduledMinutes(key, legDirection) == null) return;
 			arrived.add(key);
 			add(-25, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", 20);
 		}
+		function settleYard() {
+			if (visit && now() - visit.t > 2e3) judge(`yard:${visit.key}`, !visit.over, {
+				worth: 5,
+				loss: 10,
+				yes: `Held 15 mph in ${nameOf(visit.key)} yard limits`,
+				no: `Over 15 mph in ${nameOf(visit.key)} yard limits`,
+				kind: "yard"
+			});
+		}
 		function yards(key, mp, mph) {
 			const prev = visit;
 			if (prev && (!key || key !== prev.key)) {
-				if (now() - prev.t > 2e3) judge(`yard:${prev.key}`, !prev.over, {
-					worth: 5,
-					loss: 10,
-					yes: `Held 15 mph in ${nameOf(prev.key)} yard limits`,
-					no: `Over 15 mph in ${nameOf(prev.key)} yard limits`,
-					kind: "yard"
-				});
+				settleYard();
 				visit = null;
 			}
 			if (key && (!prev || key !== prev.key)) {
@@ -5506,6 +5514,7 @@ var AB = (function(exports) {
 		let lastDir = 1;
 		const leadOf = (mp, dir) => lastEnds ? dir > 0 ? lastEnds[1] : lastEnds[0] : mp;
 		function update({ active, mp, mph, clockMinutes, direction = "west", ends = null, lineLimit = 25 }) {
+			if (closed) return;
 			lastEnds = ends;
 			legDirection = direction;
 			note(mp, clockMinutes);
@@ -5517,7 +5526,7 @@ var AB = (function(exports) {
 			const key = yardAt(leadOf(mp, lastDir));
 			const over = ends ? yardOver(ends[0], ends[1], mp) : key;
 			if (active) {
-				if (inYard && over !== inYard) leftYard(inYard);
+				if (inYard && over !== inYard) leftYard(inYard, mp);
 				inYard = over;
 			}
 			if (fresh || key !== lastKey || active !== lastActive) {
@@ -5599,6 +5608,9 @@ var AB = (function(exports) {
 				add(25, label, "order");
 			},
 			finish({ undone = [], attached = [] } = {}) {
+				settleYard();
+				visit = null;
+				closed = true;
 				undone.forEach((u) => add(-25, `${u.car} ${u.why}`, "undone", (u.onT ? 10 : 35) + (u.waiting ? 15 : 0)));
 				attached.forEach((u) => add(-10, `${u.car} still coupled to the train at the end of the trip`, "undone"));
 				if (whistled && !missedWhistle) add(50, "Whistled for every crossing on the trip", "bonus");
@@ -7512,7 +7524,7 @@ var AB = (function(exports) {
 		return WHISTLE_POSTS.find((p) => {
 			if (p.dir !== dir) return false;
 			const past = (lead - p.mp) * dir;
-			if (past < -.11363636363636363 || past > .01893939393939394) return false;
+			if (past < -.056818181818181816 || past > .01893939393939394) return false;
 			const from = blownAt == null || blownDir !== dir ? null : (blownAt - p.mp) * dir;
 			return !(from != null && from >= -.028409090909090908 && from <= .01893939393939394);
 		}) || null;
@@ -8012,6 +8024,7 @@ var AB = (function(exports) {
 	} });
 	var cutBang = false;
 	function ranOut(hit) {
+		if (trip) return;
 		const fine = runOutFine(hit);
 		if (fine) keeper.add(-fine.points, fine.label);
 	}
@@ -8269,8 +8282,6 @@ var AB = (function(exports) {
 			keeper.arrive(s.key, clock);
 			keeper.depot(`${s.label} spotted at ${s.name}`);
 		}
-		const events = fresh;
-		fresh = [];
 		const prev = lastMp;
 		lastMp = branchMpOf(sim.track, sim.mp);
 		if (prev != null && lastMp !== prev) travel = Math.sign(lastMp - prev);
@@ -8285,6 +8296,8 @@ var AB = (function(exports) {
 				}
 			}
 		}
+		const events = fresh;
+		fresh = [];
 		return {
 			mp: sim.mp,
 			mph: sim.v,

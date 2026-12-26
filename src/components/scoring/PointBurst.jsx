@@ -4,12 +4,29 @@ import React from "react";
 // scene with the amount and reason in it, holds a moment, and fades away.
 export default function PointBurst({ events = [] }) {
   if (!events.length) return null;
+  // More than four at once (the end of a trip) are listed instead, so all fit.
+  if (events.length > 4) {
+    return (
+      <div className="pointer-events-none absolute left-1/2 top-14 z-30 flex w-max max-w-[96%] -translate-x-1/2 flex-col items-center gap-1.5">
+        {events.map((e) => (
+          <div
+            key={e.id}
+            style={{ animationDuration: `${(e.ms || 3700) - 100}ms` }}
+            className={`point-pop rounded px-3 py-1 text-[16px] font-bold ring-2 ring-black/80 ${e.points > 0 ? "bg-[#facc15]" : "bg-[#f87171]"} text-black`}
+          >
+            <span className="mr-2 font-serif text-[20px] font-black">{e.points > 0 ? `+${e.points}` : e.points}</span>
+            {e.label}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="pointer-events-none absolute left-1/2 top-14 z-30 flex -translate-x-1/2 flex-col items-center">
       {events.map((e) => {
         const good = e.points > 0;
         return (
-          <div key={e.id} className="point-pop relative -mt-3 first:mt-0 flex flex-col items-center">
+          <div key={e.id} style={{ animationDuration: `${(e.ms || 3700) - 100}ms` }} className="point-pop relative -mt-3 first:mt-0 flex flex-col items-center">
             <div className="relative h-28 w-44 sm:h-36 sm:w-56 drop-shadow-[0_8px_16px_rgba(0,0,0,0.65)]">
               <svg viewBox="0 0 220 150" className="h-full w-full">
                 <polygon

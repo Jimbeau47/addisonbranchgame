@@ -694,6 +694,7 @@ export default function Game() {
   // A completed trip is posted to the logbook, and the run is held while the crew
   // reads their page; closing it opens the next leg at 100 again.
   const completeLeg = (dir) => {
+    scoring.lastPoints();
     // The end of the line is a station too: what was set out there counts.
     yard.lookOver(yard.stationKey);
     const { score: final, percent, perfect } = scoring.finish({ undone: yard.unfinished(), attached: yard.leftAttached() });
@@ -1172,7 +1173,8 @@ export default function Game() {
       </PlanDocumentViewer>
 
       <TripLogbookDialog
-        report={tripReport}
+        // The logbook opens once the trip's last points have been seen.
+        report={scoring.events.length ? null : tripReport}
         name={crewName}
         position={crewPosition}
         history={scoring.history}
