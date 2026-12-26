@@ -21,6 +21,6 @@ Or over Wi-Fi, once a program with `update_password.h` beside it (one line,
 
     python3 $T/data/packages/esp32/hardware/esp32/3.3.13/tools/espota.py -i addisonbranchbox.local -a PASSWORD -f $T/build/AddisonBranchBox.ino.bin
 
-The screen goes dark after two minutes with no game; opening the game or a touch
-wakes it. The Wi-Fi details stay in the box when a new program is loaded. To change them, hold
+The screen goes dark after two minutes with nothing happening, whether or not the
+game is open; a train moving, any other change or a touch wakes it. The Wi-Fi details stay in the box when a new program is loaded. To change them, hold
 a finger on the screen for five seconds.

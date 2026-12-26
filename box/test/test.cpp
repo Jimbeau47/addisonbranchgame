@@ -24,6 +24,10 @@ int main(int argc, char** argv) {
   for (std::string bad : {"", "{", "[]", "{}", "null", "{\"signal\":\"red\"", "{\"signal\":\"red\"}x", "{\"signal\":\"\\u00", "{\"signal\":3}"}) assert(!Reader(bad).state(s));
   assert(Reader("{\"signal\":\"red\",\"new\":{\"a\":[1,{\"b\":null}]},\"score\":-45,\"reason\":\"Hough\xE2\x80\x99s \\\"x\\\"\"}").state(s));
   assert(s.score == -45 && s.reason == "Hough's \"x\"" && s.order.empty());
+  State a; a.signal = "yellow"; State b = a;
+  b.clock = "8:01 AM"; assert(!lively(a, b));               // only the clock
+  b.mph = 5; assert(lively(b, b)); b.paused = true; assert(!lively(b, b) && lively(a, b));
+  a.signal = "red"; assert(lively(a, a)); a.paused = true; assert(!lively(a, a));
   std::string l, all; int n = 0, spills = 0;
   while (std::getline(std::cin, l)) {
     if (!Reader(l).state(s)) { std::cout << "NOT READ: " << l << "\n"; return 1; }

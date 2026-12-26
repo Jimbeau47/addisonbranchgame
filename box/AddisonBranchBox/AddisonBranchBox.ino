@@ -1,6 +1,7 @@
 // The Addison Branch dispatcher's box: an M5Stack CoreS3-SE with a Unit RGB in
 // its red socket (Port A). It joins the home Wi-Fi, announces itself there, and
-// shows whatever the Apple TV game tells it. It sends nothing back.
+// shows whatever the Apple TV game tells it. All it says back is when its screen
+// goes dark or wakes, which the game passes over.
 //
 // Needs the ESP32 board package (3.x) and the M5Unified and M5GFX libraries.
 #include <ArduinoOTA.h>
@@ -20,7 +21,7 @@
 const int LIGHT_PIN = 2;  // Port A's yellow wire
 const int LIGHTS = 3;
 const uint16_t PORT = 5145;
-const uint32_t SLEEP_MS = 2 * 60 * 1000;  // the screen goes dark this long after the last game or touch
+const uint32_t SLEEP_MS = 2 * 60 * 1000;  // the screen goes dark this long after anything last happened
 const int BRIGHTNESS = 110;
 const uint32_t QUIET_MS = 6000;  // the game speaks at least once a second
 
@@ -148,6 +149,30 @@ void startSetup() {
   show();
 }
 
+// ---- the screen's sleep: the light goes out with it. Wi-Fi stays on, so the
+// game wakes it as soon as anything happens.
+
+bool asleep = false;
+uint32_t busyAt = 0;
+
+void wake() {
+  busyAt = millis();
+  if (!asleep) return;
+  asleep = false;
+  M5.Display.wakeup();
+  M5.Display.setBrightness(BRIGHTNESS);
+  if (game) game.print("{\"asleep\":false}\n");
+}
+
+void sleepIfIdle() {
+  if (asleep || millis() - busyAt < SLEEP_MS) return;
+  asleep = true;
+  M5.Display.setBrightness(0);
+  M5.Display.sleep();
+  light(0);
+  if (game) game.print("{\"asleep\":true}\n");
+}
+
 // ---- the game
 
 void hangUp() {
@@ -174,7 +199,9 @@ void listen() {
         if (line.size() < 4096) line += buf[i];
         continue;
       }
+      State was = state;
       if (Reader(line).state(state)) {
+        if (!haveState || lively(was, state)) wake();
         haveState = true;
         heardAt = millis();
         if (state.orderNo != shownOrder) showOrder = false;
@@ -184,26 +211,6 @@ void listen() {
     }
   }
   if (game && (!game.connected() || millis() - heardAt > QUIET_MS)) hangUp();
-}
-
-// ---- the screen's sleep. Wi-Fi stays on, so opening the game wakes it.
-
-bool asleep = false;
-uint32_t busyAt = 0;
-
-void wake() {
-  busyAt = millis();
-  if (!asleep) return;
-  asleep = false;
-  M5.Display.wakeup();
-  M5.Display.setBrightness(BRIGHTNESS);
-}
-
-void sleepIfIdle() {
-  if (asleep || millis() - busyAt < SLEEP_MS) return;
-  asleep = true;
-  M5.Display.setBrightness(0);
-  M5.Display.sleep();
 }
 
 // ---- new programs over Wi-Fi
@@ -270,10 +277,12 @@ void loop() {
   static uint32_t downAt = 0;
   static bool down = false;
   bool touching = M5.Touch.getCount() > 0;
+  static bool waking = false;  // the touch that wakes the screen does nothing else
+  if (touching && !down) waking = asleep;
   if (touching) wake();
   if (touching && !down) downAt = now;
   if (touching && now - downAt > 5000) { light(0); startSetup(); return; }
-  if (!touching && down && now - downAt < 1000 && haveState && !state.order.empty()) showOrder = !showOrder;
+  if (!touching && down && !waking && now - downAt < 1000 && haveState && !state.order.empty()) showOrder = !showOrder;
   down = touching;
 
   if (WiFi.status() != WL_CONNECTED) {
@@ -306,7 +315,8 @@ void loop() {
     delay(10);
     return;
   }
-  wake();
+  sleepIfIdle();
+  if (asleep) { delay(10); return; }
   light(lightColour(state, now));
   static uint32_t drawnAt = 0;
   if (now - drawnAt >= 100) {

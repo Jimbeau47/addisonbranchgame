@@ -165,10 +165,18 @@ inline bool lampLit(const State& s, uint32_t ms) {
   return s.signal != "off" && (!s.flash || (ms / 400) % 2 == 0);
 }
 
+// Is anything going on? A train moving, one held by an order, or any change but
+// the clock's. A game left open with nothing happening lets the box go dark.
+inline bool lively(const State& was, const State& s) {
+  if (!s.paused && !s.done && (s.mph > 0 || s.signal == "red")) return true;
+  return was.mph != s.mph || was.score != s.score || was.signal != s.signal || was.reason != s.reason ||
+         was.orderNo != s.orderNo || was.train != s.train || was.paused != s.paused || was.done != s.done;
+}
+
 // The light unit's colour, turned down to suit a dim room. 0 is dark.
 inline uint32_t lightColour(const State& s, uint32_t ms) {
   if (!lampLit(s, ms)) return 0;
-  return s.signal == "red" ? 0x500000 : s.signal == "yellow" ? 0x482000 : s.signal == "green" ? 0x004008 : 0;
+  return s.signal == "red" ? 0x240000 : s.signal == "yellow" ? 0x200E00 : s.signal == "green" ? 0x001C03 : 0;
 }
 
 enum Size { SMALL, MEDIUM, LARGE };
