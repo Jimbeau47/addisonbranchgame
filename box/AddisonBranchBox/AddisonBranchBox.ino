@@ -3,6 +3,7 @@
 // shows whatever the Apple TV game tells it. It sends nothing back.
 //
 // Needs the ESP32 board package (3.x) and the M5Unified and M5GFX libraries.
+#include <ArduinoOTA.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <M5Unified.h>
@@ -10,10 +11,17 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include "Board.h"
+// The password a new program must give to be taken over Wi-Fi. It is made on the
+// owner's Mac and kept out of the repository; without it only the cable works.
+#if __has_include("update_password.h")
+#include "update_password.h"
+#endif
 
 const int LIGHT_PIN = 2;  // Port A's yellow wire
 const int LIGHTS = 3;
 const uint16_t PORT = 5145;
+const uint32_t SLEEP_MS = 2 * 60 * 1000;  // the screen goes dark this long after the last game or touch
+const int BRIGHTNESS = 110;
 const uint32_t QUIET_MS = 6000;  // the game speaks at least once a second
 
 M5Canvas canvas(&M5.Display);
@@ -178,6 +186,49 @@ void listen() {
   if (game && (!game.connected() || millis() - heardAt > QUIET_MS)) hangUp();
 }
 
+// ---- the screen's sleep. Wi-Fi stays on, so opening the game wakes it.
+
+bool asleep = false;
+uint32_t busyAt = 0;
+
+void wake() {
+  busyAt = millis();
+  if (!asleep) return;
+  asleep = false;
+  M5.Display.wakeup();
+  M5.Display.setBrightness(BRIGHTNESS);
+}
+
+void sleepIfIdle() {
+  if (asleep || millis() - busyAt < SLEEP_MS) return;
+  asleep = true;
+  M5.Display.setBrightness(0);
+  M5.Display.sleep();
+}
+
+// ---- new programs over Wi-Fi
+
+void takeUpdates() {
+#ifdef UPDATE_PASSWORD
+  static bool begun = false;
+  if (!begun) {
+    begun = true;
+    ArduinoOTA.setMdnsEnabled(false);
+    ArduinoOTA.setPassword(UPDATE_PASSWORD);
+    ArduinoOTA.onStart([] {
+      wake();
+      hangUp();
+      light(0);
+      drawMessage(pen, "Dispatcher's box", {"Taking a new program.", "Please leave it plugged in."});
+      show();
+    });
+    ArduinoOTA.onError([](ota_error_t) { ESP.restart(); });
+    ArduinoOTA.begin();
+  }
+  ArduinoOTA.handle();
+#endif
+}
+
 // ----
 
 void setup() {
@@ -186,7 +237,7 @@ void setup() {
   M5.begin(cfg);
   // The wide way up, with the printed marks along the bottom: this model's own way.
   if (M5.Display.width() < M5.Display.height()) M5.Display.setRotation(0);
-  M5.Display.setBrightness(110);
+  M5.Display.setBrightness(BRIGHTNESS);
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   canvas.createSprite(320, 240);
@@ -219,6 +270,7 @@ void loop() {
   static uint32_t downAt = 0;
   static bool down = false;
   bool touching = M5.Touch.getCount() > 0;
+  if (touching) wake();
   if (touching && !down) downAt = now;
   if (touching && now - downAt > 5000) { light(0); startSetup(); return; }
   if (!touching && down && now - downAt < 1000 && haveState && !state.order.empty()) showOrder = !showOrder;
@@ -227,6 +279,7 @@ void loop() {
   if (WiFi.status() != WL_CONNECTED) {
     if (haveState) hangUp();
     announced = false;
+    sleepIfIdle();
     if (now - lostAt > 20000) { WiFi.reconnect(); lostAt = now; }
     light(0);
     message("Dispatcher's box", {"Joining your Wi-Fi...", prefs.getString("ssid", "").c_str(), "To choose another network, keep a finger on the screen for 5 seconds."});
@@ -244,13 +297,16 @@ void loop() {
     }
   }
 
+  takeUpdates();
   listen();
   if (!haveState) {
+    sleepIfIdle();
     light(0);
     message("Dispatcher's box", {"Ready.", "Waiting for the Addison Branch game on your Apple TV."});
     delay(10);
     return;
   }
+  wake();
   light(lightColour(state, now));
   static uint32_t drawnAt = 0;
   if (now - drawnAt >= 100) {

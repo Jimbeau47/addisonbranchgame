@@ -9,3 +9,4 @@ xcuserdata
 
 # tvOS models made by npm run tvos:export (about 90 MB)
 tvos/AddisonBranchTV/Models
+box/AddisonBranchBox/update_password.h

@@ -16,5 +16,11 @@ kept in `~/AddisonBranchBoxTools`:
     $T/bin/arduino-cli --config-file $T/arduino-cli.yaml compile -b esp32:esp32:m5stack_cores3 --build-path $T/build box/AddisonBranchBox
     $T/bin/arduino-cli --config-file $T/arduino-cli.yaml upload -b esp32:esp32:m5stack_cores3 -p /dev/cu.usbmodem101 --input-dir $T/build box/AddisonBranchBox
 
-The Wi-Fi details stay in the box when a new program is loaded. To change them, hold
+Or over Wi-Fi, once a program with `update_password.h` beside it (one line,
+`#define UPDATE_PASSWORD "..."`, not in the repository) has been loaded by cable:
+
+    python3 $T/data/packages/esp32/hardware/esp32/3.3.13/tools/espota.py -i addisonbranchbox.local -a PASSWORD -f $T/build/AddisonBranchBox.ino.bin
+
+The screen goes dark after two minutes with no game; opening the game or a touch
+wakes it. The Wi-Fi details stay in the box when a new program is loaded. To change them, hold
 a finger on the screen for five seconds.
