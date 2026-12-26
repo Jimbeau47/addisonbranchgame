@@ -13,6 +13,12 @@
 			<string>MicroGamepad</string>
 		</dict>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Finds the dispatcher's box beside the television, so its signal and screen can follow your train.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_addisonbranch._tcp</string>
+	</array>
 	<key>GCSupportsControllerUserInteraction</key>
 	<true/>
 </dict>

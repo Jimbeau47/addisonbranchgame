@@ -130,6 +130,18 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     get orders() {
       return orders;
     },
+    // The station an order in the book is holding the train at now, or null.
+    get holding() {
+      if (holdWatch && holdWatch.state.heldAt != null && !holdWatch.state.released) return holdPlan.stationKey;
+      if (current?.picked && watch?.watch.held && !watch.watch.released) return plan.stationKey;
+      return null;
+    },
+    // The station an order in the book says to stop at, until it lets the train go.
+    get stopAt() {
+      if (holdWatch && !holdWatch.state.released) return holdPlan.stationKey;
+      if (current?.picked && watch && !watch.watch.released) return plan.stationKey;
+      return null;
+    },
     // Stations whose hooks carry an order still to be picked up.
     get hooks() {
       return orders.filter((o) => !o.picked).flatMap((o) => o.hungAt);

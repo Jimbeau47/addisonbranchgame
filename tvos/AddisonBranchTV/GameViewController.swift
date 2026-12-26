@@ -6,6 +6,10 @@ import UIKit
 final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private let core = Core()
     private let input = Input()
+    /// The dispatcher's box, if there is one on the home network.
+    private let box = BoxLink()
+    /// When the box was last told how things stand.
+    private var boxAt: TimeInterval = 0
     private lazy var sound = Sound(urls: core.sounds())
     private var whistleRate: Float = 1
     private var holds: [UIPress.PressType: DispatchWorkItem] = [:]
@@ -1011,6 +1015,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         // The work note: looked at a few times a second, redrawn when it changes.
         workTick += 1
+        // The dispatcher's box, told where the train stands several times a second.
+        if time - boxAt >= 0.2, box.isUp, let state = core.boxState(paused: held) {
+            boxAt = time
+            box.send(state)
+        }
         var workNote: (station: String, industry: String, lines: [String])?
         if workTick % 15 == 0 || !p.happened.isEmpty {
             showSpots(core.spots())

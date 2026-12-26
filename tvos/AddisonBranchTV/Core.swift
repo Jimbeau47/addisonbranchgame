@@ -106,6 +106,14 @@ final class Core {
         (ab.invokeMethod(name, withArguments: args)?.toDictionary() as? [String: Any]) ?? [:]
     }
 
+    /// What the dispatcher's box shows now, as one line of JSON.
+    func boxState(paused: Bool) -> Data? {
+        guard let v = ab.invokeMethod("boxState", withArguments: [paused]),
+              let json = context.objectForKeyedSubscript("JSON")?.invokeMethod("stringify", withArguments: [v])?.toString()
+        else { return nil }
+        return Data((json + "\n").utf8)
+    }
+
     // The paperwork, as the web game has it.
     func timetable() -> [String: Any] { object("timetable") }
     func rulebook() -> [String: Any] { object("rulebook") }

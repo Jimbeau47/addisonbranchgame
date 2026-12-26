@@ -24,6 +24,7 @@ import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { strikeLimits, heldByExtra, struckNote } from "@/lib/clearance";
 import { createDispatcher } from "@/lib/dispatcher";
+import { boxState as boxStateOf } from "@/lib/dispatcherBox";
 import { RULE_STATIONS, RULE_DEFINITIONS, RULE_ADDED, RULE_SUBTRACTED, RULE_SCORING } from "@/data/rulebook";
 import { stationMaps as buildStationMaps, MAP_INTRO, tripEndStock, tripEndMap, END_LEGEND } from "@/lib/stationMaps";
 import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/media";
@@ -102,6 +103,10 @@ import { createRutlandFreights } from "@/lib/rutlandFreights";
 let leg = "west";
 let trip = null;
 let lastMp = null;
+// The way the train last moved, and where the whistle was last begun, for the
+// dispatcher's box.
+let travel = 1;
+let blown = null;
 
 // The leg's work extra and the train order that protects it, by the web game's
 // own rules (lib/workExtra.js): the order hangs on the hooks ahead until the
@@ -151,6 +156,8 @@ export function init(startMp, startLeg = "west") {
   history = [];
   trip = null;
   lastMp = null;
+  travel = leg === "east" ? -1 : 1;
+  blown = null;
   clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
   freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock, leg });
   departed = false;
@@ -319,6 +326,7 @@ export function step(dt, throttle, brake, reverser) {
 
   const prev = lastMp;
   lastMp = branchMpOf(sim.track, sim.mp);
+  if (prev != null && lastMp !== prev) travel = Math.sign(lastMp - prev);
   if (!trip && prev != null) {
     if (leg === "west" && prev < TURN_MP && lastMp >= TURN_MP) finish();
     else if (leg === "east") {
@@ -577,7 +585,33 @@ export function orderBook() {
 
 // The crew pulls the whistle cord: the watch reads where it was blown.
 export function blowWhistle() {
+  const ends = trainEnds(yard.placed);
+  blown = { mp: ends ? (travel > 0 ? ends[1] : ends[0]) : branchMpOf(sim.track, sim.mp), dir: travel };
   keeper.blowWhistle(branchMpOf(sim.track, sim.mp), rate);
+}
+
+// What the dispatcher's box beside the television shows now (lib/dispatcherBox.js).
+export function boxState(paused) {
+  const o = book[book.length - 1];
+  return boxStateOf({
+    mp: branchMpOf(sim.track, sim.mp),
+    mph: sim.v,
+    ends: trainEnds(yard.placed),
+    dir: travel,
+    leg,
+    lineLimit: work ? work.lineLimit : 25,
+    holding: work ? work.holding : null,
+    stopAt: work ? work.stopAt : null,
+    blownAt: blown?.mp ?? null,
+    blownDir: blown?.dir ?? 0,
+    arrived: (key) => keeper.hasArrived(key),
+    held: keeper.heldMinutes || 0,
+    clock,
+    score: keeper.score,
+    order: o ? { no: o.no, lines: o.lines } : null,
+    paused,
+    done: !!trip
+  });
 }
 
 export function startScore() {
