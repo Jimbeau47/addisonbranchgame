@@ -13,7 +13,7 @@ export const RULE_DEFINITIONS = [
   ["MP", "Milepost. They are posted throughout the game, from 0.0 on the branch at the wye at LJ to 13.49 at the end of the line at Lake Champlain. LJ station, on T, is at about MP -0.34."],
   ["STD", "Station Detail Graphic."],
   ["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
-  ["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there loses 25 points. At the end of the line the train has arrived when it first stands within the yard limits: the combine and caboose may be left standing while the cars are worked (at LJ, the interchange cars taken onto T first), and brought to the station afterwards, without penalty."],
+  ["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there loses 25 points. At LP the train has arrived when it first stands within the yard limits. At LJ it arrives when the combine stands at the station, the last move of the trip, and is timed from its first stand in the yard limits, so the combine and caboose may be left standing while the coal shed and interchange cars are worked, without penalty."],
   ["Spot", "Uncouple from a freight car on a siding or spur."],
   ["Departure", "A train has left a station once its combine and caboose are both past the station's far yard limit in the direction of travel. Set-outs are judged then."],
   ["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
@@ -65,6 +65,7 @@ export const RULE_SUBTRACTED = [
 export const RULE_SCORING = [
   "A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
   "Every point event will trigger a brief graphic of the points awarded.",
+  "Speeds are judged in whole miles an hour, as the speed is shown: with 15 showing, the train is holding 15. A speeding fine names the highest speed and where it was reached.",
   "A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
   "An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye. The station is at the far end of the yard, so the combine is placed there last: leave the combine and caboose standing west of the station, with or without other cars, while the engine sets out at the coal shed and on T. The arrival is timed from the train's first stand in the yard limits. A Westbound trip begins with the caboose at the station on T.",
   "Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",

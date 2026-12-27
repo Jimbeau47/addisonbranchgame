@@ -4427,6 +4427,8 @@ var AB = (function(exports) {
 		const minute = total % 60;
 		return `${hour24 % 12 === 0 ? 12 : hour24 % 12}:${String(minute).padStart(2, "0")} ${hour24 < 12 ? "AM" : "PM"}`;
 	}
+	// src/data/scoring.js
+	var overLimit = (mph, limit) => Math.round(Math.abs(mph)) > limit;
 	var WHISTLE_GRACE_MP = 150 / 5280;
 	var WHISTLE_SECONDS = 22.7;
 	var WHISTLE_LATE_MP = 100 / 5280;
@@ -4438,7 +4440,7 @@ var AB = (function(exports) {
 			points: 25,
 			label: "Ran into a switch set against the move"
 		};
-		if (mph <= 5) return null;
+		if (!overLimit(mph, 5)) return null;
 		return {
 			points: 10,
 			label: `Hit the bumper at ${Math.round(mph)} mph`
@@ -5319,6 +5321,7 @@ var AB = (function(exports) {
 		let legDirection = "west";
 		const originOf = (dir) => dir === "east" ? "larrabee" : "leicester";
 		const destinationOf = (dir) => dir === "east" ? "leicester" : "larrabee";
+		const stationLast = (dir) => dir === "east";
 		function reset() {
 			score = 100;
 			offered = 0;
@@ -5397,7 +5400,7 @@ var AB = (function(exports) {
 				worth: between ? 5 : 0,
 				loss: 10,
 				yes: seg.shoved ? `Held 20 mph shoving${run}` : `Held ${lim} mph on the line${behind}${run}`,
-				no: seg.over ? `Over ${lim} mph on the line${behind}${run}` : `Over 20 mph shoving${run}`,
+				no: (seg.over ? `Over ${lim} mph on the line${behind}${run}` : `Over 20 mph shoving${run}`) + worstOf(seg),
 				kind: "line"
 			});
 		}
@@ -5406,7 +5409,7 @@ var AB = (function(exports) {
 			arrived.add(stationKey);
 			const sched = scheduledMinutes(stationKey, legDirection);
 			if (sched == null) return;
-			if (excused.has(stationKey) && firstStand[stationKey] != null) clockMinutes = Math.min(clockMinutes, firstStand[stationKey]);
+			if ((excused.has(stationKey) || stationLast(legDirection) && stationKey === destinationOf(legDirection)) && firstStand[stationKey] != null) clockMinutes = Math.min(clockMinutes, firstStand[stationKey]);
 			const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
 			const allowed = heldMinutes && clockMinutes - sched > 5 ? ` (${heldMinutes} min held for orders allowed)` : "";
 			const late = Math.round(effective - sched);
@@ -5421,12 +5424,23 @@ var AB = (function(exports) {
 			arrived.add(key);
 			add(-25, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", 20);
 		}
+		function worst(seg, v, mp) {
+			if (!seg.worst || v > seg.worst.v) seg.worst = {
+				v,
+				mp
+			};
+		}
+		function tooFast(seg, v, mp) {
+			seg.over = true;
+			worst(seg, v, mp);
+		}
+		const worstOf = (seg) => seg.worst ? ` (${Math.round(seg.worst.v)} mph at MP ${seg.worst.mp.toFixed(2)})` : "";
 		function settleYard() {
 			if (visit && now() - visit.t > 2e3) judge(`yard:${visit.key}`, !visit.over, {
 				worth: 5,
 				loss: 10,
 				yes: `Held 15 mph in ${nameOf(visit.key)} yard limits`,
-				no: `Over 15 mph in ${nameOf(visit.key)} yard limits`,
+				no: `Over 15 mph in ${nameOf(visit.key)} yard limits${worstOf(visit)}`,
 				kind: "yard"
 			});
 		}
@@ -5440,7 +5454,7 @@ var AB = (function(exports) {
 				settleLine(mp, key);
 				visit = {
 					key,
-					over: Math.abs(mph) > 15,
+					over: false,
 					t: now()
 				};
 			}
@@ -5498,13 +5512,13 @@ var AB = (function(exports) {
 		function coveredBridge(mp, mph) {
 			const on = onCoveredBridge(mp);
 			if (on && !bridge) bridge = { over: false };
-			if (on && Math.abs(mph) > 10) bridge.over = true;
+			if (on && overLimit(mph, 10)) tooFast(bridge, Math.abs(mph), mp);
 			if (!on && bridge) {
 				judge("bridge", !bridge.over, {
 					worth: 10,
 					loss: 25,
 					yes: "Held 10 mph on the covered bridge",
-					no: "Over 10 mph on the covered bridge",
+					no: `Over 10 mph on the covered bridge${worstOf(bridge)}`,
 					kind: "bridge"
 				});
 				bridge = null;
@@ -5538,16 +5552,19 @@ var AB = (function(exports) {
 			lastKey = key;
 			lastActive = active;
 			if (active && over && Math.abs(mph) < .5 && firstStand[over] == null) firstStand[over] = clockMinutes;
-			if (active && over && over === destinationOf(direction) && Math.abs(mph) < .5) arrive(over, clockMinutes);
+			if (active && over && over === destinationOf(direction) && !stationLast(direction) && Math.abs(mph) < .5) arrive(over, clockMinutes);
 			if (active) {
 				const v = Math.abs(mph);
-				if (key && visit && v > 15) visit.over = true;
+				if (key && visit && overLimit(v, 15)) tooFast(visit, v, mp);
 				if (!key && line.open) line.limit = Math.min(line.limit || 25, lineLimit);
-				if (!key && line.open && !onCoveredBridge(mp) && v > lineLimit) line.over = true;
+				if (!key && line.open && !onCoveredBridge(mp) && overLimit(v, lineLimit)) tooFast(line, v, mp);
 				const lead = lastEnds ? (lastDir > 0 ? lastEnds[1] - mp : mp - lastEnds[0]) * 5280 : 0;
 				if (!key && line.open && !onCoveredBridge(mp) && v > 1 && lead > 50) {
 					line.shoved = true;
-					if (v > 20) line.shoveOver = true;
+					if (overLimit(v, 20)) {
+						worst(line, v, mp);
+						line.shoveOver = true;
+					}
 				}
 				coveredBridge(mp, mph);
 			}
@@ -5579,7 +5596,7 @@ var AB = (function(exports) {
 			},
 			coupled(speedMph, id = "car") {
 				const at = Math.max(1, Math.round(Math.abs(speedMph)));
-				judge(`couple:${id}`, Math.abs(speedMph) <= 5, {
+				judge(`couple:${id}`, !overLimit(speedMph, 5), {
 					worth: 5,
 					loss: 10,
 					yes: `Coupled at ${at} mph`,
@@ -5611,6 +5628,7 @@ var AB = (function(exports) {
 				settleYard();
 				visit = null;
 				closed = true;
+				if (stationLast(legDirection)) arrive(destinationOf(legDirection), at.clockMinutes);
 				undone.forEach((u) => add(-25, `${u.car} ${u.why}`, "undone", (u.onT ? 10 : 35) + (u.waiting ? 15 : 0)));
 				attached.forEach((u) => add(-10, `${u.car} still coupled to the train at the end of the trip`, "undone"));
 				if (whistled && !missedWhistle) add(50, "Whistled for every crossing on the trip", "bonus");
@@ -7565,10 +7583,10 @@ var AB = (function(exports) {
 			flash: !paused && (against || near || !!post),
 			whistle: !!post,
 			near,
-			reason: done ? "Trip complete" : against ? "Switch set against you" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : near ? Math.abs(mph) > limit ? "Over the limit" : "Close to the limit" : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
+			reason: done ? "Trip complete" : against ? "Switch set against you" : red ? `Hold at ${STATIONS[red].name}` : post ? "Whistle for the crossing" : near ? overLimit(mph, limit) ? "Over the limit" : "Close to the limit" : stop ? `Order: stop at ${STATIONS[stop].name}` : reason,
 			limit,
 			mph: Math.round(Math.abs(mph)),
-			over: Math.abs(mph) > limit,
+			over: overLimit(mph, limit),
 			clock: formatClock(clock),
 			...nextStation({
 				leg,
@@ -7599,7 +7617,7 @@ var AB = (function(exports) {
 		["MP", "Milepost. They are posted throughout the game, from 0.0 on the branch at the wye at LJ to 13.49 at the end of the line at Lake Champlain. LJ station, on T, is at about MP -0.34."],
 		["STD", "Station Detail Graphic."],
 		["Arrival", "Combine car (or caboose if there is no combine car) stops within +/- 20' of a station MP."],
-		["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there loses 25 points. At the end of the line the train has arrived when it first stands within the yard limits: the combine and caboose may be left standing while the cars are worked (at LJ, the interchange cars taken onto T first), and brought to the station afterwards, without penalty."],
+		["Arrival on time", "The combine (or caboose) comes to a stand at the station no more than 5 minutes after the timetable time. Arriving early is on time: the train may stand there until its time. A train that leaves a station without the combine ever standing there loses 25 points. At LP the train has arrived when it first stands within the yard limits. At LJ it arrives when the combine stands at the station, the last move of the trip, and is timed from its first stand in the yard limits, so the combine and caboose may be left standing while the coal shed and interchange cars are worked, without penalty."],
 		["Spot", "Uncouple from a freight car on a siding or spur."],
 		["Departure", "A train has left a station once its combine and caboose are both past the station's far yard limit in the direction of travel. Set-outs are judged then."],
 		["Correctly Spot", "Uncouple from a freight car +/- 20' of an industry MP on a siding or spur. Several cars for the same industry left together count as one cut, correctly spotted when the middle of the cut is +/- 20' of the industry MP."],
@@ -7648,6 +7666,7 @@ var AB = (function(exports) {
 	var RULE_SCORING = [
 		"A player must complete a trip from LJ to LP or LP to LJ to record a Logbook score.",
 		"Every point event will trigger a brief graphic of the points awarded.",
+		"Speeds are judged in whole miles an hour, as the speed is shown: with 15 showing, the train is holding 15. A speeding fine names the highest speed and where it was reached.",
 		"A Westbound trip is complete when the engine, combine and caboose go to the end of the line at MP 13.49 at LP. Every load should be spotted first.",
 		"An Eastbound trip is complete when the cars for the LJ interchange have been spotted on the team track (T) and the combine stands on T at Leicester Junction station, 0.1 mile south of the wye. The station is at the far end of the yard, so the combine is placed there last: leave the combine and caboose standing west of the station, with or without other cars, while the engine sets out at the coal shed and on T. The arrival is timed from the train's first stand in the yard limits. A Westbound trip begins with the caboose at the station on T.",
 		"Every new game starts afresh, with a new draw of cars to be handled. Westbound and Eastbound games alternate, each with its own score.",
@@ -8609,18 +8628,13 @@ var AB = (function(exports) {
 		if (look === "tail") {
 			const train = yard.placed.filter((u) => u.attached);
 			const loco = train.find((u) => u.id === "loco");
-			if (!loco || train.length < 2) return {
+			const tail = train[train.length - 1];
+			if (!loco || tail === loco) return {
 				track: sim.track,
 				mp: sim.mp,
 				dir: -(sim.pol || 1)
 			};
-			const lw = onTrack(loco.track, loco.mp);
-			const far = [...train].map((u) => ({
-				u,
-				d: Math.hypot(onTrack(u.track, u.mp).x - lw.x, onTrack(u.track, u.mp).z - lw.z)
-			})).sort((a, b) => b.d - a.d);
-			const tail = far[0].u;
-			const inner = far[1].u;
+			const inner = train[train.length - 2];
 			let dir = (inner.track || null) === (tail.track || null) ? Math.sign(tail.mp - inner.mp) : 0;
 			if (!dir) dir = -(sim.pol || 1);
 			return {
@@ -8847,49 +8861,39 @@ var AB = (function(exports) {
 		const loco = train.find((u) => u.id === "loco");
 		if (!loco) return null;
 		const lw = along(loco.track, loco.mp);
-		let tail = loco;
+		let end = loco;
 		let far = -1;
 		train.forEach((u) => {
 			const w = along(u.track, u.mp);
 			const d = Math.hypot(w.x - lw.x, w.z - lw.z);
 			if (d > far) {
 				far = d;
-				tail = u;
+				end = u;
 			}
 		});
+		const ew = along(end.track, end.mp);
+		const tail = train[train.length - 1];
 		const tw = along(tail.track, tail.mp);
 		let ax = tw.x - lw.x;
 		let az = tw.z - lw.z;
 		const d = Math.hypot(ax, az);
 		if (d < 1) {
-			ax = -lw.tx;
-			az = -lw.tz;
+			const e = pose();
+			ax = -e.hx;
+			az = -e.hz;
 		} else {
 			ax /= d;
 			az /= d;
 		}
 		const half = (tail.len || 40) / 2;
 		return {
-			mx: (lw.x + tw.x) / 2,
-			mz: (lw.z + tw.z) / 2,
-			span: far + half + (loco.len || 60) / 2,
+			mx: (lw.x + ew.x) / 2,
+			mz: (lw.z + ew.z) / 2,
+			span: far + (end.len || 40) / 2 + (loco.len || 60) / 2,
 			ex: tw.x + ax * half,
 			ez: tw.z + az * half,
 			ax,
 			az
-		};
-	}
-	function brakemanAt() {
-		const bars = yard.drawbars();
-		const d = bars.find((x) => x.key === picked) || bars[0];
-		if (!d) return null;
-		const a = yard.placed.find((u) => u.id === d.pair[0]);
-		const b = yard.placed.find((u) => u.id === d.pair[1]);
-		if (!a || !b) return null;
-		const sign = Math.sign(b.mp - a.mp) || 1;
-		return {
-			...along(a.track, a.mp + sign * (a.len / 2 + .5) / 5280),
-			picked: d.key === picked
 		};
 	}
 	function spots() {
@@ -8932,7 +8936,14 @@ var AB = (function(exports) {
 		};
 		const st = STATIONS[atSt];
 		const { pulls, spots } = stationWork(legCars(yard.cars, yard.direction), atSt);
-		const lines = [...spots.map((c) => `Set out ${carName(c)} at ${c.destIndustry || st.industry}` + (c.destMp != null ? `, MP ${c.destMp.toFixed(3)}` : "")), ...pulls.map((c) => `Pick up ${carName(c)} at ${c.originIndustry || "the station"}: couple on to it, billed to ${c.destIndustry || nameOf$1(c.dest)}, ${nameOf$1(c.dest)}`)];
+		const group = (cars, industry, mp, verb) => {
+			const by = /* @__PURE__ */ new Map();
+			cars.forEach((c) => by.set(industry(c), [...by.get(industry(c)) || [], c]));
+			return [...by].map(([name, list]) => {
+				return `${verb} at ${name === "Leicester Junction interchange" ? "Interchange (T)" : name}${name === "Leicester Junction interchange" || mp(list[0]) == null ? "" : ` (MP ${mp(list[0]).toFixed(2)})`}: ${list.map((c) => c.id).join(", ")}`;
+			});
+		};
+		const lines = [...group(spots, (c) => c.destIndustry || st.industry, (c) => c.destMp, "Set out"), ...group(pulls, (c) => c.originIndustry || "the station", (c) => c.originMp, "Pick up")];
 		return {
 			station: st.name,
 			industry: "",
@@ -8945,7 +8956,6 @@ var AB = (function(exports) {
 	exports.abandon = abandon;
 	exports.blowWhistle = blowWhistle;
 	exports.boxState = boxState;
-	exports.brakemanAt = brakemanAt;
 	exports.crew = crew;
 	exports.currentLeg = currentLeg;
 	exports.cutPicked = cutPicked;

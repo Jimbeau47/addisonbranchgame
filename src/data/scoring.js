@@ -17,6 +17,9 @@ export const START_SCORE = 100;
 // same easy thing over and over.
 export const STATION_SPEED_LIMIT = 15;
 export const LINE_SPEED_LIMIT = 25;
+// A limit is broken by the speed as the crew sees it, in whole miles an hour:
+// with 15 showing the train is holding 15.
+export const overLimit = (mph, limit) => Math.round(Math.abs(mph)) > limit;
 // Shoving cars ahead of the engine out on the line, the limit is 20 mph. The
 // train is shoving when its leading end is more than SHOVE_LEAD_FT ahead of the
 // middle of the engine (half the engine, and a car's worth more).
@@ -113,7 +116,7 @@ export function runOutFine(hit) {
   // Charged by the yard, once for each car struck (STRUCK_POINTS).
   if (hit.kind === "struck") return null;
   if (hit.kind === "switch") return { points: RUN_THROUGH_POINTS, label: "Ran into a switch set against the move" };
-  if (mph <= BUMPER_FREE_MPH) return null;
+  if (!overLimit(mph, BUMPER_FREE_MPH)) return null;
   return { points: BUMPER_POINTS, label: `Hit the bumper at ${Math.round(mph)} mph` };
 }
 

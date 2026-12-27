@@ -10,8 +10,10 @@ import GameController
 //   D-pad left / right   line the next switch left / right
 //   LT / RT              pick the next coupler left / right
 //   RB                   whistle (the bell rings by itself in yard limits)
-//   X                    pull the pin at the picked coupler
-//   A next camera · Y previous camera · B put the crew strip away
+//   Screenshot button    pull the pin at the picked coupler
+//   A rear of the train · B engineer, again looking back · X fireman, again
+//   looking back · Y the other views in turn
+//   LB tapped            the job list away / back
 //   View the documents (the list comes up; choose one) · Menu pause
 //   LS press crew strip out / away · RS press 1×/3× time
 // With the paperwork up the pad reads it: D-pad up / down pick, A open,
@@ -34,6 +36,10 @@ final class Input {
     var onThrow: (() -> Void)?
     var onLine: ((String) -> Void)?
     var onCamera: ((Int) -> Void)?
+    /// A view button on the pad: "rear", "engineer", "fireman" or "other".
+    var onView: ((String) -> Void)?
+    /// The station's job list, put away or brought back.
+    var onJobs: (() -> Void)?
     var onReverser: ((Int) -> Void)?
     var onWhistle: (() -> Void)?
     var onDocuments: (() -> Void)?
@@ -48,7 +54,6 @@ final class Input {
     var onRate: (() -> Void)?
     /// The crew strip: out or away, walk the couplers, pull the pin.
     var onCrew: (() -> Void)?
-    var onCrewAway: (() -> Void)?
     var onPick: ((Int) -> Void)?
     var onCut: (() -> Void)?
     var isCrewOpen: (() -> Bool)?
@@ -233,24 +238,41 @@ final class Input {
             guard let self else { return }
             // A carries on from the Paused card, as a click of the remote does.
             if self.held { if !self.paper { self.onPause?() }; return }
-            self.onCamera?(1)
+            self.onView?("rear")
         }
-        g.buttonY.pressedChangedHandler = pressed { [weak self] in
-            guard let self, !self.held else { return }
-            self.onCamera?(-1)
+        func view(_ name: String) -> () -> Void {
+            { [weak self] in
+                guard let self, !self.held else { return }
+                self.onView?(name)
+            }
         }
-        g.buttonB.pressedChangedHandler = pressed { [weak self] in
-            guard let self, !self.held, self.isCrewOpen?() == true else { return }
-            self.onCrewAway?()
+        g.buttonB.pressedChangedHandler = pressed(view("engineer"))
+        g.buttonY.pressedChangedHandler = pressed(view("other"))
+        // The pin is pulled by the screenshot button (see below). Until this pad
+        // has shown that its screenshot button reaches the game, holding X pulls
+        // the pin too, so the crew is never left without a way to uncouple.
+        g.buttonX.pressedChangedHandler = tapOrHold("X", tap: view("fireman")) { [weak self] in
+            if !Input.shotHeard { self?.cutPin() }
         }
-        g.buttonX.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
         g.rightShoulder.pressedChangedHandler = pressed { [weak self] in
             guard let self else { return }
             if self.paper { self.onCycleDocument?(1) } else { self.whistle() }
         }
-        g.leftShoulder.pressedChangedHandler = pressed { [weak self] in
-            guard let self, self.paper else { return }
-            self.onCycleDocument?(-1)
+        // LB held swings the view with the right stick; tapped, it puts the job
+        // list away or brings it back.
+        g.leftShoulder.pressedChangedHandler = { [weak self] _, _, down in
+            guard let self else { return }
+            self.padPressed = Date()
+            DispatchQueue.main.async {
+                if down {
+                    self.lbDown = self.paper ? nil : Date()
+                    self.lbSwung = false
+                    if self.paper { self.onCycleDocument?(-1) }
+                } else if let at = self.lbDown {
+                    self.lbDown = nil
+                    if !self.lbSwung, !self.held, Date().timeIntervalSince(at) < 0.4 { self.onJobs?() }
+                }
+            }
         }
         g.leftTrigger.pressedChangedHandler = pressed { [weak self] in self?.padPick(-1) }
         g.rightTrigger.pressedChangedHandler = pressed { [weak self] in self?.padPick(1) }
@@ -283,20 +305,38 @@ final class Input {
         g.rightThumbstick.valueChangedHandler = { [weak self] _, x, y in
             if abs(x) > 0.3 || abs(y) > 0.3 { self?.padPressed = Date() }
         }
-        // Any control the standard layout leaves out (the GameSir's M button) is
-        // named in the console, so it can be given a job.
-        c.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, element in
-            guard let b = element as? GCControllerButtonInput, b.isPressed else { return }
-            self?.padPressed = Date()
-            let known = Set([g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder,
-                             g.leftTrigger, g.rightTrigger, g.buttonMenu, g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right]
-                            .map { ObjectIdentifier($0) })
-            if !known.contains(ObjectIdentifier(b)) {
-                print("PAD button: \(b.localizedName ?? "?") aliases \(b.aliases.sorted())")
+        // Any button the standard layout leaves out is the screenshot button: it
+        // pulls the pin. The Apple TV is asked to leave it to the game. (The
+        // GameSir's M button sends nothing at all.)
+        let known = Set([g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder,
+                         g.leftTrigger, g.rightTrigger, g.buttonMenu, g.buttonOptions, g.buttonHome,
+                         g.leftThumbstickButton, g.rightThumbstickButton,
+                         g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right]
+                        .compactMap { $0 }.map { ObjectIdentifier($0) })
+        let extras = c.physicalInputProfile.allButtons.filter { b in
+            !known.contains(ObjectIdentifier(b))
+                && !c.physicalInputProfile.allDpads.contains { d in d.up === b || d.down === b || d.left === b || d.right === b }
+        }
+        for b in extras {
+            b.preferredSystemGestureState = .disabled
+            print("PAD extra button: \(b.localizedName ?? "?") aliases \(b.aliases.sorted())")
+            b.pressedChangedHandler = pressed { [weak self] in
+                Input.shotHeard = true
+                self?.cutPin()
             }
         }
         print("PAD connected: \(c.vendorName ?? "?") \(c.productCategory) buttons \(c.physicalInputProfile.buttons.keys.sorted())")
     }
+
+    /// Has the pad's screenshot button ever reached the game on this Apple TV?
+    private static var shotHeard: Bool {
+        get { UserDefaults.standard.bool(forKey: "padShotHeard") }
+        set { if newValue != shotHeard { UserDefaults.standard.set(newValue, forKey: "padShotHeard") } }
+    }
+
+    /// When LB went down, and whether the view was swung while it was held.
+    private var lbDown: Date?
+    private var lbSwung = false
 
     private func padPick(_ d: Int) {
         if held { return }
@@ -320,6 +360,11 @@ final class Input {
         k.button(forKeyCode: .openBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(-1) }
         k.button(forKeyCode: .closeBracket)?.pressedChangedHandler = pressed { [weak self] in self?.onPick?(1) }
         k.button(forKeyCode: .keyM)?.pressedChangedHandler = pressed { [weak self] in self?.cutPin() }
+        k.button(forKeyCode: .keyH)?.pressedChangedHandler = pressed { [weak self] in self?.onJobs?() }
+        k.button(forKeyCode: .one)?.pressedChangedHandler = pressed { [weak self] in self?.onView?("rear") }
+        k.button(forKeyCode: .two)?.pressedChangedHandler = pressed { [weak self] in self?.onView?("engineer") }
+        k.button(forKeyCode: .three)?.pressedChangedHandler = pressed { [weak self] in self?.onView?("fireman") }
+        k.button(forKeyCode: .four)?.pressedChangedHandler = pressed { [weak self] in self?.onView?("other") }
         k.button(forKeyCode: .keyT)?.pressedChangedHandler = pressed { [weak self] in self?.onRate?() }
     }
 
@@ -340,6 +385,7 @@ final class Input {
                     let sy = g.rightThumbstick.yAxis.value
                     if abs(sx) > 0.15 { x += sx }
                     if abs(sy) > 0.15 { y += sy }
+                    if x != 0 || y != 0 { lbSwung = true }
                 }
             }
         }

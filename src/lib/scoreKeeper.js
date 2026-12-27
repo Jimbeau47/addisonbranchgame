@@ -2,6 +2,7 @@ import {
   START_SCORE,
   STATION_SPEED_LIMIT,
   LINE_SPEED_LIMIT,
+  overLimit,
   SHOVE_SPEED_LIMIT,
   SHOVE_LEAD_FT,
   BRIDGE_SPEED_LIMIT,
@@ -116,6 +117,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let legDirection = "west";
   const originOf = (dir) => (dir === "east" ? "larrabee" : "leicester");
   const destinationOf = (dir) => (dir === "east" ? "leicester" : "larrabee");
+  // The leg whose combine is spotted at the station as its last move.
+  const stationLast = (dir) => dir === "east";
 
   function reset() {
     score = START_SCORE;
@@ -184,7 +187,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       worth: between ? HELD_POINTS : 0,
       loss: SPEED_POINTS,
       yes: seg.shoved ? `Held 20 mph shoving${run}` : `Held ${lim} mph on the line${behind}${run}`,
-      no: seg.over ? `Over ${lim} mph on the line${behind}${run}` : `Over 20 mph shoving${run}`,
+      no: (seg.over ? `Over ${lim} mph on the line${behind}${run}` : `Over 20 mph shoving${run}`) + worstOf(seg),
       kind: "line"
     });
   }
@@ -201,7 +204,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (sched == null) return;
     // Cars for a facing-point spur spotted first: the arrival is timed from the
     // train's first stand in the yard limits, not the combine's later one.
-    if (excused.has(stationKey) && firstStand[stationKey] != null) clockMinutes = Math.min(clockMinutes, firstStand[stationKey]);
+    if ((excused.has(stationKey) || (stationLast(legDirection) && stationKey === destinationOf(legDirection))) && firstStand[stationKey] != null) clockMinutes = Math.min(clockMinutes, firstStand[stationKey]);
     const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
     const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
     const late = Math.round(effective - sched);
@@ -224,6 +227,16 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     add(-LATE_MAX_POINTS, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", ON_TIME_POINTS + DEPOT_POINTS);
   }
 
+  // The most a limit was broken by on one stretch, and where, for its fine.
+  function worst(seg, v, mp) {
+    if (!seg.worst || v > seg.worst.v) seg.worst = { v, mp };
+  }
+  function tooFast(seg, v, mp) {
+    seg.over = true;
+    worst(seg, v, mp);
+  }
+  const worstOf = (seg) => (seg.worst ? ` (${Math.round(seg.worst.v)} mph at MP ${seg.worst.mp.toFixed(2)})` : "");
+
   // The speed held on a pass through a yard, judged as the pass ends.
   function settleYard() {
     if (visit && now() - visit.t > 2000) {
@@ -231,7 +244,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
         worth: HELD_POINTS,
         loss: SPEED_POINTS,
         yes: `Held 15 mph in ${nameOf(visit.key)} yard limits`,
-        no: `Over 15 mph in ${nameOf(visit.key)} yard limits`,
+        no: `Over 15 mph in ${nameOf(visit.key)} yard limits${worstOf(visit)}`,
         kind: "yard"
       });
     }
@@ -248,7 +261,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     }
     if (key && (!prev || key !== prev.key)) {
       settleLine(mp, key);
-      visit = { key, over: Math.abs(mph) > STATION_SPEED_LIMIT, t: now() };
+      visit = { key, over: false, t: now() };
     }
     if (!key && !visit && !line.open) line = { open: true, over: false, fromMp: mp, fromKey: prev?.key || null };
   }
@@ -328,13 +341,13 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   function coveredBridge(mp, mph) {
     const on = onCoveredBridge(mp);
     if (on && !bridge) bridge = { over: false };
-    if (on && Math.abs(mph) > BRIDGE_SPEED_LIMIT) bridge.over = true;
+    if (on && overLimit(mph, BRIDGE_SPEED_LIMIT)) tooFast(bridge, Math.abs(mph), mp);
     if (!on && bridge) {
       judge("bridge", !bridge.over, {
         worth: BRIDGE_POINTS,
         loss: BRIDGE_OVER_POINTS,
         yes: "Held 10 mph on the covered bridge",
-        no: "Over 10 mph on the covered bridge",
+        no: `Over 10 mph on the covered bridge${worstOf(bridge)}`,
         kind: "bridge"
       });
       bridge = null;
@@ -382,22 +395,27 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     lastKey = key;
     lastActive = active;
     // At the end of the line the train has arrived once it first stands within
-    // the yard limits, wherever the combine is later put.
+    // the yard limits, wherever the combine is later put. At Leicester Junction
+    // it arrives when the combine stands at the station, the last move of the
+    // trip, by the time of that first stand.
     if (active && over && Math.abs(mph) < 0.5 && firstStand[over] == null) firstStand[over] = clockMinutes;
-    if (active && over && over === destinationOf(direction) && Math.abs(mph) < 0.5) arrive(over, clockMinutes);
+    if (active && over && over === destinationOf(direction) && !stationLast(direction) && Math.abs(mph) < 0.5) arrive(over, clockMinutes);
 
     // The watch itself: over 15 inside yard limits, over 10 on the covered
     // bridge, over 25 on the rest of the line between yards.
     if (active) {
       const v = Math.abs(mph);
-      if (key && visit && v > STATION_SPEED_LIMIT) visit.over = true;
+      if (key && visit && overLimit(v, STATION_SPEED_LIMIT)) tooFast(visit, v, mp);
       if (!key && line.open) line.limit = Math.min(line.limit || LINE_SPEED_LIMIT, lineLimit);
-      if (!key && line.open && !onCoveredBridge(mp) && v > lineLimit) line.over = true;
+      if (!key && line.open && !onCoveredBridge(mp) && overLimit(v, lineLimit)) tooFast(line, v, mp);
       // Shoving cars ahead of the engine between yards: 20 mph.
       const lead = lastEnds ? (lastDir > 0 ? lastEnds[1] - mp : mp - lastEnds[0]) * 5280 : 0;
       if (!key && line.open && !onCoveredBridge(mp) && v > 1 && lead > SHOVE_LEAD_FT) {
         line.shoved = true;
-        if (v > SHOVE_SPEED_LIMIT) line.shoveOver = true;
+        if (overLimit(v, SHOVE_SPEED_LIMIT)) {
+          worst(line, v, mp);
+          line.shoveOver = true;
+        }
       }
       coveredBridge(mp, mph);
     }
@@ -435,7 +453,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     // car `id`. A gentle one is paid once for each car on a trip.
     coupled(speedMph, id = "car") {
       const at = Math.max(1, Math.round(Math.abs(speedMph)));
-      judge(`couple:${id}`, Math.abs(speedMph) <= COUPLE_SPEED_LIMIT, {
+      judge(`couple:${id}`, !overLimit(speedMph, COUPLE_SPEED_LIMIT), {
         worth: HELD_POINTS,
         loss: SPEED_POINTS,
         yes: `Coupled at ${at} mph`,
@@ -475,6 +493,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       settleYard();
       visit = null;
       closed = true;
+      // An eastbound trip ends only with the combine at the station.
+      if (stationLast(legDirection)) arrive(destinationOf(legDirection), at.clockMinutes);
       undone.forEach((u) => add(-UNDONE_POINTS, `${u.car} ${u.why}`, "undone", (u.onT ? INTERCHANGE_POINTS : SPOT_POINTS + MARK_POINTS) + (u.waiting ? PICKUP_POINTS : 0)));
       attached.forEach((u) => add(-ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
       if (whistled && !missedWhistle) add(WHISTLE_BONUS, "Whistled for every crossing on the trip", "bonus");

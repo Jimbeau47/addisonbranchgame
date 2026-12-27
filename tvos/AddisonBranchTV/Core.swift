@@ -194,14 +194,6 @@ final class Core {
         return SIMD2(Float(r.forProperty("x").toDouble()), Float(r.forProperty("z").toDouble()))
     }
 
-    /// Where the brakeman stands: the picked coupler, or the first behind the
-    /// engine; with the way the track runs there.
-    func brakemanAt() -> (at: SIMD2<Float>, along: SIMD2<Float>, picked: Bool)? {
-        guard let r = ab.invokeMethod("brakemanAt", withArguments: []), r.isObject else { return nil }
-        func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
-        return (SIMD2(f("x"), f("z")), SIMD2(f("tx"), f("tz")), r.forProperty("picked").toBool())
-    }
-
     /// The engine's own train: its middle and length, its far end, and the way on
     /// beyond that end, away from the engine.
     /// Shoving: the front end of the foremost car ahead of the engine and the way

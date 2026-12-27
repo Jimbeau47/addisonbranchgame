@@ -6,7 +6,7 @@ import { nextTurnout, passage } from "@/lib/switchLine";
 import { switchFouled } from "@/lib/switchFouling";
 import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
-import { STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
+import { INTERCHANGE, STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, junctionBeside, FT } from "@/lib/three3d/worldPath";
 import { createYard } from "@/lib/yard";
@@ -650,7 +650,7 @@ function travelDir(reverser) {
 
 // Where the crew is looking from, for the switch they can work: the cab looking
 // ahead ("front") or back ("back") from the engine, the caboose looking on past
-// the far end of the train ("tail"), or the way the train is going ("travel",
+// the rear end of the train ("tail"), or the way the train is going ("travel",
 // for the Switch camera, which shows but does not throw). The front of the
 // engine is the way it runs with the reverser forward. Returns { track, mp, dir }.
 function lookFrom(look, reverser) {
@@ -659,13 +659,9 @@ function lookFrom(look, reverser) {
   if (look === "tail") {
     const train = yard.placed.filter((u) => u.attached);
     const loco = train.find((u) => u.id === "loco");
-    if (!loco || train.length < 2) return { track: sim.track, mp: sim.mp, dir: -(sim.pol || 1) };
-    const lw = onTrack(loco.track, loco.mp);
-    const far = [...train]
-      .map((u) => ({ u, d: Math.hypot(onTrack(u.track, u.mp).x - lw.x, onTrack(u.track, u.mp).z - lw.z) }))
-      .sort((a, b) => b.d - a.d);
-    const tail = far[0].u;
-    const inner = far[1].u;
+    const tail = train[train.length - 1];
+    if (!loco || tail === loco) return { track: sim.track, mp: sim.mp, dir: -(sim.pol || 1) };
+    const inner = train[train.length - 2];
     let dir = (inner.track || null) === (tail.track || null) ? Math.sign(tail.mp - inner.mp) : 0;
     if (!dir) dir = -(sim.pol || 1);
     return { track: tail.track, mp: tail.mp + dir * ((tail.len || 40) / 2 / 5280), dir };
@@ -872,50 +868,42 @@ export function trainSpan() {
   const loco = train.find((u) => u.id === "loco");
   if (!loco) return null;
   const lw = along(loco.track, loco.mp);
-  let tail = loco;
+  // The far end from the engine, for the length; the rear end of the train
+  // (the engine itself with nothing behind it), for the Caboose view.
+  let end = loco;
   let far = -1;
   train.forEach((u) => {
     const w = along(u.track, u.mp);
     const d = Math.hypot(w.x - lw.x, w.z - lw.z);
     if (d > far) {
       far = d;
-      tail = u;
+      end = u;
     }
   });
+  const ew = along(end.track, end.mp);
+  const tail = train[train.length - 1];
   const tw = along(tail.track, tail.mp);
   let ax = tw.x - lw.x;
   let az = tw.z - lw.z;
   const d = Math.hypot(ax, az);
   if (d < 1) {
-    ax = -lw.tx;
-    az = -lw.tz;
+    const e = pose();
+    ax = -e.hx;
+    az = -e.hz;
   } else {
     ax /= d;
     az /= d;
   }
   const half = (tail.len || 40) / 2;
   return {
-    mx: (lw.x + tw.x) / 2,
-    mz: (lw.z + tw.z) / 2,
-    span: far + half + (loco.len || 60) / 2,
+    mx: (lw.x + ew.x) / 2,
+    mz: (lw.z + ew.z) / 2,
+    span: far + (end.len || 40) / 2 + (loco.len || 60) / 2,
     ex: tw.x + ax * half,
     ez: tw.z + az * half,
     ax,
     az
   };
-}
-
-// Where the brakeman stands: at the picked coupler, or with none picked at the
-// first one behind the engine. Null when the engine has no train.
-export function brakemanAt() {
-  const bars = yard.drawbars();
-  const d = bars.find((x) => x.key === picked) || bars[0];
-  if (!d) return null;
-  const a = yard.placed.find((u) => u.id === d.pair[0]);
-  const b = yard.placed.find((u) => u.id === d.pair[1]);
-  if (!a || !b) return null;
-  const sign = Math.sign(b.mp - a.mp) || 1;
-  return { ...along(a.track, a.mp + (sign * (a.len / 2 + 0.5)) / 5280), picked: d.key === picked };
 }
 
 // The spots still to be worked on this leg, beside the rails: one for each car
@@ -954,9 +942,20 @@ export function stationNote() {
   if (!atSt) return { station: "", lines: [] };
   const st = STATIONS[atSt];
   const { pulls, spots } = stationWork(legCars(yard.cars, yard.direction), atSt);
+  // One line to an industry, naming its cars by number alone, so a long list
+  // (Leicester Junction's) stays small; the waybills tell the rest.
+  const group = (cars, industry, mp, verb) => {
+    const by = new Map();
+    cars.forEach((c) => by.set(industry(c), [...(by.get(industry(c)) || []), c]));
+    return [...by].map(([name, list]) => {
+      const short = name === INTERCHANGE ? "Interchange (T)" : name;
+      const at = name === INTERCHANGE || mp(list[0]) == null ? "" : ` (MP ${mp(list[0]).toFixed(2)})`;
+      return `${verb} at ${short}${at}: ${list.map((c) => c.id).join(", ")}`;
+    });
+  };
   const lines = [
-    ...spots.map((c) => `Set out ${carName(c)} at ${c.destIndustry || st.industry}` + (c.destMp != null ? `, MP ${c.destMp.toFixed(3)}` : "")),
-    ...pulls.map((c) => `Pick up ${carName(c)} at ${c.originIndustry || "the station"}: couple on to it, billed to ${c.destIndustry || nameOf(c.dest)}, ${nameOf(c.dest)}`)
+    ...group(spots, (c) => c.destIndustry || st.industry, (c) => c.destMp, "Set out"),
+    ...group(pulls, (c) => c.originIndustry || "the station", (c) => c.originMp, "Pick up")
   ];
   // Each line names its own industry, so the heading is the station alone.
   return { station: st.name, industry: "", lines };
