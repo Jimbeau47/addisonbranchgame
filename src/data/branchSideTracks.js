@@ -56,7 +56,7 @@ export const SIDE_INDUSTRIES = [
   { id: "orwell-feed", name: "Orwell Feed", mp: 8.03, lengthMi: 0.012, widthMi: 0.005, offsetFt: 30, side: "south" },
   { id: "houghs-creamery", name: "Huff's Crossing Creamery", mp: 10.18, lengthMi: 0.015, widthMi: 0.005, offsetFt: 34, side: "south" },
   { id: "larrabee-creamery", name: "Lakeshore creamery", mp: 13.365, lengthMi: 0.015, widthMi: 0.005, offsetFt: 34, side: "south" },
-  { id: "larrabee-fuels", name: "Lake Champlain Fuels", mp: 13.325, lengthMi: 0.018, widthMi: 0.005, offsetFt: 32, side: "south" },
+  { id: "larrabee-fuels", name: "Lake Champlain Fuels", mp: 13.334, lengthMi: 0.018, widthMi: 0.005, offsetFt: 32, side: "south" },
   { id: "larrabee-turntable", name: "Turntable", mp: 13.46, lengthMi: 0.009, widthMi: 0.009, offsetFt: 45, side: "north", shape: "circle" },
   { id: "ticonderoga-station", name: "Fort Ticonderoga station", mp: STATIONS.ticonderoga.mp - 0.027, lengthMi: 0.015, widthMi: 0.005, offsetFt: 30, side: "north" },
   { id: "ticonderoga-freight", name: "D&H interchange freight house", mp: STATIONS.ticonderoga.mp + 0.025, lengthMi: 0.014, widthMi: 0.005, offsetFt: 30, side: "north" },

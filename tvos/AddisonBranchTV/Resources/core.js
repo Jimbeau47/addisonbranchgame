@@ -1373,14 +1373,14 @@ var AB = (function(exports) {
 		],
 		houghs: [{
 			name: "Coal shed",
-			mp: 10.13
+			mp: 10.1322
 		}, {
 			name: "Huff's Crossing Creamery",
 			mp: 10.18
 		}],
 		larrabee: [{
 			name: "Lake Champlain Fuels",
-			mp: 13.325
+			mp: 13.334
 		}, {
 			name: "Lakeshore creamery",
 			mp: 13.365
@@ -2995,7 +2995,7 @@ var AB = (function(exports) {
 			{
 				kind: "coal",
 				name: "Coal shed",
-				mp: 10.13,
+				mp: 10.1322,
 				side: "south",
 				w: 46,
 				d: 22
@@ -3033,7 +3033,7 @@ var AB = (function(exports) {
 			{
 				kind: "freight",
 				name: "Lake Champlain Fuels",
-				mp: 13.325,
+				mp: 13.334,
 				side: "south",
 				w: 96,
 				d: 30
@@ -6215,8 +6215,9 @@ var AB = (function(exports) {
 			mp: LJ_STATION_T_MP,
 			track: "lj-t"
 		};
+		const depot = stationBuildings(key).find((b) => b.kind === "depot");
 		return {
-			mp: STATIONS[key].mp,
+			mp: depot ? clearOfRoads(STATIONS[key].mp, 0, depot.w / 2) : STATIONS[key].mp,
 			track: null
 		};
 	}

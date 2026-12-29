@@ -54,7 +54,7 @@ export const STATION_GROUNDS = {
   ],
   houghs: [
     { kind: "depot", name: "Hough's Crossing station", mp: STATIONS.houghs.mp, side: "north", w: 66, d: 24 },
-    { kind: "coal", name: "Coal shed", mp: 10.13, side: "south", w: 46, d: 22 },
+    { kind: "coal", name: "Coal shed", mp: 10.1322, side: "south", w: 46, d: 22 },
     { kind: "creamery", name: "Huff's Crossing Creamery", mp: 10.18, side: "south", w: 104, d: 34 }
   ],
   larrabee: [
@@ -67,7 +67,7 @@ export const STATION_GROUNDS = {
     // the pit just beyond the end of the spur, on its line: the scene centres a
     // structure across its depth, so the outline is set out from that centre
     { kind: "turn", name: "Turntable", mp: 13.4636, side: "north", d: 50, dy: -101.5, yawDeg: -40 },
-    { kind: "freight", name: "Lake Champlain Fuels", mp: 13.325, side: "south", w: 96, d: 30 },
+    { kind: "freight", name: "Lake Champlain Fuels", mp: 13.334, side: "south", w: 96, d: 30 },
     { kind: "creamery", name: "Lakeshore creamery", mp: 13.365, side: "south", w: 104, d: 34 }
   ],
   // Ticonderoga stands at the far end of the branch, so its structures are laid

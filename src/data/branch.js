@@ -60,11 +60,13 @@ export const STATION_INDUSTRIES = {
     { name: "Freight house", mp: 8.16 }
   ],
   houghs: [
-    { name: "Coal shed", mp: 10.13 },
+    { name: "Coal shed", mp: 10.1322 },
     { name: "Huff's Crossing Creamery", mp: 10.18 }
   ],
   larrabee: [
-    { name: "Lake Champlain Fuels", mp: 13.325 },
+    // Stands clear of Hanson Road, as the Hough's coal shed does of Route 73: the
+    // scene moves a building off a road, and the spot must be where it stands.
+    { name: "Lake Champlain Fuels", mp: 13.334 },
     { name: "Lakeshore creamery", mp: 13.365 }
   ]
 };

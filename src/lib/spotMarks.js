@@ -6,6 +6,8 @@ import { STATIONS } from "@/data/branch";
 import { SPOT_FT } from "@/data/scoring";
 import { legCars } from "@/lib/waybills";
 import { industryBuilding, depotBuilding, industryMp } from "@/lib/spotPlacement";
+import { stationBuildings } from "@/data/stationSchematic";
+import { clearOfRoads } from "@/data/branchLandmarks";
 import { LJ_STATION_T_MP } from "@/data/junctionYard";
 
 // A marker stands this far in front of the building, toward the rails.
@@ -20,7 +22,9 @@ const within = (u, mp, track) => u && (track === undefined || (u.track || null) 
 // team track (T) south of the wye.
 export function depotSpot(key) {
   if (key === "leicester") return { mp: LJ_STATION_T_MP, track: "lj-t" };
-  return { mp: STATIONS[key].mp, track: null };
+  const depot = stationBuildings(key).find((b) => b.kind === "depot");
+  // The scene stands a depot clear of the road beside it: the spot goes with it.
+  return { mp: depot ? clearOfRoads(STATIONS[key].mp, 0, depot.w / 2) : STATIONS[key].mp, track: null };
 }
 
 // The car that rides for the passengers: the combine, or the caboose without it.
