@@ -38,8 +38,8 @@ import useWorkExtra from "@/hooks/useWorkExtra";
 import { limitsForExtra, mergeLimits, ORDER_PENALTY } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder } from "@/data/trainOrders";
-import { season, tripDate } from "@/lib/season";
-import { newSeason, WINTER, SNOWING } from "@/lib/three3d/look";
+import { dayWords, tripDate } from "@/lib/season";
+import { newSeason, WINTER, SNOWING, AUTUMN } from "@/lib/three3d/look";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
@@ -97,7 +97,7 @@ export default function Game() {
   // with M: it is held by the two units it joins.
   const [couplerKey, setCouplerKey] = useState(null);
   // The trip's own day (drawn afresh with each run, which draws this page again).
-  const condition = SNOWING ? "snow" : WINTER ? "winter" : "day";
+  const condition = SNOWING ? "snow" : WINTER ? "winter" : AUTUMN ? "autumn" : "day";
   // Games run end to end in turn: after a westbound trip the next game opens
   // eastbound at Larrabee's Point, and the other way round. A scene named in the
   // address still opens where it says.
@@ -376,7 +376,7 @@ export default function Game() {
     scoringRef.current?.reset?.();
     toast({
       title: dir === "west" ? "New Westbound Run (LJ → LP)" : "New Eastbound Run (LP → LJ)",
-      description: `${WINTER ? `January ${season().day}, 1949, snow on the ground · ` : ""}` + (dir === "west"
+      description: `${dayWords() ? `${dayWords()} · ` : ""}` + (dir === "west"
         ? "Made up on the team track at Leicester Junction station · Reach MP 13.49 to record final score"
         : "Made up on Line A at MP 13.49 · Spot the combine on the team track at Leicester Junction station, the interchange cars on T, to record final score")
     });

@@ -630,7 +630,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private func dressForDay() {
         let day = core.tripDay()
         guard day.season != Paint.season else { return }
-        let turned = (day.season == .summer) != (Paint.season == .summer)
+        let turned = Paint.lineName(day.season) != Paint.lineName
         Paint.dress(for: day.season)
         guard turned else { return dressSky() }
         line?.root.removeFromParentNode()
@@ -672,7 +672,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// is dressed, if the season turns.
     private func openDay() {
         let day = core.tripDay()
-        if (day.season == .summer) != (Paint.season == .summer) {
+        if Paint.lineName(day.season) != Paint.lineName {
             dayCard.text = day.words.isEmpty ? "A summer day, 1949" : day.words
             dayCard.alpha = 1
         }
@@ -680,7 +680,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.newDay = true }
     }
 
-    /// The January date of a winter trip, to follow word of a new run.
+    /// The date of an October or January trip, to follow word of a new run.
     private func dayWords() -> String {
         let words = core.tripDay().words
         return words.isEmpty ? "" : "\n" + words

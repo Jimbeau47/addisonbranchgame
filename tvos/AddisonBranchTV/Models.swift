@@ -63,6 +63,9 @@ private struct Manifest: Decodable {
     struct Piece: Decodable { let offset: Float; let half: Float; let engine: Bool; let meshes: [Mesh]; let movers: [Mover] }
     struct Node: Decodable { let matrix: [Float]; let meshes: [Mesh]; let movers: [Mover]; let centre: [Float]? }
     let look: String?
+    /// Where this item's own buffer begins, when it shares the summer line's: a
+    /// place before it is in line.bin.
+    let shared: Int?
     let type: String?
     let materials: [Material]
     let pieces: [Piece]?
@@ -79,6 +82,8 @@ private func matrix(_ e: [Float]) -> SCNMatrix4 {
 private final class Asset {
     let manifest: Manifest
     let bin: Data
+    /// The summer line's buffer, which the autumn line is drawn from too.
+    private let base: Data?
     let materials: [SCNMaterial]
     var painterly: Bool { manifest.look == "painterly" }
 
@@ -93,6 +98,16 @@ private final class Asset {
         }
         manifest = m
         bin = bd
+        if let n = m.shared {
+            guard let u = Bundle.main.url(forResource: "line", withExtension: "bin"),
+                  let d = try? Data(contentsOf: u, options: .alwaysMapped), d.count == n else {
+                print("\(name) does not match the line it shares")
+                return nil
+            }
+            base = d
+        } else {
+            base = nil
+        }
         Asset.paintedBasics = m.look == "painterly" || m.materials.contains { $0.kind == "paint" }
         materials = m.materials.map(Asset.material)
     }
@@ -103,7 +118,7 @@ private final class Asset {
     private static var images: [String: UIImage] = [:]
     /// Let go of the pictures of the line that was, before another is loaded.
     static func forgetLine() {
-        images = images.filter { !($0.key.hasPrefix("tex") || $0.key.hasPrefix("line-") || $0.key.hasPrefix("winter-")) }
+        images = images.filter { !($0.key.hasPrefix("tex") || $0.key.hasPrefix("line-") || $0.key.hasPrefix("winter-") || $0.key.hasPrefix("autumn-")) }
     }
 
     /// The longest side a picture is kept at. The scenery's pictures come at up
@@ -164,8 +179,13 @@ private final class Asset {
         return m
     }
 
+    private func bytes(_ at: Int, _ n: Int) -> Data {
+        guard let base else { return bin.subdata(in: at..<(at + n)) }
+        return at < base.count ? base.subdata(in: at..<(at + n)) : bin.subdata(in: (at - base.count)..<(at - base.count + n))
+    }
+
     private func floats(_ at: Int, _ n: Int) -> [Float] {
-        bin.subdata(in: at..<(at + n * 4)).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        bytes(at, n * 4).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
     private static func geometry(_ p: Data, _ n: Data, _ t: Data, _ c: Data? = nil, _ w: Data? = nil, index: Data? = nil,
@@ -195,7 +215,7 @@ private final class Asset {
         let mat = materials[mesh.m]
         let swaying = manifest.materials[mesh.m].sway != nil
         guard let copies = mesh.instances, let iAt = mesh.iAt else {
-            let slice = { (at: Int, n: Int) in self.bin.subdata(in: at..<(at + n)) }
+            let slice = { (at: Int, n: Int) in self.bytes(at, n) }
             return Asset.geometry(slice(mesh.at, mesh.count * 12), slice(mesh.nAt, mesh.count * 12), slice(mesh.tAt, mesh.count * 8),
                                   mesh.cAt.map { slice($0, mesh.count * 12) }, nil,
                                   index: mesh.idxAt.map { slice($0, (mesh.idx ?? 0) * 4) }, indices: mesh.idx ?? 0,
@@ -447,7 +467,7 @@ final class LineScene {
     static func forget() { Asset.forgetLine() }
 
     init?() {
-        guard let a = Asset(Paint.isWinter ? "winter-line" : "line") ?? Asset("line"), let nodes = a.manifest.nodes else { return nil }
+        guard let a = Asset(Paint.lineName) ?? Asset("line"), let nodes = a.manifest.nodes else { return nil }
         asset = a
         painterly = a.painterly
         green = painterly ? Paint.material(0x3d9a4a, rough: 0.6) : Toon.material(0x3d9a4a)

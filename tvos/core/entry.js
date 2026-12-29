@@ -20,7 +20,7 @@ import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder } from "@/data/trainOrders";
-import { drawSeason, season, setSeason, tripDate } from "@/lib/season";
+import { dayWords, drawSeason, season, setSeason, tripDate } from "@/lib/season";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { strikeLimits, heldByExtra, struckNote } from "@/lib/clearance";
@@ -120,7 +120,7 @@ let work = null;
 let book = [];
 let orderDate = "";
 // A test run can settle the seasons of its trips, in turn, the last one for good:
-// "winter", "snowing" or "summer".
+// "winter", "snowing", "autumn" or "summer".
 let askedSeasons = [];
 let notes = [];
 let endHint = "";
@@ -466,11 +466,11 @@ function watchOrder(prev, mp) {
   });
 }
 
-// The trip's day, for the app to dress the branch: whether it is winter, whether
-// snow is falling, and the date in words.
+// The trip's day, for the app to dress the branch: its season, and the date in
+// words.
 export function tripDay() {
-  const { winter, snowing, day } = season();
-  return { winter, snowing, words: winter ? `January ${day}, 1949${snowing ? " · snowing" : " · snow on the ground"}` : "" };
+  const { winter, snowing, autumn } = season();
+  return { season: snowing ? "snowing" : winter ? "winter" : autumn ? "autumn" : "summer", words: dayWords() };
 }
 
 export function askSeasons(names) {

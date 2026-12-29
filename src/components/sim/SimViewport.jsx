@@ -17,17 +17,22 @@ const FILTER = {
   day: "none",
   dusk: "brightness(0.72) contrast(1.08) saturate(0.85)",
   rain: "brightness(0.6) contrast(1.12) saturate(0.65)",
+  autumn: "url(#ab-autumn)",
   winter: "url(#ab-winter)",
   snow: "url(#ab-winter) brightness(0.96) saturate(0.6)"
 };
 
 // Snow over the painted views: whatever is green goes white, and the rest of the
-// picture (rails, buildings, bare earth) keeps its colour.
-function WinterFilter() {
+// picture (rails, buildings, bare earth) keeps its colour. In autumn the greens
+// turn to gold and rust instead.
+function SeasonFilters() {
   return (
     <svg width="0" height="0" className="absolute" aria-hidden="true">
       <filter id="ab-winter" colorInterpolationFilters="sRGB">
         <feColorMatrix type="matrix" values="0.1 1.8 -0.9 0 0.05  -0.6 2.3 -0.6 0 0.05  -0.8 2.2 -0.2 0 0.08  0 0 0 1 0" />
+      </filter>
+      <filter id="ab-autumn" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0.35 1.15 -0.5 0 0  0.3 0.68 0.02 0 0  0.25 0.1 0.65 0 0  0 0 0 1 0" />
       </filter>
     </svg>
   );
@@ -43,7 +48,7 @@ const VIEW_LABELS = {
 export default function SimViewport(props) {
   return (
     <>
-      <WinterFilter />
+      <SeasonFilters />
       <View {...props} />
     </>
   );

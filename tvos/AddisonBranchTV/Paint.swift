@@ -7,17 +7,27 @@ import UIKit
 // graded sky, and ridges round the horizon. Grass and trees bend in the wind;
 // trains and buildings carry dirt low down.
 enum Paint {
-    /// The day the branch is dressed for: summer, a clear January day with the
-    /// snow lying deep, or one with it coming down (src/lib/three3d/look.js).
-    enum Season { case summer, winter, snowing }
+    /// The day the branch is dressed for: summer, October with the leaves turned, a
+    /// clear January day with the snow lying deep, or one with it coming down (src/lib/three3d/look.js).
+    enum Season: String { case summer, autumn, winter, snowing }
     private(set) static var season = Season.summer
-    static var isWinter: Bool { season != .summer }
+    static var isWinter: Bool { season == .winter || season == .snowing }
+    static var isAutumn: Bool { season == .autumn }
+    /// The exported line each season is laid from.
+    static func lineName(_ s: Season) -> String {
+        switch s {
+        case .summer: return "line"
+        case .autumn: return "autumn-line"
+        case .winter, .snowing: return "winter-line"
+        }
+    }
+    static var lineName: String { lineName(season) }
 
-    static var skyTop: UInt32 { season == .snowing ? 0xa6b1bd : isWinter ? 0x7ba3cb : 0x6e9ccc }
-    static var skyHorizon: UInt32 { season == .snowing ? 0xd9dee3 : isWinter ? 0xf0ebe4 : 0xe4e6de }
-    static var haze: UInt32 { season == .snowing ? 0xd3d9df : isWinter ? 0xd6dfe8 : 0xc3d2db }
-    /// Toward the sun: high in summer, low in January.
-    static var sun: SIMD3<Float> { simd_normalize(isWinter ? SIMD3(215, 135, 185) : SIMD3(140, 260, 200)) }
+    static var skyTop: UInt32 { season == .snowing ? 0xa6b1bd : isWinter ? 0x7ba3cb : isAutumn ? 0x5b8fcb : 0x6e9ccc }
+    static var skyHorizon: UInt32 { season == .snowing ? 0xd9dee3 : isWinter ? 0xf0ebe4 : isAutumn ? 0xf1e6d0 : 0xe4e6de }
+    static var haze: UInt32 { season == .snowing ? 0xd3d9df : isWinter ? 0xd6dfe8 : isAutumn ? 0xcdd3d6 : 0xc3d2db }
+    /// Toward the sun: high in summer, lower in October, low in January.
+    static var sun: SIMD3<Float> { simd_normalize(isWinter ? SIMD3(215, 135, 185) : isAutumn ? SIMD3(190, 185, 200) : SIMD3(140, 260, 200)) }
 
     /// Every painted surface still in use, to take up a new day's haze and light,
     /// and which of them are the cars', white on top only in winter.
@@ -247,7 +257,7 @@ enum Paint {
         rig.addChildNode(skyNode)
         let bounce = SCNLight()
         bounce.type = .directional
-        bounce.color = Toon.srgb(isWinter ? 0xc9d5e6 : 0x7d8a52)
+        bounce.color = Toon.srgb(isWinter ? 0xc9d5e6 : isAutumn ? 0x94814f : 0x7d8a52)
         bounce.intensity = fill * 1000 * 0.2
         let bounceNode = SCNNode()
         bounceNode.light = bounce
@@ -256,8 +266,8 @@ enum Paint {
 
         let sun = SCNLight()
         sun.type = .directional
-        sun.color = Toon.srgb(isWinter ? 0xffe6c8 : 0xfff0da)
-        sun.intensity = (season == .snowing ? 1.3 : isWinter ? 3.9 : 3.2) * 1000 / .pi
+        sun.color = Toon.srgb(isWinter ? 0xffe6c8 : isAutumn ? 0xffe4bc : 0xfff0da)
+        sun.intensity = (season == .snowing ? 1.3 : isWinter ? 3.9 : isAutumn ? 3.5 : 3.2) * 1000 / .pi
         sun.castsShadow = true
         // One shadow map, a few hundred feet across, carried along with the camera.
         sun.shadowMapSize = CGSize(width: 4096, height: 4096)
@@ -322,6 +332,8 @@ enum Paint {
         }
         let layers: [(dist: Float, tall: Float, col: UInt32, rough: Float)] = isWinter ? [
             (11000, 560, 0xc6d2e2, 0.55), (9000, 340, 0xb3c0ce, 0.7), (7000, 170, 0xa3abb3, 1)
+        ] : isAutumn ? [
+            (11000, 560, 0xa8b0c4, 0.55), (9000, 340, 0xa99ea2, 0.7), (7000, 170, 0xad8763, 1)
         ] : [
             (11000, 560, 0xa9b6c6, 0.55), (9000, 340, 0x93a7b3, 0.7), (7000, 170, 0x7f9a78, 1)
         ]

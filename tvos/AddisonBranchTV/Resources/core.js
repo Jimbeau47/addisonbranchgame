@@ -4604,26 +4604,43 @@ var AB = (function(exports) {
 		}
 	};
 	LOCO.number, CAR_TYPES.combine.number;
+	// src/lib/season.js
+	var SEASON_NAMES = [
+		"summer",
+		"autumn",
+		"winter"
+	];
 	var today = {
 		winter: false,
 		snowing: false,
+		autumn: false,
 		day: 14
 	};
 	var season = () => today;
 	function setSeason(name, rng = Math.random) {
+		const winter = name === "winter" || name === "snowing";
+		const autumn = name === "autumn";
 		today = {
-			winter: name === "winter" || name === "snowing",
+			winter,
 			snowing: name === "snowing",
-			day: 6 + Math.floor(rng() * 26)
+			autumn,
+			day: 6 + Math.floor(rng() * (autumn ? 19 : 26))
 		};
 		return today;
 	}
 	function drawSeason(rng = Math.random) {
-		return setSeason(rng() < .25 ? rng() < .35 ? "snowing" : "winter" : "summer", rng);
+		const name = SEASON_NAMES[Math.floor(rng() * SEASON_NAMES.length)];
+		return setSeason(name === "winter" && rng() < .35 ? "snowing" : name, rng);
+	}
+	function dayWords() {
+		if (today.autumn) return `October ${today.day}, 1949 · the leaves turned`;
+		if (today.winter) return `January ${today.day}, 1949 · ${today.snowing ? "snowing" : "snow on the ground"}`;
+		return "";
 	}
 	function tripDate(rng = Math.random) {
 		const day = Math.floor(rng() * 62);
 		if (today.winter) return `Jan ${today.day} 1949`;
+		if (today.autumn) return `Oct ${today.day} 1949`;
 		return `${day < 31 ? "Jul" : "Aug"} ${day < 31 ? day + 1 : day - 30} 1949`;
 	}
 	// src/lib/waybills.js
@@ -4634,11 +4651,14 @@ var AB = (function(exports) {
 		return h;
 	}
 	function billedOn(car) {
-		if (season().winter) {
+		if (season().winter || season().autumn) {
 			const date = season().day - 1 - hash(car.number) % 5;
-			return {
+			return season().winter ? {
 				long: `January ${date}`,
 				short: `1/${date}`
+			} : {
+				long: `October ${date}`,
+				short: `10/${date}`
 			};
 		}
 		const day = hash(car.number) % 62;
@@ -8474,11 +8494,10 @@ var AB = (function(exports) {
 		});
 	}
 	function tripDay() {
-		const { winter, snowing, day } = season();
+		const { winter, snowing, autumn } = season();
 		return {
-			winter,
-			snowing,
-			words: winter ? `January ${day}, 1949${snowing ? " · snowing" : " · snow on the ground"}` : ""
+			season: snowing ? "snowing" : winter ? "winter" : autumn ? "autumn" : "summer",
+			words: dayWords()
 		};
 	}
 	function askSeasons(names) {

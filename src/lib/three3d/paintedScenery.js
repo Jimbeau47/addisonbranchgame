@@ -10,7 +10,7 @@ import { canvasTex, seeded } from "@/lib/three3d/toonKit";
 import { noise, smooth, makeLand, fieldAt, WOODS, WOOD, PASTURE } from "@/lib/three3d/farmland";
 import { world } from "@/lib/three3d/worldPath";
 import { isLake } from "@/lib/three3d/realGround";
-import { WINTER, snowOn, onSeason } from "@/lib/three3d/look";
+import { WINTER, AUTUMN, snowOn, onSeason } from "@/lib/three3d/look";
 
 let R = seeded(424242);
 // what is painted for the season, and the draw it is painted from
@@ -408,18 +408,31 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
     [0.95, 0.96, 0.98],
     [1, 0.99, 0.97],
     [0.9, 0.88, 0.84]
+  ] : AUTUMN ? [
+    [2.2, 1.13, 1.35],
+    [1.8, 0.98, 1.15],
+    [2.4, 1.22, 1.6],
+    [2.0, 1.05, 1.3]
   ] : [
     [1.32, 1.16, 0.82],
     [0.8, 0.94, 0.78],
     [1.4, 1.3, 1.02],
     [0.62, 0.84, 0.55]
   ];
+  // the woods' floor in October, under fallen leaves
+  const FLOOR = [1.9, 0.72, 0.6];
   const paint = (x, z, d, out, k) => {
     const v = 0.94 + 0.12 * noise(x / 260, z / 260);
-    let c = WINTER ? [0.74, 0.77, 0.82] : [0.38, 0.58, 0.5];
+    let c = WINTER ? [0.74, 0.77, 0.82] : AUTUMN ? FLOOR : [0.38, 0.58, 0.5];
     if (land.woodAt(x, z) !== WOODS) {
       const f = fieldAt(x, z);
       c = d < 60 ? tint[0] : tint[f.kind === WOOD ? PASTURE : f.kind];
+    }
+    if (AUTUMN && c !== FLOOR) {
+      // the grass is going by: yellow here, brown there, a little green still in it
+      const n = noise(x / 95 + 7, z / 95);
+      const m = noise(x / 210 + 3, z / 210 + 9);
+      c = [c[0] * (1 - 0.18 * n), c[1] * (1.06 - 0.26 * n + 0.08 * m), c[2] * (1.05 - 0.2 * n)];
     }
     out[k * 3] = v * c[0];
     out[k * 3 + 1] = v * c[1];
@@ -548,8 +561,8 @@ function bladeTexture(flowers) {
       const top = rr(h * 0.05, h * 0.6);
       const lean = rr(-40, 40);
       const v = rr(-30, 25);
-      const dry = R() < 0.3;
-      g.fillStyle = WINTER ? `rgb(${146 + v},${126 + v},${94 + v})` : dry ? `rgb(${175 + v},${168 + v},${105 + v})` : `rgb(${98 + v},${128 + v},${56 + v * 0.6})`;
+      const dry = R() < (AUTUMN ? 0.75 : 0.3);
+      g.fillStyle = WINTER ? `rgb(${146 + v},${126 + v},${94 + v})` : dry ? (AUTUMN ? `rgb(${186 + v},${154 + v},${92 + v})` : `rgb(${175 + v},${168 + v},${105 + v})`) : AUTUMN ? `rgb(${146 + v},${134 + v},${70 + v * 0.6})` : `rgb(${98 + v},${128 + v},${56 + v * 0.6})`;
       g.beginPath();
       g.moveTo(x - rr(2, 4), h);
       g.quadraticCurveTo(x + lean * 0.3, (h + top) / 2, x + lean, top);
@@ -560,7 +573,8 @@ function bladeTexture(flowers) {
       for (let i = 0; i < 9; i++) {
         const x = rr(w * 0.2, w * 0.8);
         const y = rr(h * 0.15, h * 0.55);
-        const col = R() < 0.7 ? "#f4f1e6" : R() < 0.5 ? "#c9b6dc" : "#f1d860";
+        // asters and goldenrod in the fall
+        const col = R() < 0.7 ? (AUTUMN ? "#8d73bd" : "#f4f1e6") : R() < 0.5 ? (AUTUMN ? "#d9ae34" : "#c9b6dc") : "#f1d860";
         g.strokeStyle = "rgba(80,115,50,0.9)";
         g.lineWidth = 1.5;
         g.beginPath();
@@ -644,9 +658,20 @@ function twigTexture(birch) {
   return t;
 }
 
+// The October leaf of each hardwood: its main colour, and the one mixed with it.
+const FALL = { maple: [214, 112, 36], elm: [218, 172, 58], ash: [176, 122, 58], red: [186, 58, 34], birch: [226, 186, 66], sumac: [172, 50, 32] };
+const FALL_TOO = { maple: [232, 158, 48], elm: [176, 160, 66], ash: [206, 158, 70], red: [222, 104, 40], birch: [240, 208, 92], sumac: [208, 92, 40] };
+
+// What a tree's fallen leaves are coloured, by its place in the kit.
+export const fallenColour = (k) => {
+  const c = FALL[["maple", "elm", "ash", "red", "birch", "birch", "birch", "sumac", "sumac"][k]];
+  return new THREE.Color(`rgb(${c.join(",")})`);
+};
+
 function leafTexture(kind) {
   if (WINTER && kind !== "needle") return twigTexture(kind === "birch");
-  const base = { broad: [78, 98, 48], birch: [102, 122, 58], needle: [46, 66, 46] }[kind];
+  const base = { broad: [78, 98, 48], birch: [102, 122, 58], needle: [46, 66, 46], ...(AUTUMN ? FALL : {}) }[kind];
+  const other = AUTUMN && FALL_TOO[kind];
   const t = canvasTex(512, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     [0, 1].forEach((half) => {
@@ -654,6 +679,11 @@ function leafTexture(kind) {
       const ox = half * 256;
       const tone = (k, dv) => {
         const m = shade ? 0.55 : 1;
+        // a turned tree is of two colours, leaf by leaf
+        if (other) {
+          const t = Math.min(1, Math.max(0, 0.35 + dv / 22));
+          return `rgb(${base.map((b, i) => Math.round((b + (other[i] - b) * t + dv * 0.6) * m * k)).join(",")})`;
+        }
         const blue = shade ? 10 : 0;
         return `rgb(${Math.round((base[0] + dv) * m * k)},${Math.round((base[1] + dv) * m * k + blue * 0.4)},${Math.round((base[2] + dv * 0.5) * m * k + blue)})`;
       };
@@ -867,6 +897,36 @@ function finishTree(wood, leaves, height) {
   return { wood: w, leaves: l, height };
 }
 
+// Fallen leaves: a flat patch of them, laid here and there round a tree.
+let litter = null;
+onSeason(() => (litter = null));
+export function litterKit() {
+  if (litter) return litter;
+  const r = seeded(1949);
+  const map = canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 230; i++) {
+      // thick in the middle, a few blown out to the edges
+      const a = r() * 6.283;
+      const d = r() * 118;
+      // painted pale, for the tree's own colour to be laid over it
+      const v = 150 + r() * 105;
+      g.fillStyle = `rgb(${Math.round(v)},${Math.round(v * (0.84 + r() * 0.16))},${Math.round(v * 0.88)})`;
+      g.beginPath();
+      g.ellipse(w / 2 + Math.cos(a) * d, h / 2 + Math.sin(a) * d, 5 + r() * 4, 3 + r() * 2.5, r() * 3, 0, 7);
+      g.fill();
+    }
+  });
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  const geo = new THREE.PlaneGeometry(9, 9);
+  geo.rotateX(-Math.PI / 2);
+  geo.userData.near = true;
+  const material = std({ map, alphaTest: 0.5, roughness: 1 });
+  Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  litter = { geo, material };
+  return litter;
+}
+
 let trees = null;
 export function treeKit() {
   if (trees) return trees;
@@ -881,18 +941,20 @@ export function treeKit() {
   };
   const bark = snowed(sway(std({ map: barkTexture(false) }), 0.004), { lo: 0.35, hi: 0.7 });
   const birchBark = snowed(sway(std({ map: barkTexture(true) }), 0.004), { lo: 0.35, hi: 0.7 });
-  const broad = leaf("broad");
+  const broad = AUTUMN ? null : leaf("broad");
+  const own = (kind) => broad || leaf(kind);
+  const brush = own("sumac");
   trees = {
     kinds: [
       // a sugar maple, a broad elm, an ash, an open-grown field maple
-      { ...broadleaf(11, { height: 58, spread: 0.42, lobes: 15 }), bark, leaf: broad },
-      { ...broadleaf(23, { height: 54, spread: 0.5, lobes: 16 }), bark, leaf: broad },
-      { ...broadleaf(37, { height: 62, spread: 0.34, lobes: 14 }), bark, leaf: broad },
-      { ...broadleaf(41, { height: 46, spread: 0.55, lobes: 15 }), bark, leaf: broad },
+      { ...broadleaf(11, { height: 58, spread: 0.42, lobes: 15 }), bark, leaf: own("maple") },
+      { ...broadleaf(23, { height: 54, spread: 0.5, lobes: 16 }), bark, leaf: own("elm") },
+      { ...broadleaf(37, { height: 62, spread: 0.34, lobes: 14 }), bark, leaf: own("ash") },
+      { ...broadleaf(41, { height: 46, spread: 0.55, lobes: 15 }), bark, leaf: own("red") },
       { ...broadleaf(51, { height: 44, spread: 0.22, lobes: 8, birch: true }), bark: birchBark, leaf: leaf("birch") },
       ...[71, 89].map((s) => ({ ...pine(s, 64), bark, leaf: leaf("needle") })),
       // brush: chokecherry, sumac and young maple under the copses and fencerows
-      ...[97, 103].map((s) => ({ ...broadleaf(s, { height: 14, spread: 0.7, lobes: 9, shrub: true }), bark, leaf: broad }))
+      ...[97, 103].map((s) => ({ ...broadleaf(s, { height: 14, spread: 0.7, lobes: 9, shrub: true }), bark, leaf: brush }))
     ]
   };
   // Full trees are drawn near the camera only on the Apple TV, which keeps a

@@ -151,12 +151,11 @@ final class Core {
     /// Gives up the run unrecorded and makes the same leg up afresh; returns "west" or "east".
     func abandon() -> String { ab.invokeMethod("abandon", withArguments: [])?.toString() ?? "west" }
 
-    /// The trip's day: summer, or a January day with snow lying, perhaps falling;
-    /// `words` is the January date, empty in summer.
+    /// The trip's day: summer, October with the leaves turned, or a January day with
+    /// snow lying, perhaps falling; `words` is its date, empty in summer.
     func tripDay() -> (season: Paint.Season, words: String) {
         let d = object("tripDay")
-        let winter = d["winter"] as? Bool ?? false, snowing = d["snowing"] as? Bool ?? false
-        return (snowing ? .snowing : winter ? .winter : .summer, d["words"] as? String ?? "")
+        return (Paint.Season(rawValue: d["season"] as? String ?? "") ?? .summer, d["words"] as? String ?? "")
     }
 
     /// The crew pulls the whistle cord; the score's watch reads where.

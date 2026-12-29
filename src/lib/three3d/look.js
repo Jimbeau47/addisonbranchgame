@@ -3,8 +3,8 @@
 // in place of the hard three-step toon light and its ink outlines.
 //
 // Turned on with ?look=painterly in the address (it is remembered), and off
-// with ?look=toon. A January trip is always painted, since snow is only drawn
-// that way, unless the toon look has been asked for.
+// with ?look=toon. An October or January trip is always painted, since turned
+// leaves and snow are only drawn that way, unless the toon look has been asked for.
 import * as THREE from "three";
 import { inkMat } from "@/lib/three3d/toonKit";
 import { drawSeason, setSeason } from "@/lib/season";
@@ -34,8 +34,10 @@ export let PAINTERLY;
 // snow coming down out of a grey sky.
 export let WINTER;
 export let SNOWING;
+// October, with the leaves turned.
+export let AUTUMN;
 // The light of a clear spring afternoon in the Champlain Valley, or of a low
-// January sun.
+// January sun, or of a golden one in October.
 export let SKY_TOP;
 export let SKY_HORIZON;
 export let HAZE;
@@ -50,21 +52,23 @@ export const onSeason = (f) => putAway.push(f);
 
 // Dress the branch for a trip's day (lib/season.js).
 export function dressFor(day) {
-  const was = [PAINTERLY, WINTER].join();
+  const was = [PAINTERLY, WINTER, AUTUMN].join();
   WINTER = day.winter && chosen !== "toon";
   SNOWING = WINTER && day.snowing;
-  PAINTERLY = WINTER || chosen === "painterly";
-  SKY_TOP = SNOWING ? 0xa6b1bd : WINTER ? 0x7ba3cb : 0x6e9ccc;
-  SKY_HORIZON = SNOWING ? 0xd9dee3 : WINTER ? 0xf0ebe4 : 0xe4e6de;
-  HAZE = SNOWING ? 0xd3d9df : WINTER ? 0xd6dfe8 : 0xc3d2db;
+  AUTUMN = !!day.autumn && chosen !== "toon";
+  PAINTERLY = WINTER || AUTUMN || chosen === "painterly";
+  SKY_TOP = SNOWING ? 0xa6b1bd : WINTER ? 0x7ba3cb : AUTUMN ? 0x5b8fcb : 0x6e9ccc;
+  SKY_HORIZON = SNOWING ? 0xd9dee3 : WINTER ? 0xf0ebe4 : AUTUMN ? 0xf1e6d0 : 0xe4e6de;
+  HAZE = SNOWING ? 0xd3d9df : WINTER ? 0xd6dfe8 : AUTUMN ? 0xcdd3d6 : 0xc3d2db;
   HAZE_REACH = SNOWING ? [120, 2600] : [500, 6500];
-  SUN_AT = WINTER ? [215, 135, 185] : [140, 260, 200];
-  if (was !== [PAINTERLY, WINTER].join()) putAway.forEach((f) => f());
+  SUN_AT = WINTER ? [215, 135, 185] : AUTUMN ? [190, 185, 200] : [140, 260, 200];
+  if (was !== [PAINTERLY, WINTER, AUTUMN].join()) putAway.forEach((f) => f());
   return day;
 }
 
-// The day of a new trip, drawn and dressed for. ?season=winter, snowing or
-// summer in the address settles it for every trip; the toon look has no winter.
+// The day of a new trip, drawn and dressed for. ?season=winter, snowing,
+// autumn or summer in the address settles it for every trip; the toon look has
+// only summer.
 export function newSeason() {
   const asked = param("season");
   if (chosen === "toon") return dressFor(setSeason("summer"));
@@ -266,6 +270,10 @@ export function ridges() {
     { dist: 11000, tall: 560, col: 0xc6d2e2, rough: 0.55 },
     { dist: 9000, tall: 340, col: 0xb3c0ce, rough: 0.7 },
     { dist: 7000, tall: 170, col: 0xa3abb3, rough: 1 }
+  ] : AUTUMN ? [
+    { dist: 11000, tall: 560, col: 0xa8b0c4, rough: 0.55 },
+    { dist: 9000, tall: 340, col: 0xa99ea2, rough: 0.7 },
+    { dist: 7000, tall: 170, col: 0xad8763, rough: 1 }
   ] : [
     { dist: 11000, tall: 560, col: 0xa9b6c6, rough: 0.55 },
     { dist: 9000, tall: 340, col: 0x93a7b3, rough: 0.7 },
@@ -362,8 +370,8 @@ export function snowfall() {
 
 export function lights(scene) {
   // in winter the sun is low and weak, and the snow throws the sky's light back up
-  const sun = new THREE.DirectionalLight(WINTER ? 0xffe6c8 : 0xfff0da, SNOWING ? 1.3 : WINTER ? 3.9 : 3.2);
-  const fill = new THREE.HemisphereLight(WINTER ? 0xb4cdf0 : 0xc4d8ec, WINTER ? 0xc9d5e6 : 0x7d8a52, SNOWING ? 2.7 : WINTER ? 1.6 : 1.1);
+  const sun = new THREE.DirectionalLight(WINTER ? 0xffe6c8 : AUTUMN ? 0xffe4bc : 0xfff0da, SNOWING ? 1.3 : WINTER ? 3.9 : AUTUMN ? 3.5 : 3.2);
+  const fill = new THREE.HemisphereLight(WINTER ? 0xb4cdf0 : 0xc4d8ec, WINTER ? 0xc9d5e6 : AUTUMN ? 0x94814f : 0x7d8a52, SNOWING ? 2.7 : WINTER ? 1.6 : 1.1);
   scene.add(fill);
   return sun;
 }

@@ -10,6 +10,12 @@
 // Add &season=winter for the January line: only the line goes out then, as
 // winter-line, with its pictures named apart. The cars and engines are the same
 // ones all year; the app lays the snow on their roofs.
+//
+// Add &season=autumn for the October line. Its shapes are summer's, coloured
+// afresh, so both lines go out together: summer's in full, as line, and October's
+// as autumn-line, whose .bin holds only what differs. The rest it reads out of
+// line.bin: a place below the manifest's `shared` is in that file, and one at or
+// past it is in its own, counted on from there.
 import * as THREE from "three";
 import { makeUnitModel } from "@/lib/three3d/rollingStock";
 import { buildLine } from "@/lib/three3d/lineScene";
@@ -45,8 +51,9 @@ const UNITS = [
 const asked = new URLSearchParams(location.search);
 // The page draws a day at random, as the game does; an export is of one season.
 dressFor(setSeason(asked.get("season") === "winter" ? "winter" : "summer"));
-const ONLY = WINTER ? "line" : asked.get("only");
-const PRE = WINTER ? "winter-" : "";
+const BOTH = asked.get("season") === "autumn";
+const ONLY = WINTER || BOTH ? "line" : asked.get("only");
+let pre = WINTER ? "winter-" : "";
 
 const log = (s) => (document.getElementById("log").textContent += "\n" + s);
 
@@ -57,21 +64,44 @@ async function put(name, body) {
 
 // Each painted canvas is written once, whatever clones it.
 const images = new Map();
+const written = new Map();
 async function imageFile(img) {
   if (images.has(img)) return images.get(img);
-  const name = WINTER ? `winter-tex${images.size}.png` : ONLY ? `${ONLY}-tex${images.size}.png` : `tex${images.size}.png`;
-  images.set(img, name);
   const cv = document.createElement("canvas");
   cv.width = img.width;
   cv.height = img.height;
   cv.getContext("2d").drawImage(img, 0, 0);
-  await put(name, await new Promise((ok) => cv.toBlob(ok, "image/png")));
+  const png = await new Promise((ok) => cv.toBlob(ok, "image/png"));
+  // one painted over again just the same is the same picture
+  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await png.arrayBuffer()))].join();
+  const name = written.get(sum) || `${pre || (ONLY ? `${ONLY}-` : "")}tex${written.size}.png`;
+  images.set(img, name);
+  if (!written.has(sum)) {
+    written.set(sum, name);
+    await put(name, png);
+  }
   return name;
 }
 
 // One item's output: its materials and its binary buffer.
+const sumOf = (arr) => {
+  const w = new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength / 4);
+  let h = 2166136261;
+  for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w[i], 16777619);
+  return `${w.length}/${h >>> 0}`;
+};
+const same = (a, b) => {
+  const x = new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4);
+  const y = new Uint32Array(b.buffer, b.byteOffset, b.byteLength / 4);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+};
+
 class Item {
-  constructor() {
+  // `base` is another item this one may share its arrays with.
+  constructor(base = null) {
+    this.base = base;
+    this.shared = base ? base.bytes : 0;
+    this.placed = [];
     this.materials = [];
     this.matIndex = new Map();
     this.chunks = [];
@@ -107,7 +137,16 @@ class Item {
     return i;
   }
   push(arr) {
-    const at = this.bytes;
+    if (this.base) {
+      if (!this.base.index) {
+        this.base.index = new Map();
+        this.base.placed.forEach((p) => this.base.index.set(sumOf(p.arr), p));
+      }
+      const p = this.base.index.get(sumOf(arr));
+      if (p && same(p.arr, arr)) return p.at;
+    }
+    const at = this.shared + this.bytes;
+    this.placed.push({ arr, at });
     this.chunks.push(arr);
     this.bytes += arr.byteLength;
     return at;
@@ -369,8 +408,8 @@ function treeCards() {
 
 // The whole line: each top-level group (a half-mile stretch, the yard, a switch
 // stand, the farms and crossings) is a node, in world feet.
-async function exportLine() {
-  const item = new Item();
+async function exportLine(base = null) {
+  const item = new Item(base);
   const line = buildLine();
   line.stands.forEach((s) => (s.target.userData.standTarget = s.id));
   if (PAINTERLY) {
@@ -403,15 +442,23 @@ async function exportLine() {
     if (child.userData.cx !== undefined) node.centre = [child.userData.cx, child.userData.cz];
     nodes.push(node);
   }
-  await put(`${PRE}line.bin`, item.blob());
-  await put(`${PRE}line.json`, JSON.stringify({ look: PAINTERLY ? "painterly" : "toon", materials: item.materials, nodes }));
-  log(`line: ${nodes.length} nodes, ${item.materials.length} materials, ${item.verts} vertices, ${(item.bytes / 1e6).toFixed(1)} MB`);
+  await put(`${pre}line.bin`, item.blob());
+  await put(`${pre}line.json`, JSON.stringify({ ...(base ? { shared: item.shared } : {}), look: PAINTERLY ? "painterly" : "toon", materials: item.materials, nodes }));
+  log(`${pre}line: ${nodes.length} nodes, ${item.materials.length} materials, ${item.verts} vertices, ${(item.bytes / 1e6).toFixed(1)} MB`);
+  return item;
 }
 
 (async () => {
   try {
     for (const u of UNITS) if (!ONLY || u.name.startsWith(ONLY)) await exportUnit(u);
-    if (!ONLY || ONLY === "line") await exportLine();
+    if (!ONLY || ONLY === "line") {
+      const summer = await exportLine();
+      if (BOTH) {
+        dressFor(setSeason("autumn"));
+        pre = "autumn-";
+        await exportLine(summer);
+      }
+    }
     log("Done.");
     document.title = "Export done";
   } catch (e) {

@@ -65,8 +65,8 @@ function nearRutland(x, z, within = 70) {
 }
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
-import { PAINTERLY, WINTER, realize, painted, onSeason } from "@/lib/three3d/look";
-import { paintedTrack, snowTexture, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
+import { PAINTERLY, WINTER, AUTUMN, realize, painted, onSeason } from "@/lib/three3d/look";
+import { paintedTrack, snowTexture, paintedGround, paintedTerrain, grassKit, treeKit, litterKit, fallenColour, WIND } from "@/lib/three3d/paintedScenery";
 import { farmland, noise, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
 import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
@@ -988,11 +988,48 @@ function plantTrees(chunk, mp0, mp1) {
   instanced(chunk, new THREE.IcosahedronGeometry(1, 1), mat(0x5d8a43), blobs, 1.05);
 }
 
+const FALL_TINT = [
+  [1, 1, 1],
+  [1.02, 0.72, 0.75],
+  [1.08, 1.28, 1.1],
+  [0.95, 0.88, 0.85],
+  [1.05, 1.08, 1],
+  [0.62, 1.12, 1.1],
+  [1, 0.82, 0.8]
+];
+
+// The leaves a tree has dropped: patches lying round its foot, on the slope of
+// the ground there, and none on the tracks.
+function strewLeaves(out, t, heightAt, colour, turn) {
+  const r = seeded(Math.abs(Math.round(t.x * 11 + t.z * 5)) + 1);
+  const d = new THREE.Object3D();
+  const up = new THREE.Vector3(0, 1, 0);
+  const n = new THREE.Vector3();
+  for (let i = 0; i < (t.brush ? 2 : 13); i++) {
+    const a = r() * Math.PI * 2;
+    const far = t.tall * (0.04 + 0.46 * r());
+    const x = t.x + Math.cos(a) * far;
+    const z = t.z + Math.sin(a) * far;
+    if (nearTrack(x, z, 11)) continue;
+    const h = heightAt(x, z);
+    n.set(heightAt(x - 3, z) - heightAt(x + 3, z), 6, heightAt(x, z - 3) - heightAt(x, z + 3)).normalize();
+    d.position.set(x, h + 0.28, z);
+    d.quaternion.setFromUnitVectors(up, n);
+    d.rotateY(r() * 6.283);
+    const s = 0.8 + r() * 0.7;
+    d.scale.set(s, 1, s);
+    d.updateMatrix();
+    const v = 1.0 + r() * 0.4;
+    out.push([d.matrix.clone(), colour.r * turn[0] * v, colour.g * turn[1] * v, colour.b * turn[2] * v]);
+  }
+}
+
 // Real trees, each one of a few grown shapes, turned and sized at random.
 function paintTrees(chunk, spots, heightAt) {
   const kit = treeKit();
   const lists = kit.kinds.map(() => []);
   const tints = kit.kinds.map(() => []);
+  const leavesDown = [];
   const d = new THREE.Object3D();
   spots.forEach((t) => {
     const pool = t.brush ? kit.brush : t.fir ? kit.fir : kit.broad;
@@ -1003,8 +1040,24 @@ function paintTrees(chunk, spots, heightAt) {
     d.scale.set(sc * (0.9 + t.pick * 0.2), sc, sc * (0.9 + (1 - t.pick) * 0.2));
     d.updateMatrix();
     lists[k].push(d.matrix.clone());
-    tints[k].push(0.85 + t.pick * 0.3);
+    const v = 0.85 + t.pick * 0.3;
+    // in October no two are turned alike: some redder, some gold, some still green
+    const turn = AUTUMN && !t.fir ? FALL_TINT[Math.abs(Math.round(t.x * 3 + t.z * 7)) % FALL_TINT.length] : [0.97, 1, 0.9];
+    tints[k].push(turn.map((c) => c * v));
+    if (AUTUMN && !t.fir) strewLeaves(leavesDown, t, heightAt, fallenColour(k), turn);
   });
+  if (leavesDown.length) {
+    const { geo, material } = litterKit();
+    const im = new THREE.InstancedMesh(geo, material, leavesDown.length);
+    const c = new THREE.Color();
+    leavesDown.forEach(([m, r, g, b], i) => {
+      im.setMatrixAt(i, m);
+      im.setColorAt(i, c.setRGB(r, g, b));
+    });
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    chunk.add(im);
+  }
   const col = new THREE.Color();
   kit.kinds.forEach((kind, k) => {
     const list = lists[k];
@@ -1014,8 +1067,7 @@ function paintTrees(chunk, spots, heightAt) {
     list.forEach((m, i) => {
       wood.setMatrixAt(i, m);
       leaves.setMatrixAt(i, m);
-      const v = tints[k][i];
-      leaves.setColorAt(i, col.setRGB(v * 0.97, v, v * 0.9));
+      leaves.setColorAt(i, col.setRGB(...tints[k][i]));
     });
     [wood, leaves].forEach((m) => {
       m.castShadow = true;
@@ -1513,6 +1565,11 @@ export function buildLine() {
       [b.x1, b.z0, b.x1 + far, b.z1]
     ].forEach(([ax, az, bx, bz]) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az), paintedGround());
+      if (AUTUMN) {
+        // gone by like the fields' grass
+        m.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(4).fill([2.0, 1.03, 1.25]).flat(), 3));
+        m.material.vertexColors = true;
+      }
       m.rotation.x = -Math.PI / 2;
       m.position.set((ax + bx) / 2, GROUND_Y, (az + bz) / 2);
       m.receiveShadow = true;
@@ -1726,7 +1783,7 @@ export function buildLine() {
   water.userData.water = true;
   const rv = new THREE.Mesh(sweep(river, [[-22, GROUND_Y + 0.09], [22, GROUND_Y + 0.09]], 20), water);
   root.add(rv);
-  const bankMat = new THREE.MeshToonMaterial({ color: 0x6f7f4a, gradientMap: gradient() });
+  const bankMat = new THREE.MeshToonMaterial({ color: AUTUMN ? 0x9a8850 : 0x6f7f4a, gradientMap: gradient() });
   bankMat.userData.unweathered = true;
   const banks = new THREE.Mesh(sweep(river, [[-28, GROUND_Y + 0.06], [28, GROUND_Y + 0.06]], 20), bankMat);
   root.add(banks);

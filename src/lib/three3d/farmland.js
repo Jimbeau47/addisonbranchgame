@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTex, seeded, box, cyl, sph, torus, tube, bake } from "@/lib/three3d/toonKit";
-import { WINTER, onSeason } from "@/lib/three3d/look";
+import { WINTER, AUTUMN, onSeason } from "@/lib/three3d/look";
 
 export function hash2(i, j) {
   let n = Math.imul(i, 374761393) + Math.imul(j, 668265263);
@@ -285,9 +285,10 @@ function cardTrees() {
         if (!inside(x, y)) continue;
         // lighter up and to the left, darker underneath
         const lit = Math.max(0, Math.min(1, 0.65 - (y / h) * 0.7 - ((x - cx) / 240) * 0.35 + (r() - 0.5) * 0.35));
-        const R = Math.round(48 + 70 * lit);
-        const G = Math.round(70 + 85 * lit);
-        const B = Math.round(30 + 40 * lit);
+        // in autumn painted pale, for each tree's own colour to be laid over it
+        const R = Math.round(AUTUMN ? 112 + 135 * lit : 48 + 70 * lit);
+        const G = Math.round(AUTUMN ? 108 + 135 * lit : 70 + 85 * lit);
+        const B = Math.round(AUTUMN ? 104 + 100 * lit : 30 + 40 * lit);
         g.fillStyle = `rgb(${R},${G},${B})`;
         g.beginPath();
         g.ellipse(x, y, 4 + r() * 6, 3 + r() * 5, r() * 3, 0, 7);
@@ -358,16 +359,16 @@ function cardTile(land, tx, tz) {
       // a wood's edge leafed to the ground; inside, and along the hedgerows, the
       // maples and elms
       const v = kind === WOODS && !inside ? (t2 < 0.75 ? 2 : 0) : kind === HEDGE && t2 < 0.3 ? 2 : t2 < 0.6 ? 0 : 1;
-      lists[v].push([m.clone(), (inside ? 0.7 : 0.8) + 0.4 * t]);
+      lists[v].push([m.clone(), (inside ? 0.7 : 0.8) + 0.4 * t, AUTUMN ? turned(hash2(gi * 17 + 5, gj * 19 + 3)) : null]);
     }
   const out = [];
   const col = new THREE.Color();
   kit.geos.forEach((geo, k) => {
     if (!lists[k].length) return;
     const im = new THREE.InstancedMesh(geo, kit.material, lists[k].length);
-    lists[k].forEach(([mm, shade], i) => {
+    lists[k].forEach(([mm, shade, c], i) => {
       im.setMatrixAt(i, mm);
-      im.setColorAt(i, col.setRGB(shade, shade, shade * 0.95));
+      im.setColorAt(i, c ? col.setRGB(c[0] * shade * 0.8, c[1] * shade * 0.68, c[2] * shade * 0.6) : col.setRGB(shade, shade, shade * 0.95));
     });
     im.receiveShadow = true;
     im.computeBoundingSphere();
@@ -418,6 +419,21 @@ const LEAFY = [
   [0.36, 0.44, 0.18],
   [0.27, 0.35, 0.15]
 ];
+
+// October: a hardwood's colour, drawn from 0 to 1. Most are maples, orange and
+// scarlet; the elms and birches go gold, the oaks and ash russet, and some hold
+// their green.
+const TURNED = [
+  [0.88, 0.33, 0.06],
+  [0.95, 0.6, 0.1],
+  [0.66, 0.13, 0.05],
+  [0.9, 0.45, 0.08],
+  [0.55, 0.31, 0.12],
+  [0.82, 0.24, 0.05],
+  [0.78, 0.62, 0.16],
+  [0.36, 0.42, 0.13]
+];
+export const turned = (t) => TURNED[Math.min(TURNED.length - 1, Math.floor(t * TURNED.length))];
 
 function woodsTile(land, tx, tz, res, ri) {
   const greens = WINTER ? (ri ? BARE_FAR : BARE) : LEAFY;
@@ -506,8 +522,9 @@ function woodsTile(land, tx, tz, res, ri) {
     const idx = pos.length / 3;
     pos.push(x, y, z);
     let c = greens[Math.floor(tint * 3.999)];
-    if (!WINTER && tint > 0.93) c = [0.42, 0.47, 0.2];
-    else if (!WINTER && tint < 0.07) c = [0.16, 0.24, 0.15];
+    if (AUTUMN) c = turned(tint).map((v) => v * 0.68);
+    else if (!WINTER && tint > 0.93) c = [0.42, 0.47, 0.2];
+    if (!WINTER && tint < 0.07) c = [0.16, 0.24, 0.15];
     // each crown lit in the middle and darker round its rim
     const shade = best > 0 ? (0.5 + 0.5 * (1 - rim)) * (0.75 + 0.25 * (best / top)) : 0.4;
     col.push(c[0] * shade * 1.15, c[1] * shade * 1.15, c[2] * shade * 1.15);
@@ -575,6 +592,8 @@ function cornBlock(land, iu, iv) {
       pos.push(p.x, g - 0.2, p.z, p.x, g + tall, p.z);
       uv.push(a / 6, 0, a / 6, WINTER ? 0.12 : 1);
       if (WINTER) col.push(v * 2.3, v * 1.35, v * 1.7, v * 2.5, v * 1.5, v * 1.9);
+      // dried on the stalk by October
+      else if (AUTUMN) col.push(v * 2.9, v * 0.92, v * 1.9, v * 4.1, v * 1.3, v * 2.8);
       else col.push(v * 0.7, v * 0.7, v * 0.7, v, v, v);
       nrm.push(0, 1, 0, 0, 1, 0);
       if (prev !== null) index.push(prev, k, prev + 1, prev + 1, k, k + 1);
@@ -650,9 +669,10 @@ function hayBlock(land, iu, iv) {
         const v = 0.9 + r() * 0.15;
         const c = new Float32Array(g.attributes.position.count * 3);
         for (let i = 0; i < c.length; i += 3) {
-          c[i] = 0.8 * v;
-          c[i + 1] = 0.74 * v;
-          c[i + 2] = 0.46 * v;
+          // by October weathered to a dull tan
+          c[i] = (AUTUMN ? 0.5 : 0.8) * v;
+          c[i + 1] = (AUTUMN ? 0.36 : 0.74) * v;
+          c[i + 2] = (AUTUMN ? 0.17 : 0.46) * v;
         }
         g.setAttribute("color", new THREE.BufferAttribute(c, 3));
         geos.push(g);
