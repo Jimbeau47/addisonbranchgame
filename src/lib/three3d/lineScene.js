@@ -65,9 +65,9 @@ function nearRutland(x, z, within = 70) {
 }
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
-import { PAINTERLY, realize, painted } from "@/lib/three3d/look";
-import { paintedTrack, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
-import { farmland, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
+import { PAINTERLY, WINTER, realize, painted, onSeason } from "@/lib/three3d/look";
+import { paintedTrack, snowTexture, paintedGround, paintedTerrain, grassKit, treeKit, WIND } from "@/lib/three3d/paintedScenery";
+import { farmland, noise, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
 import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld, onTrack, junctionBeside, rutlandBeside, JUNCTION, LJ_ROAD_FT, LJ_BROOK_FT, LJ_BRIDGE_SPAN_FT, LJ_STATION_WORLD as LJ_STATION } from "@/lib/three3d/worldPath";
@@ -281,7 +281,7 @@ function tieSpots(pts, every, jitter = 0, r = Math.random) {
 // Weeds on light track: low tufts between the rails and along its edges, thick
 // on a spur and thinner on a siding.
 function layWeeds(group, pts, density) {
-  if (!PAINTERLY || density <= 0) return;
+  if (!PAINTERLY || WINTER || density <= 0) return;
   const kit = grassKit();
   const r = seeded(Math.round(pts[0].x * 7 + pts[0].z * 3) + pts.length);
   const spots = tieSpots(pts, 2.2, 1.2, r);
@@ -329,6 +329,141 @@ const WEB_PROFILE = [
   [-0.14, -0.02]
 ];
 
+// A road in winter, plowed and sanded: packed snow with the ruts worn brown.
+let packed = null;
+function roadMat(c) {
+  if (!WINTER) return mat(c);
+  if (packed) return packed;
+  const t = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = "#d3d5d8";
+    g.fillRect(0, 0, w, h);
+    [0.24, 0.4, 0.6, 0.76].forEach((v) => {
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = `rgba(${128 + Math.random() * 30},${112 + Math.random() * 26},${92 + Math.random() * 20},0.22)`;
+        g.beginPath();
+        g.ellipse(Math.random() * w, h * v + (Math.random() - 0.5) * 22, 16 + Math.random() * 26, 3 + Math.random() * 6, 0, 0, 7);
+        g.fill();
+      }
+    });
+  });
+  t.repeat.set(0.3, 1);
+  packed = new THREE.MeshToonMaterial({ map: t, gradientMap: gradient() });
+  packed.userData.noSnow = true;
+  return packed;
+}
+// Crossing planks, kept swept: a shade of their own, so the snow leaves them bare.
+const PLANKS = 0x6b5137;
+// Coal under its roof, out of the snow.
+const COAL = 0x1f1f23;
+[PLANKS, COAL].forEach((c) => (mat(c).userData.noSnow = true));
+
+// The banks beside every track, kept to be cut down wherever another track or a
+// road lies in their way, so no rail, frog or crossing is ever under the snow.
+const banks = [];
+// How high the bank stands, by how far out from the track's middle.
+const BANK = [[4.9, -0.3], [6.3, 0.35], [7.8, 0.95], [9.4, 1.0], [11.5, 0.45], [15, -0.75], [20, GROUND_Y + 0.02]];
+function bankAt(d) {
+  if (d <= BANK[0][0]) return -0.36;
+  const k = BANK.findIndex(([o]) => o >= d);
+  if (k < 0) return BANK[BANK.length - 1][1];
+  const [a, ya] = BANK[k - 1];
+  const [b, yb] = BANK[k];
+  return ya + ((yb - ya) * (d - a)) / (b - a);
+}
+function trimBanks(roadDist, streams) {
+  const v = new THREE.Vector3();
+  banks.forEach((m) => {
+    const a = m.geometry.attributes.position;
+    for (let k = 0; k < a.count; k++) {
+      const y = a.getY(k);
+      v.fromBufferAttribute(a, k);
+      const road = roadDist(v.x, v.z);
+      if (y <= -0.2) {
+        if (road < 13 && !nearTrack(v.x, v.z, 5.2)) a.setY(k, -2.6);
+        continue;
+      }
+      // by whichever track is nearest, so banks run together smoothly where
+      // tracks part at a switch
+      const own = bankAt(trackDist(v.x, v.z));
+      // plowed clean across a road, and sloping down to it
+      if (road < 28) a.setY(k, road < 13 ? -2.6 : Math.min(own, own + ((-1.7 - own) * (28 - road)) / 15));
+      else if (own <= -0.2) a.setY(k, own);
+      else a.setY(k, Math.min(y, own) + 0.45 * (noise(v.x / 23, v.z / 23) - 0.5) * Math.min(1, own + 0.2));
+    }
+    // none over the streams, where the track goes by on its bridge
+    for (let k = 0; k < a.count; k += 3) {
+      const x = (a.getX(k) + a.getX(k + 1) + a.getX(k + 2)) / 3;
+      const z = (a.getZ(k) + a.getZ(k + 1) + a.getZ(k + 2)) / 3;
+      if (nearTrack(x, z, 5.2) || !streams.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r)) continue;
+      [1, 2].forEach((n) => a.setXYZ(k + n, a.getX(k), a.getY(k), a.getZ(k)));
+    }
+    m.geometry.computeVertexNormals();
+  });
+}
+
+// How deep the snow lies: about a foot, in drifts, down to nothing on the plowed
+// roads and in under the banks beside the track.
+function snowLie(roadDist) {
+  return (x, z) => {
+    if (nearTrack(x, z, 9)) return 0;
+    const deep = 0.7 + 0.75 * noise(x / 46 + 3, z / 38);
+    return deep * smoothstepJS(12, 21, Math.min(30, roadDist(x, z))) * (nearTrack(x, z, 14) ? 0.6 : 1);
+  };
+}
+
+// How far a place is from the middle of the nearest road, within some 40 ft.
+function roadFinder(roads) {
+  const C = 40;
+  const near = new Map();
+  roads.forEach(({ pts }) =>
+    pts.forEach((p, i) => {
+      const q = pts[i + 1] || p;
+      const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 5));
+      for (let k = 0; k < n; k++) {
+        const x = p.x + ((q.x - p.x) * k) / n;
+        const z = p.z + ((q.z - p.z) * k) / n;
+        const key = `${Math.floor(x / C)},${Math.floor(z / C)}`;
+        if (!near.has(key)) near.set(key, []);
+        near.get(key).push(x, z);
+      }
+    })
+  );
+  return (x, z) => {
+    let d2 = Infinity;
+    const cx = Math.floor(x / C);
+    const cz = Math.floor(z / C);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const l = near.get(`${cx + i},${cz + j}`);
+        if (l) for (let k = 0; k < l.length; k += 2) d2 = Math.min(d2, (l[k] - x) ** 2 + (l[k + 1] - z) ** 2);
+      }
+    return Math.sqrt(d2);
+  };
+}
+
+// A track's points, closer together by the road crossings, where the banks are cut.
+let roadsAt = null;
+function closerByRoads(pts) {
+  if (!roadsAt) roadsAt = CROSSINGS.map((c) => world(c.mp, 0, false));
+  const out = [];
+  pts.forEach((p, i) => {
+    out.push(p);
+    const q = pts[i + 1];
+    if (!q) return;
+    const L = Math.hypot(q.x - p.x, q.z - p.z);
+    if (L < 6 || !roadsAt.some((r) => Math.hypot(r.x - (p.x + q.x) / 2, r.z - (p.z + q.z) / 2) < 100 + L / 2)) return;
+    const n = Math.ceil(L / 4);
+    for (let k = 1; k < n; k++) out.push({ x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n });
+  });
+  return out;
+}
+
+let bed = null;
+function snowBed() {
+  if (!bed) bed = new THREE.MeshStandardMaterial({ map: snowTexture(), roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+  return bed;
+}
+
 function layPaintedSpan(group, pts, withBallast, light) {
   const M = paintedTrack();
   const headProf = light ? LIGHT_HEAD_PROFILE : HEAD_PROFILE;
@@ -356,6 +491,23 @@ function layPaintedSpan(group, pts, withBallast, light) {
   }
   const r = seeded(pts.length * 13 + 5);
   // light track: ties a little further apart and less evenly, sunk deeper
+  if (WINTER) {
+    // Snow over the ties, plowed down to the rails: a flangeway cut inside each
+    // rail, the railheads bright, and a low bank thrown up along each side.
+    const G = RAIL_GAUGE;
+    const closer = closerByRoads(pts);
+    const side = [[G + 0.3, -0.55], [G + 0.75, -0.34], ...BANK];
+    [
+      [[-G + 0.3, -0.55], [-G + 0.6, -0.36], [0, -0.3], [G - 0.6, -0.36], [G - 0.3, -0.55]],
+      side,
+      side.map(([o, y]) => [-o, y]).reverse()
+    ].forEach((prof) => {
+      const m = new THREE.Mesh(sweep(prof.length > 5 ? closer : pts, prof, 24), snowBed());
+      m.receiveShadow = true;
+      if (prof.length > 5) banks.push(m);
+      group.add(m);
+    });
+  }
   const spots = light ? tieSpots(pts, 2.1, 0.6, r) : tieSpots(pts, 1.75);
   const ties = new THREE.InstancedMesh(tieGeo, M.tie, spots.length);
   const plates = new THREE.InstancedMesh(M.plateGeo, M.plate, spots.length * 2);
@@ -564,7 +716,7 @@ function coalShed(W, D) {
   [-1, 1].forEach((e) => [-1, 1].forEach((s) => box(g, 0.8, 14, 0.8, 0x6b5136, (e * L) / 2, 7, (s * Dd) / 2)));
   box(g, L, 0.3, 0.6, 0x6b5136, 0, 3.6, Dd / 2);
   gable(g, L, Dd, 14, 4, 0x4a3f38, 1.5);
-  const pile = new THREE.Mesh(new THREE.ConeGeometry(Dd * 0.48, 9, 9), mat(0x1f1f22));
+  const pile = new THREE.Mesh(new THREE.ConeGeometry(Dd * 0.48, 9, 9), mat(COAL));
   pile.scale.x = L / Dd;
   pile.position.set(0, 4.5, 0);
   g.add(pile);
@@ -910,7 +1062,11 @@ function smoothstepJS(a, b, x) {
 
 let trackHash = null;
 const CELL = 16;
-function nearTrack(x, z, within) {
+const nearTrack = (x, z, within) => trackDist(x, z, within) < within;
+
+// How far a place is from the nearest track, as far as `enough` (or, with
+// nothing that near, up to about 16 ft; Infinity beyond).
+function trackDist(x, z, enough = 0) {
   if (!trackHash) {
     trackHash = new Map();
     laid.forEach((pts) =>
@@ -931,7 +1087,8 @@ function nearTrack(x, z, within) {
   }
   const cx = Math.floor(x / CELL);
   const cz = Math.floor(z / CELL);
-  const w2 = within * within;
+  const w2 = enough * enough;
+  let best = Infinity;
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++) {
       const list = trackHash.get(`${cx + i},${cz + j}`);
@@ -939,10 +1096,12 @@ function nearTrack(x, z, within) {
       for (let k = 0; k < list.length; k += 2) {
         const dx = list[k] - x;
         const dz = list[k + 1] - z;
-        if (dx * dx + dz * dz < w2) return true;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < w2) return Math.sqrt(d2);
+        if (d2 < best) best = d2;
       }
     }
-  return false;
+  return Math.sqrt(best);
 }
 
 // Whether a place is within `within` ft (up to 60) of any track, for keeping
@@ -1001,6 +1160,8 @@ function growGrass(chunk, occluders) {
     if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 14 / FT)) continue;
     const river = mp > LEMON_FAIR.southFrom - 0.02 && mp < LEMON_FAIR.northTo + 0.02;
     for (let n = 0; n < 10; n++) {
+      // in winter only a dead stalk here and there stands out of the snow
+      if (WINTER && r() > 0.03) continue;
       const side = n % 2 ? 1 : -1;
       // thick at the foot of the ballast, thinning out into the field
       const lat = side * (8.4 + r() * r() * 90);
@@ -1058,6 +1219,15 @@ function grow(chunks, occluders, x, z) {
 // The whole line
 
 let built = null;
+// Another season is another line: laid afresh, in the same places.
+onSeason(() => {
+  built = null;
+  trackHash = null;
+  lineHash = null;
+  laid.length = 0;
+  banks.length = 0;
+  groundAt = () => GROUND_Y;
+});
 
 export function buildLine() {
   if (built) return built;
@@ -1214,7 +1384,7 @@ export function buildLine() {
     level.push(...pts);
     // a farm crossing is a narrow dirt lane, a public road a wider gravel one
     const half = c.farm ? 6 : 10;
-    const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-half, GROUND_Y + 0.12], [half, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), mat(c.farm ? 0x8d7652 : 0xb7a98a));
+    const road = new THREE.Mesh(sweep(pts.map((p) => ({ x: p.x, z: p.z })), [[-half, GROUND_Y + 0.12], [half, GROUND_Y + 0.12]].map(([o, y]) => [o, y]), 10), roadMat(c.farm ? 0x8d7652 : 0xb7a98a));
     // the sweep's across-direction is square to the road, which runs across the line
     road.receiveShadow = true;
     fixed.add(road);
@@ -1222,7 +1392,7 @@ export function buildLine() {
     // the plank crossing laid over every track the road crosses
     new Set(tracksAt(c.mp, 0).map((l) => Math.round(l))).forEach((l) => {
       const planks = new THREE.Group();
-      box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
+      box(planks, 20, 0.35, 8.6, PLANKS, 0, 1.15, 0, { ol: false });
       fixed.add(placeOn(planks, c.mp, l, false));
     });
     // a crossbuck each side of the road, beyond the outermost track
@@ -1256,7 +1426,7 @@ export function buildLine() {
   // inside the junction's yard limits, so the crew guards it, no whistle post.
   {
     level.push(...LJ_ROAD);
-    const road = new THREE.Mesh(sweep(LJ_ROAD.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]], 10), mat(0xb7a98a));
+    const road = new THREE.Mesh(sweep(LJ_ROAD.map((p) => ({ x: p.x, z: p.z })), [[-10, GROUND_Y + 0.12], [10, GROUND_Y + 0.12]], 10), roadMat(0xb7a98a));
     road.receiveShadow = true;
     fixed.add(road);
     roads.push({ mesh: road, mp: BRANCH_EAST_MP, pts: LJ_ROAD });
@@ -1266,7 +1436,7 @@ export function buildLine() {
     };
     [0, 14].forEach((west) => {
       const planks = new THREE.Group();
-      box(planks, 20, 0.35, 8.6, 0x6b5136, 0, 1.15, 0, { ol: false });
+      box(planks, 20, 0.35, 8.6, PLANKS, 0, 1.15, 0, { ol: false });
       const p = t(west);
       planks.position.set(p.x, GROUND_Y, p.z);
       planks.rotation.y = p.yaw;
@@ -1328,7 +1498,9 @@ export function buildLine() {
     rutlandLine().forEach((p) => open.push({ ...p, r: 380 }));
     open.push({ ...LJ_STATION, r: 450 });
     [JUNCTION.wyeN, JUNCTION.wyeS].forEach((leg) => leg.pts.forEach((p, i) => i % 40 || open.push({ x: p.x, z: p.z, r: 400 })));
-    hills = paintedTerrain({ flatPts: flat, groundY: GROUND_Y, ground, strip: { mp0: LINE_START, mp1: LINE_END, at: CROSSINGS.map((c) => c.mp) }, open, nearLine });
+    const roadDist = roadFinder(roads);
+    if (WINTER) trimBanks(roadDist, [...BROOK.map((p) => ({ x: p.x, z: p.z, r: 26 })), ...river.map((p) => ({ x: p.x, z: p.z, r: 40 }))]);
+    hills = paintedTerrain({ flatPts: flat, groundY: GROUND_Y, ground, strip: { mp0: LINE_START, mp1: LINE_END, at: CROSSINGS.map((c) => c.mp) }, open, nearLine, snowDepth: WINTER ? snowLie(roadDist) : null });
     root.add(hills);
     groundAt = hills.userData.heightAt;
     // the old level country round the edges of the land
@@ -1497,7 +1669,7 @@ export function buildLine() {
   // The brook south of Leicester Junction in its channel, and the Rutland's
   // bridge carrying the main over it.
   {
-    const brookWater = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });
+    const brookWater = new THREE.MeshToonMaterial({ color: WINTER ? 0xb4c4d0 : 0x4a86ad, gradientMap: gradient() });
     brookWater.userData.water = true;
     const bw = new THREE.Mesh(sweep(BROOK, [[-6, GROUND_Y + 0.09], [6, GROUND_Y + 0.09]], 20), brookWater);
     root.add(bw);
@@ -1549,7 +1721,7 @@ export function buildLine() {
   }
 
   // The covered bridge over the Lemon Fair, and the river under it
-  const water = new THREE.MeshToonMaterial({ color: 0x4a86ad, gradientMap: gradient() });
+  const water = new THREE.MeshToonMaterial({ color: WINTER ? 0xb4c4d0 : 0x4a86ad, gradientMap: gradient() });
   // water is never weathered with the road dirt of things beside the rails
   water.userData.water = true;
   const rv = new THREE.Mesh(sweep(river, [[-22, GROUND_Y + 0.09], [22, GROUND_Y + 0.09]], 20), water);
@@ -1619,7 +1791,7 @@ export function buildLine() {
     const lg = new THREE.BufferGeometry();
     lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     lg.computeVertexNormals();
-    const lake = new THREE.Mesh(hills ? hills.userData.lakeGeo : lg, new THREE.MeshToonMaterial({ color: 0x4d7896, gradientMap: gradient(), side: THREE.DoubleSide }));
+    const lake = new THREE.Mesh(hills ? hills.userData.lakeGeo : lg, new THREE.MeshToonMaterial({ color: WINTER ? 0xc2ced8 : 0x4d7896, gradientMap: gradient(), side: THREE.DoubleSide }));
     root.add(lake);
     fixed.add(placeOn(bumperPost(), LAKE_END_MP + 6 / FT, 0));
     const pier = new THREE.Group();
@@ -1637,7 +1809,7 @@ export function buildLine() {
     const side = r() < 0.5 ? 1 : -1;
     const pick = r();
     // the farm lanes see the farm's own trucks and tractors
-    const kind = c.farm ? (pick < 0.45 ? "pickup" : pick < 0.6 ? "milk" : "tractor") : pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
+    const kind = WINTER && pick >= 0.6 ? "milk" : c.farm ? (pick < 0.45 ? "pickup" : pick < 0.6 ? "milk" : "tractor") : pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
     const v =
       kind === "sedan"
         ? sedan(SEDAN_PAINTS[Math.floor(r() * SEDAN_PAINTS.length)])

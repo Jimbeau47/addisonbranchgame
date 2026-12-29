@@ -10,8 +10,16 @@ import { canvasTex, seeded } from "@/lib/three3d/toonKit";
 import { noise, smooth, makeLand, fieldAt, WOODS, WOOD, PASTURE } from "@/lib/three3d/farmland";
 import { world } from "@/lib/three3d/worldPath";
 import { isLake } from "@/lib/three3d/realGround";
+import { WINTER, snowOn, onSeason } from "@/lib/three3d/look";
 
-const R = seeded(424242);
+let R = seeded(424242);
+// what is painted for the season, and the draw it is painted from
+onSeason(() => {
+  R = seeded(424242);
+  track = null;
+  grass = null;
+  trees = null;
+});
 const rr = (a, b) => a + R() * (b - a);
 
 function std(o) {
@@ -171,7 +179,33 @@ export function paintedTrack() {
 // ---------------------------------------------------------------------------
 // Ground
 
+// Lying snow: wind-packed, faintly blue in its hollows, with a glint here and there.
+let snowTex = null;
+export function snowTexture() {
+  if (snowTex) return snowTex;
+  snowTex = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = "#f3f6fa";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1100; i++) {
+      g.fillStyle = i % 2 ? "rgba(176,198,230,0.05)" : "rgba(255,253,248,0.07)";
+      g.beginPath();
+      g.ellipse(rr(0, w), rr(0, h), rr(20, 80), rr(5, 18), rr(-0.3, 0.3), 0, 7);
+      g.fill();
+    }
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = R() < 0.5 ? "rgba(255,255,255,0.7)" : "rgba(188,203,224,0.35)";
+      g.fillRect(rr(0, w), rr(0, h), rr(0.8, 2), rr(0.8, 1.6));
+    }
+  });
+  return snowTex;
+}
+
 export function paintedGround() {
+  if (WINTER) {
+    const s = snowTexture().clone();
+    s.repeat.set(5000, 5000);
+    return std({ map: s });
+  }
   const t = canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = "#6e8a44";
     g.fillRect(0, 0, w, h);
@@ -209,7 +243,7 @@ export function paintedGround() {
 //  ground  - realGround()
 //  strip   - { mp0, mp1, at } the main line the fine strip follows, and the
 //            mileposts where roads cross it, closer there to carry their cuts
-export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nearLine = () => false }) {
+export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nearLine = () => false, snowDepth = null }) {
   const CELL = 120;
   const MARGIN = 9000;
   const STRIP = 330;
@@ -300,6 +334,9 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
     return b;
   };
   const wide = blur(blur(near, 12), 12);
+  // how deep the snow lies on the land along the line, run out to nothing at the
+  // edge of the fine strip
+  const drift = (x, z, d) => (snowDepth ? snowDepth(x, z) * (1 - smooth(220, 300, d)) : 0);
   const inStrip = (n) => n && n.d < STRIP && n.mp > strip.mp0 + 0.02 && n.mp < strip.mp1 - 0.02;
 
   const pos = new Float32Array(N * 3);
@@ -348,7 +385,7 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
   const heightAt = (x, z) => {
     if (lineDist(x, z) < STRIP + 200) {
       const ng = ground.nearGround(x, z);
-      if (ng && inStrip(ng.near)) return groundY + ng.g;
+      if (ng && inStrip(ng.near)) return groundY + ng.g + drift(x, z, ng.near.d);
     }
     return gridAt(x, z);
   };
@@ -366,7 +403,12 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
 
   // The fields' colours: standing hay pale and tawny, new-mown paler still,
   // pasture darker and greener, corn a deep green, the woods' floor in shade.
-  const tint = [
+  const tint = WINTER ? [
+    [0.98, 0.98, 0.98],
+    [0.95, 0.96, 0.98],
+    [1, 0.99, 0.97],
+    [0.9, 0.88, 0.84]
+  ] : [
     [1.32, 1.16, 0.82],
     [0.8, 0.94, 0.78],
     [1.4, 1.3, 1.02],
@@ -374,7 +416,7 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
   ];
   const paint = (x, z, d, out, k) => {
     const v = 0.94 + 0.12 * noise(x / 260, z / 260);
-    let c = [0.38, 0.58, 0.5];
+    let c = WINTER ? [0.74, 0.77, 0.82] : [0.38, 0.58, 0.5];
     if (land.woodAt(x, z) !== WOODS) {
       const f = fieldAt(x, z);
       c = d < 60 ? tint[0] : tint[f.kind === WOOD ? PASTURE : f.kind];
@@ -438,7 +480,7 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
       const z = c.z - l * c.tx;
       const ng = ground.nearGround(x, z);
       sp[k * 3] = x;
-      sp[k * 3 + 1] = groundY + (ng ? ng.g : gridAt(x, z) - groundY);
+      sp[k * 3 + 1] = groundY + (ng ? ng.g : gridAt(x, z) - groundY) + drift(x, z, Math.abs(l));
       sp[k * 3 + 2] = z;
       su[k * 2] = x / 32;
       su[k * 2 + 1] = z / 32;
@@ -501,20 +543,20 @@ export function paintedTerrain({ flatPts, groundY, ground, strip, open = [], nea
 function bladeTexture(flowers) {
   const t = canvasTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < (WINTER ? 16 : 70); i++) {
       const x = rr(w * 0.12, w * 0.88);
       const top = rr(h * 0.05, h * 0.6);
       const lean = rr(-40, 40);
       const v = rr(-30, 25);
       const dry = R() < 0.3;
-      g.fillStyle = dry ? `rgb(${175 + v},${168 + v},${105 + v})` : `rgb(${98 + v},${128 + v},${56 + v * 0.6})`;
+      g.fillStyle = WINTER ? `rgb(${146 + v},${126 + v},${94 + v})` : dry ? `rgb(${175 + v},${168 + v},${105 + v})` : `rgb(${98 + v},${128 + v},${56 + v * 0.6})`;
       g.beginPath();
       g.moveTo(x - rr(2, 4), h);
       g.quadraticCurveTo(x + lean * 0.3, (h + top) / 2, x + lean, top);
       g.quadraticCurveTo(x + lean * 0.3 + 2, (h + top) / 2, x + rr(2, 4), h);
       g.fill();
     }
-    if (flowers) {
+    if (flowers && !WINTER) {
       for (let i = 0; i < 9; i++) {
         const x = rr(w * 0.2, w * 0.8);
         const y = rr(h * 0.15, h * 0.55);
@@ -558,7 +600,7 @@ export function grassKit() {
   const n = geo.attributes.normal;
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   const make = (flowers) =>
-    sway(std({ map: bladeTexture(flowers), alphaTest: 0.45, roughness: 1 }), 0.09);
+    sway(std({ map: bladeTexture(flowers), alphaTest: WINTER ? 0.25 : 0.45, roughness: 1 }), 0.09);
   geo.userData.near = true;
   grass = { geo, plain: make(false), flowers: make(true) };
   return grass;
@@ -570,7 +612,40 @@ export function grassKit() {
 // The foliage atlas: on the left a clump of leaves in the sun, on the right the
 // same clump in the crown's shade. Each clump is a few tight bunches of small
 // leaves over a darker fill, lighter at the top where the sky falls on it.
+// Bare winter twigs, in the leaves' place: a spray of fine forking branches.
+function twigTexture(birch) {
+  const t = canvasTex(1024, 512, (g, cw, ch) => {
+    g.clearRect(0, 0, cw, ch);
+    g.scale(2, 2);
+    const h = 256;
+    g.lineCap = "round";
+    [0, 1].forEach((half) => {
+      const cx = half * 256 + 128;
+      const m = half ? 0.72 : 1;
+      const grow = (x, y, a, len, wide, depth) => {
+        const x1 = Math.max(cx - 122, Math.min(cx + 122, x + Math.cos(a) * len));
+        const y1 = Math.max(6, Math.min(h - 6, y + Math.sin(a) * len));
+        const v = rr(-12, 14);
+        const c = birch ? [128, 102, 94] : [122, 108, 98];
+        g.strokeStyle = `rgb(${c.map((k) => Math.round((k + v) * m)).join(",")})`;
+        g.lineWidth = wide;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.quadraticCurveTo((x + x1) / 2 + rr(-5, 5), (y + y1) / 2 + rr(-5, 5), x1, y1);
+        g.stroke();
+        if (depth <= 0) return;
+        const n = depth > 1 ? 3 : 2;
+        for (let k = 0; k < n; k++) grow(x + (x1 - x) * rr(0.45, 1), y + (y1 - y) * rr(0.45, 1), a + rr(-0.8, 0.8), len * rr(0.5, 0.8), Math.max(1, wide * 0.6), depth - 1);
+      };
+      for (let i = 0; i < 5; i++) grow(cx, 128, (i / 5) * Math.PI * 2 + rr(-0.4, 0.4), rr(40, 62), 3, 3);
+    });
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 function leafTexture(kind) {
+  if (WINTER && kind !== "needle") return twigTexture(kind === "birch");
   const base = { broad: [78, 98, 48], birch: [102, 122, 58], needle: [46, 66, 46] }[kind];
   const t = canvasTex(512, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
@@ -797,9 +872,15 @@ export function treeKit() {
   if (trees) return trees;
   // Limbs and leaves bend together, so no leaf leaves its branch; the leaves
   // also flutter a little on their own.
-  const leaf = (kind) => sway(std({ map: leafTexture(kind), alphaTest: 0.45, roughness: 1 }), 0.004, 0.06);
-  const bark = sway(std({ map: barkTexture(false) }), 0.004);
-  const birchBark = sway(std({ map: barkTexture(true) }), 0.004);
+  // in winter the hardwoods are bare, a little snow along their limbs, and the
+  // pines carry it by the armful
+  const snowed = (m, o) => (WINTER ? snowOn(m, o) : m);
+  const leaf = (kind) => {
+    const bare = WINTER && kind !== "needle";
+    return snowed(sway(std({ map: leafTexture(kind), alphaTest: bare ? 0.22 : 0.45, roughness: 1 }), 0.004, bare ? 0.01 : 0.06), bare ? { lo: 0.6, hi: 1.1, amount: 0.45 } : { lo: 0.35, hi: 0.8, amount: 0.85 });
+  };
+  const bark = snowed(sway(std({ map: barkTexture(false) }), 0.004), { lo: 0.35, hi: 0.7 });
+  const birchBark = snowed(sway(std({ map: barkTexture(true) }), 0.004), { lo: 0.35, hi: 0.7 });
   const broad = leaf("broad");
   trees = {
     kinds: [

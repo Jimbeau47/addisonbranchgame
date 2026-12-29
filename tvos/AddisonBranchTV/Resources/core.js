@@ -4604,6 +4604,28 @@ var AB = (function(exports) {
 		}
 	};
 	LOCO.number, CAR_TYPES.combine.number;
+	var today = {
+		winter: false,
+		snowing: false,
+		day: 14
+	};
+	var season = () => today;
+	function setSeason(name, rng = Math.random) {
+		today = {
+			winter: name === "winter" || name === "snowing",
+			snowing: name === "snowing",
+			day: 6 + Math.floor(rng() * 26)
+		};
+		return today;
+	}
+	function drawSeason(rng = Math.random) {
+		return setSeason(rng() < .25 ? rng() < .35 ? "snowing" : "winter" : "summer", rng);
+	}
+	function tripDate(rng = Math.random) {
+		const day = Math.floor(rng() * 62);
+		if (today.winter) return `Jan ${today.day} 1949`;
+		return `${day < 31 ? "Jul" : "Aug"} ${day < 31 ? day + 1 : day - 30} 1949`;
+	}
 	// src/lib/waybills.js
 	var MONTHS = ["July", "August"];
 	function hash(text) {
@@ -4612,6 +4634,13 @@ var AB = (function(exports) {
 		return h;
 	}
 	function billedOn(car) {
+		if (season().winter) {
+			const date = season().day - 1 - hash(car.number) % 5;
+			return {
+				long: `January ${date}`,
+				short: `1/${date}`
+			};
+		}
 		const day = hash(car.number) % 62;
 		const month = day < 31 ? 0 : 1;
 		const date = day < 31 ? day + 1 : day - 30;
@@ -6185,10 +6214,6 @@ var AB = (function(exports) {
 	var EXTRA_WHISTLE_URL = "/sounds/extra-whistle.wav";
 	var EXTRA_CHUFF_URL = "/sounds/extra-chuff.wav";
 	// src/data/trainOrders.js
-	function summerDate(rng = Math.random) {
-		const day = Math.floor(rng() * 62);
-		return `${day < 31 ? "Jul" : "Aug"} ${day < 31 ? day + 1 : day - 30} 1949`;
-	}
 	function deliveredOrder({ plan, no, date, madeAt, pickedAt, pickedAtName, crew = "" }) {
 		return {
 			id: `work-order-${no}`,
@@ -8086,7 +8111,8 @@ var AB = (function(exports) {
 	var nearLimit = false;
 	var work = null;
 	var book = [];
-	var orderDate = summerDate();
+	var orderDate = "";
+	var askedSeasons = [];
 	var notes = [];
 	var endHint = "";
 	var openOrders = false;
@@ -8102,6 +8128,8 @@ var AB = (function(exports) {
 	var atSt = null;
 	var RETURN_MINUTES = BRANCH_TIMETABLE.stops.find((s) => s.key === "larrabee").south.time;
 	function init(startMp, startLeg = "west") {
+		if (askedSeasons.length) setSeason(askedSeasons.length > 1 ? askedSeasons.shift() : askedSeasons[0]);
+		else drawSeason();
 		turnouts = initTurnouts();
 		leg = startLeg === "east" ? "east" : "west";
 		makeUp(startMp);
@@ -8127,7 +8155,7 @@ var AB = (function(exports) {
 	}
 	function planWork() {
 		book = [];
-		orderDate = summerDate(testRng || Math.random);
+		orderDate = tripDate(testRng || Math.random);
 		setBack = false;
 		work = createDispatcher({
 			leg,
@@ -8444,6 +8472,17 @@ var AB = (function(exports) {
 				}
 			}
 		});
+	}
+	function tripDay() {
+		const { winter, snowing, day } = season();
+		return {
+			winter,
+			snowing,
+			words: winter ? `January ${day}, 1949${snowing ? " · snowing" : " · snow on the ground"}` : ""
+		};
+	}
+	function askSeasons(names) {
+		askedSeasons = String(names).split(",");
 	}
 	function setRate(r) {
 		rate = r >= 3 ? 3 : 1;
@@ -8955,6 +8994,7 @@ var AB = (function(exports) {
 		return rankForTrips(Array.isArray(trips) ? trips : []);
 	}
 	exports.abandon = abandon;
+	exports.askSeasons = askSeasons;
 	exports.blowWhistle = blowWhistle;
 	exports.boxState = boxState;
 	exports.crew = crew;
@@ -8989,6 +9029,7 @@ var AB = (function(exports) {
 	exports.throwAhead = throwAhead;
 	exports.timetable = timetable;
 	exports.trainSpan = trainSpan;
+	exports.tripDay = tripDay;
 	exports.tripReport = tripReport;
 	exports.turnoutStates = turnoutStates;
 	exports.waybills = waybills;

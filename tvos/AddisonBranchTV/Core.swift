@@ -57,6 +57,8 @@ final class Core {
         let startMp = Double(ProcessInfo.processInfo.environment["AB_START_MP"] ?? "") ?? 0
         // Games run end to end in turn: the leg after the last trip finished.
         let leg = ProcessInfo.processInfo.environment["AB_LEG"] ?? UserDefaults.standard.string(forKey: Core.nextLegKey) ?? "west"
+        // ...on days of the seasons named, trip by trip: AB_SEASON=winter,summer
+        if let names = ProcessInfo.processInfo.environment["AB_SEASON"] { ab.invokeMethod("askSeasons", withArguments: [names]) }
         ab.invokeMethod("init", withArguments: [startMp, leg])
         // ...and with the work extra drawn from a fixed seed, under way at once: AB_EXTRA=4
         if let seed = Int(ProcessInfo.processInfo.environment["AB_EXTRA"] ?? "") {
@@ -148,6 +150,14 @@ final class Core {
     func nextLeg() -> String { ab.invokeMethod("nextLeg", withArguments: [])?.toString() ?? "west" }
     /// Gives up the run unrecorded and makes the same leg up afresh; returns "west" or "east".
     func abandon() -> String { ab.invokeMethod("abandon", withArguments: [])?.toString() ?? "west" }
+
+    /// The trip's day: summer, or a January day with snow lying, perhaps falling;
+    /// `words` is the January date, empty in summer.
+    func tripDay() -> (season: Paint.Season, words: String) {
+        let d = object("tripDay")
+        let winter = d["winter"] as? Bool ?? false, snowing = d["snowing"] as? Bool ?? false
+        return (snowing ? .snowing : winter ? .winter : .summer, d["words"] as? String ?? "")
+    }
 
     /// The crew pulls the whistle cord; the score's watch reads where.
     func blowWhistle() { ab.invokeMethod("blowWhistle", withArguments: []) }

@@ -36,6 +36,17 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     private var line: LineScene?
     private var hills = SCNNode()
     private var sun: SCNNode?
+    /// The sun and the sky's light, and the snow in the air on the days it falls.
+    private let lightRig = SCNNode()
+    private var flakes: SCNNode?
+    /// The trip's day has been drawn afresh: dress the branch for it at the next frame.
+    private var newDay = false
+    /// The other season's line, being laid off the render thread behind the date
+    /// card; the game stands still until it is down.
+    private var laying = false
+    private var laid: (done: Bool, line: LineScene?) = (false, nil)
+    private let layingLock = NSLock()
+    private let dayCard = UILabel()
     private let overhead = SCNNode()
     /// The Engineer or Fireman view while shoving: on the front of the foremost car.
     private let pointCam = SCNNode()
@@ -219,10 +230,11 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         paperwork.onLogbookClosed = { [weak self] in
             guard let self else { return }
             let leg = self.core.nextLeg()
+            self.openDay()
             self.logbookShown = false
             self.input.setReverser(1)
             self.input.shut()
-            self.flash(leg == "east" ? "Eastbound leg: LP to LJ" : "Westbound leg: LJ to LP")
+            self.flash((leg == "east" ? "Eastbound leg: LP to LJ" : "Westbound leg: LJ to LP") + self.dayWords(), for: 5)
         }
         paperwork.onAbandon = { [weak self] in
             guard let self else { return }
@@ -230,12 +242,13 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             self.logbookWaiting = nil
             self.logbookShown = false
             let leg = self.core.abandon()
+            self.openDay()
             self.rate = 1
             self.input.setReverser(1)
             self.input.shut()
             if self.crewOpen { self.toggleCrew() }
             if self.paused { self.setPaused(false) }
-            self.flash(leg == "east" ? "Run abandoned · fresh eastbound run at LP" : "Run abandoned · fresh westbound run at LJ", for: 4)
+            self.flash((leg == "east" ? "Run abandoned · fresh eastbound run at LP" : "Run abandoned · fresh westbound run at LJ") + self.dayWords(), for: 5)
         }
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
         swipe.direction = .down
@@ -248,7 +261,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // the crew (AB_SIGNED=name), or skip straight to a document or the strip.
         paperwork.onSigned = { [weak self] in
             guard let crew = Logbook.crew else { return }
-            self?.flash("\(crew.name), \(crew.position) · signed in")
+            self?.flash("\(crew.name), \(crew.position) · signed in" + (self?.dayWords() ?? ""), for: 4)
         }
         paperwork.onNewName = { [weak self] in self?.askName() }
         let env = ProcessInfo.processInfo.environment
@@ -279,7 +292,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // ...or with the pad's buttons worked, one every 4 s: AB_PRESS=rear,other,jobs
         for (i, name) in (env["AB_PRESS"] ?? "").split(separator: ",").map(String.init).enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 14 + 4 * Double(i)) { [weak self] in
-                if name == "jobs" { self?.input.onJobs?() } else { self?.input.onView?(name) }
+                if name == "jobs" { self?.input.onJobs?() } else if name == "abandon" { self?.paperwork.onAbandon?() } else { self?.input.onView?(name) }
                 NSLog("AB_PRESS %@: %@, jobs %@", name, self.map { $0.cameras[$0.cameraIndex].name } ?? "", self?.work.isHidden == true ? "hidden" : "shown")
             }
         }
@@ -550,6 +563,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let started = Date()
         defer { NSLog("Scene built in %.2f s", Date().timeIntervalSince(started)) }
         scene.background.contents = Toon.srgb(Toon.skyHex)
+        scene.rootNode.addChildNode(lightRig)
+        Paint.dress(for: core.tripDay().season)
 
         // The browser game's own line: ground, track, timber, fields, the yard,
         // the switch stands, crossings and farms. The fog is in the toon shader,
@@ -561,14 +576,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         } else {
             placeholderWorld()
         }
-        // Painterly: sun and sky light, the graded sky, and the hazy ridges.
-        if line?.painterly == true {
-            sun = Paint.light(scene)
-            hills = Paint.ridges()
-        } else {
-            hills = hillsNode()
-        }
-        scene.rootNode.addChildNode(hills)
+        dressSky()
 
         // The browser game's own engine and the train the waybills made up.
         syncModels()
@@ -593,6 +601,89 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(pointCam)
         scene.rootNode.addChildNode(switchCam)
         [wholeCam, cabooseCam, linesideCam].forEach { scene.rootNode.addChildNode($0) }
+    }
+
+    /// Painterly: sun and sky light, the graded sky, the hazy ridges, and the snow
+    /// in the air when it is falling.
+    private func dressSky() {
+        lightRig.childNodes.forEach { $0.removeFromParentNode() }
+        hills.removeFromParentNode()
+        flakes?.removeFromParentNode()
+        flakes = nil
+        if line?.painterly == true {
+            sun = Paint.light(scene, on: lightRig)
+            hills = Paint.ridges()
+            if Paint.season == .snowing {
+                let snow = Paint.snowfall()
+                flakes = snow
+                scene.rootNode.addChildNode(snow)
+            }
+        } else {
+            hills = hillsNode()
+        }
+        scene.rootNode.addChildNode(hills)
+    }
+
+    /// A new trip's day: the branch is dressed for it, and laid afresh when the
+    /// season turns. The old line is let go before the new one is loaded, since
+    /// the Apple TV has not the memory for both.
+    private func dressForDay() {
+        let day = core.tripDay()
+        guard day.season != Paint.season else { return }
+        let turned = (day.season == .summer) != (Paint.season == .summer)
+        Paint.dress(for: day.season)
+        guard turned else { return dressSky() }
+        line?.root.removeFromParentNode()
+        line = nil
+        laying = true
+        let started = Date()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let new = autoreleasepool { () -> LineScene? in
+                LineScene.forget()
+                return LineScene()
+            }
+            NSLog("Dressed for %@ in %.2f s", "\(day.season)", Date().timeIntervalSince(started))
+            guard let self else { return }
+            self.layingLock.lock()
+            self.laid = (true, new)
+            self.layingLock.unlock()
+        }
+    }
+
+    /// The new season's line, once it is laid: put it down and take the card away.
+    private func finishLaying() {
+        layingLock.lock()
+        let (done, new) = laid
+        laid = (false, nil)
+        layingLock.unlock()
+        guard done else { return }
+        line = new
+        if let new { scene.rootNode.addChildNode(new.root) }
+        new?.show(core.turnouts())
+        hooksShown = "-"
+        dressSky()
+        laying = false
+        DispatchQueue.main.async {
+            UIView.animate(withDuration: 0.8, delay: 0.5, options: []) { self.dayCard.alpha = 0 }
+        }
+    }
+
+    /// A new trip has been made up: cover the view with its date while the branch
+    /// is dressed, if the season turns.
+    private func openDay() {
+        let day = core.tripDay()
+        if (day.season == .summer) != (Paint.season == .summer) {
+            dayCard.text = day.words.isEmpty ? "A summer day, 1949" : day.words
+            dayCard.alpha = 1
+        }
+        // the card goes up first, then the work begins
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.newDay = true }
+    }
+
+    /// The January date of a winter trip, to follow word of a new run.
+    private func dayWords() -> String {
+        let words = core.tripDay().words
+        return words.isEmpty ? "" : "\n" + words
     }
 
     /// Every unit the core lists has its model in the scene, in the core's order:
@@ -804,6 +895,14 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     }
 
     private func buildHud() {
+        dayCard.font = .systemFont(ofSize: 54, weight: .semibold)
+        dayCard.textColor = .white
+        dayCard.backgroundColor = .black
+        dayCard.textAlignment = .center
+        dayCard.alpha = 0
+        dayCard.frame = view.bounds
+        dayCard.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(dayCard)
         for (label, size) in [(note, CGFloat(34)), (help, 24)] {
             label.font = .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
             label.textColor = .white
@@ -971,6 +1070,13 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         let dt = last == 0 ? 0 : min(0.1, time - last)
         last = time
         let (throttle, brake) = input.poll(dt: paused ? 0 : Float(dt))
+        if laying { finishLaying() }
+        if laying { return }
+        if newDay {
+            newDay = false
+            dressForDay()
+            if laying { return }
+        }
 
         if let how = pendingLine {
             pendingLine = nil
@@ -1124,6 +1230,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // The hills keep their distance round whichever camera is looking.
         if let eye = scnView.pointOfView?.presentation.worldPosition {
             hills.position = SCNVector3(eye.x, 0, eye.z)
+            flakes?.position = eye
             line?.update(eye: SIMD2(eye.x, eye.z))
             // shadows centred a little ahead of the camera, round the train
             if let sun { Paint.follow(sun, to: simd_mix(SIMD3(eye.x, 0, eye.z), loco.presentation.simdWorldPosition, SIMD3(repeating: 0.7))) }

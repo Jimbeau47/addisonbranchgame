@@ -6,12 +6,17 @@
 // Open it with ?look=painterly for the painterly look: then the grass and the
 // full trees go out as shapes and the spots they stand on, for the app to grow
 // near the camera, and each tree also as a painted card for the distance.
+//
+// Add &season=winter for the January line: only the line goes out then, as
+// winter-line, with its pictures named apart. The cars and engines are the same
+// ones all year; the app lays the snow on their roofs.
 import * as THREE from "three";
 import { makeUnitModel } from "@/lib/three3d/rollingStock";
 import { buildLine } from "@/lib/three3d/lineScene";
 import { unitLen } from "@/lib/consistUnits";
 import { CAR_ROSTER, CABOOSES, inkFor } from "@/data/carRoster";
-import { PAINTERLY, realize } from "@/lib/three3d/look";
+import { PAINTERLY, WINTER, realize, dressFor, lights } from "@/lib/three3d/look";
+import { setSeason } from "@/lib/season";
 import { treeKit, grassKit } from "@/lib/three3d/paintedScenery";
 import { WORK_CARS, WORK_CRANE } from "@/data/workTrain";
 import { FREIGHT_ENGINES, FREIGHT_CABOOSE, FREIGHT_CARS } from "@/lib/rutlandFreights";
@@ -37,7 +42,11 @@ const UNITS = [
 
 // ?only=extra exports just the items whose names start with that, and not the
 // line, with their textures named apart so the ones already written stay.
-const ONLY = new URLSearchParams(location.search).get("only");
+const asked = new URLSearchParams(location.search);
+// The page draws a day at random, as the game does; an export is of one season.
+dressFor(setSeason(asked.get("season") === "winter" ? "winter" : "summer"));
+const ONLY = WINTER ? "line" : asked.get("only");
+const PRE = WINTER ? "winter-" : "";
 
 const log = (s) => (document.getElementById("log").textContent += "\n" + s);
 
@@ -50,7 +59,7 @@ async function put(name, body) {
 const images = new Map();
 async function imageFile(img) {
   if (images.has(img)) return images.get(img);
-  const name = ONLY ? `${ONLY}-tex${images.size}.png` : `tex${images.size}.png`;
+  const name = WINTER ? `winter-tex${images.size}.png` : ONLY ? `${ONLY}-tex${images.size}.png` : `tex${images.size}.png`;
   images.set(img, name);
   const cv = document.createElement("canvas");
   cv.width = img.width;
@@ -86,6 +95,7 @@ class Item {
       out.metal = m.metalness;
       if (m.userData.sway) out.sway = m.userData.sway;
       if (m.userData.weather) out.weather = true;
+      if (m.userData.snow) out.snow = m.userData.snow;
     }
     if (m.map && m.map.image) {
       out.map = await imageFile(m.map.image);
@@ -298,17 +308,17 @@ async function exportUnit({ name, unit }) {
 // Each kind of tree painted once from the side, lit as the game lights it, on two
 // crossed cards: what the app shows of a tree beyond the near stretches.
 function treeCards() {
-  const W = 256;
+  // bare limbs are finer than leaves, and want a closer picture
+  const W = WINTER ? 512 : 256;
   const canvas = document.createElement("canvas");
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = WINTER ? 1.15 : 1.05;
   renderer.setClearColor(0x000000, 0);
   return treeKit().kinds.map((kind) => {
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xc4d8ec, 0x7d8a52, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff0da, 3.2);
+    const sun = lights(scene);
     sun.position.set(140, 260, 200);
     scene.add(sun);
     const wood = new THREE.Mesh(kind.wood, kind.bark);
@@ -318,7 +328,7 @@ function treeCards() {
     const size = box.getSize(new THREE.Vector3());
     const mid = box.getCenter(new THREE.Vector3());
     const w = Math.max(size.x, size.z);
-    const H = Math.min(512, Math.round((W * size.y) / w / 32) * 32 || W);
+    const H = Math.min(W * 2, Math.round((W * size.y) / w / 32) * 32 || W);
     renderer.setSize(W, H, false);
     const cam = new THREE.OrthographicCamera(-w / 2, w / 2, size.y / 2, -size.y / 2, 0.1, 400);
     cam.position.set(mid.x, mid.y, mid.z + 200);
@@ -352,7 +362,7 @@ function treeCards() {
     const n = geometry.attributes.normal;
     for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
     geometry.userData.far = true;
-    const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ map, alphaTest: WINTER ? 0.3 : 0.4, side: THREE.DoubleSide });
     return { geometry, material };
   });
 }
@@ -393,8 +403,8 @@ async function exportLine() {
     if (child.userData.cx !== undefined) node.centre = [child.userData.cx, child.userData.cz];
     nodes.push(node);
   }
-  await put("line.bin", item.blob());
-  await put("line.json", JSON.stringify({ look: PAINTERLY ? "painterly" : "toon", materials: item.materials, nodes }));
+  await put(`${PRE}line.bin`, item.blob());
+  await put(`${PRE}line.json`, JSON.stringify({ look: PAINTERLY ? "painterly" : "toon", materials: item.materials, nodes }));
   log(`line: ${nodes.length} nodes, ${item.materials.length} materials, ${item.verts} vertices, ${(item.bytes / 1e6).toFixed(1)} MB`);
 }
 

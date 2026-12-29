@@ -19,7 +19,8 @@ import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, STRUCK
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
-import { deliveredOrder, summerDate } from "@/data/trainOrders";
+import { deliveredOrder } from "@/data/trainOrders";
+import { drawSeason, season, setSeason, tripDate } from "@/lib/season";
 import { passengerSpots, spotMarks } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { strikeLimits, heldByExtra, struckNote } from "@/lib/clearance";
@@ -117,7 +118,10 @@ let nearLimit = false;
 // { plan, extra, watch, picked, madeAt }, or null when no meet could be made.
 let work = null;
 let book = [];
-let orderDate = summerDate();
+let orderDate = "";
+// A test run can settle the seasons of its trips, in turn, the last one for good:
+// "winter", "snowing" or "summer".
+let askedSeasons = [];
 let notes = [];
 let endHint = "";
 let openOrders = false;
@@ -151,6 +155,8 @@ const RETURN_MINUTES = BRANCH_TIMETABLE.stops.find((s) => s.key === "larrabee").
 // `startLeg` is the leg the game opens on: games run end to end in turn, so
 // after a westbound trip the next game opens eastbound at Larrabee's Point.
 export function init(startMp, startLeg = "west") {
+  if (askedSeasons.length) setSeason(askedSeasons.length > 1 ? askedSeasons.shift() : askedSeasons[0]);
+  else drawSeason();
   turnouts = initTurnouts();
   leg = startLeg === "east" ? "east" : "west";
   makeUp(startMp);
@@ -174,7 +180,7 @@ export function init(startMp, startLeg = "west") {
 // The dispatcher plans the leg's work extra and hangs its order.
 function planWork() {
   book = [];
-  orderDate = summerDate(testRng || Math.random);
+  orderDate = tripDate(testRng || Math.random);
   setBack = false;
   work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
   // A run with neither a work extra nor a hold order has no orders at all.
@@ -458,6 +464,17 @@ function watchOrder(prev, mp) {
       }
     }
   });
+}
+
+// The trip's day, for the app to dress the branch: whether it is winter, whether
+// snow is falling, and the date in words.
+export function tripDay() {
+  const { winter, snowing, day } = season();
+  return { winter, snowing, words: winter ? `January ${day}, 1949${snowing ? " · snowing" : " · snow on the ground"}` : "" };
+}
+
+export function askSeasons(names) {
+  askedSeasons = String(names).split(",");
 }
 
 // The crew sets the rate of time: 1 or 3.

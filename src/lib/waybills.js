@@ -1,5 +1,6 @@
 import { STATIONS } from "@/data/branch";
 import { CAR_TYPES } from "@/data/cars";
+import { season } from "@/lib/season";
 
 // What the waybills say, shared by the web game's stack of bills and the Apple
 // TV's: the day each car was billed, what it is loaded with, the conductor's
@@ -14,8 +15,13 @@ export function hash(text) {
   return h;
 }
 
-// The day the car was billed, the same summer of 1949 the train orders are dated.
+// The day the car was billed, the same summer of 1949 the train orders are dated,
+// or in January the few days before the trip.
 export function billedOn(car) {
+  if (season().winter) {
+    const date = season().day - 1 - (hash(car.number) % 5);
+    return { long: `January ${date}`, short: `1/${date}` };
+  }
   const day = hash(car.number) % 62;
   const month = day < 31 ? 0 : 1;
   const date = day < 31 ? day + 1 : day - 30;

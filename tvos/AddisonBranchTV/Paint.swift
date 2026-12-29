@@ -7,9 +7,56 @@ import UIKit
 // graded sky, and ridges round the horizon. Grass and trees bend in the wind;
 // trains and buildings carry dirt low down.
 enum Paint {
-    static let skyTop: UInt32 = 0x6e9ccc
-    static let skyHorizon: UInt32 = 0xe4e6de
-    static let haze: UInt32 = 0xc3d2db
+    /// The day the branch is dressed for: summer, a clear January day with the
+    /// snow lying deep, or one with it coming down (src/lib/three3d/look.js).
+    enum Season { case summer, winter, snowing }
+    private(set) static var season = Season.summer
+    static var isWinter: Bool { season != .summer }
+
+    static var skyTop: UInt32 { season == .snowing ? 0xa6b1bd : isWinter ? 0x7ba3cb : 0x6e9ccc }
+    static var skyHorizon: UInt32 { season == .snowing ? 0xd9dee3 : isWinter ? 0xf0ebe4 : 0xe4e6de }
+    static var haze: UInt32 { season == .snowing ? 0xd3d9df : isWinter ? 0xd6dfe8 : 0xc3d2db }
+    /// Toward the sun: high in summer, low in January.
+    static var sun: SIMD3<Float> { simd_normalize(isWinter ? SIMD3(215, 135, 185) : SIMD3(140, 260, 200)) }
+
+    /// Every painted surface still in use, to take up a new day's haze and light,
+    /// and which of them are the cars', white on top only in winter.
+    private static let live = NSHashTable<SCNMaterial>.weakObjects()
+    private static let stock = NSHashTable<SCNMaterial>.weakObjects()
+    private static let lock = NSLock()
+
+    /// Dress for a day: the surfaces already made change where they stand.
+    static func dress(for day: Season) {
+        lock.lock()
+        defer { lock.unlock() }
+        season = day
+        live.allObjects.forEach(wear)
+        stock.allObjects.forEach(roof)
+    }
+
+    private static func wear(_ m: SCNMaterial) {
+        m.setValue(v(Toon.linear(haze)), forKey: "fogColor")
+        m.setValue(NSNumber(value: Float(season == .snowing ? 120 : 500)), forKey: "fogFrom")
+        m.setValue(NSNumber(value: Float(season == .snowing ? 2480 : 6000)), forKey: "fogSpan")
+        m.setValue(NSNumber(value: Float(isWinter ? 1.15 : 1.05)), forKey: "exposure")
+        m.setValue(v(isWinter ? SCNVector3(0.17, 0.17, 0.18) : SCNVector3(0.29, 0.24, 0.19)), forKey: "dirt")
+    }
+
+    /// Snow on whatever faces the sky: how level a face must be to hold it (`lo` to
+    /// `hi`), how white it gets, and the height over the rails it starts at.
+    private static func snow(_ m: SCNMaterial, _ s: [Float]) {
+        for (k, x) in zip(["snowLo", "snowHi", "snowAmount", "snowAbove"], s) { m.setValue(NSNumber(value: x), forKey: k) }
+    }
+
+    private static func roof(_ m: SCNMaterial) { snow(m, [0.6, 0.85, isWinter ? 0.92 : 0, 9]) }
+
+    /// A car stands out in the weather, so its roof is white in winter.
+    static func outdoors(_ m: SCNMaterial) {
+        lock.lock()
+        defer { lock.unlock() }
+        stock.add(m)
+        roof(m)
+    }
 
     private static func v(_ x: SCNVector3) -> NSValue { NSValue(scnVector3: x) }
 
@@ -39,6 +86,11 @@ enum Paint {
     float3 tint;
     float cutoff;
     float weather;
+    float3 dirt;
+    float snowLo;
+    float snowHi;
+    float snowAmount;
+    float snowAbove;
     #pragma body
     _surface.diffuse.rgb *= tint;
     if (cutoff > 0.0) {
@@ -56,7 +108,14 @@ enum Paint {
         float g = clamp(low * 0.45 + 0.08 + n * 0.06 + streak, 0.0, 0.62);
         float grey = dot(_surface.diffuse.rgb, float3(0.3, 0.59, 0.11));
         _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(grey), 0.22);
-        _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(0.29, 0.24, 0.19), g);
+        _surface.diffuse.rgb = mix(_surface.diffuse.rgb, dirt, g);
+    }
+    if (snowAmount > 0.0) {
+        float3 at = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+        float up = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz).y;
+        float wob = sin(at.x * 1.9 + at.z * 1.1) * sin(at.z * 2.3 - at.x * 0.7);
+        float lie = smoothstep(snowLo, snowHi, up + wob * 0.08) * snowAmount * smoothstep(snowAbove, snowAbove + 0.6, at.y);
+        _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(0.84, 0.88, 0.94), lie);
     }
     """
 
@@ -65,11 +124,14 @@ enum Paint {
     #pragma arguments
     float3 fogColor;
     float fogOn;
+    float fogFrom;
+    float fogSpan;
+    float exposure;
     float tone;
     #pragma body
     float3 c = _output.color.rgb;
     if (tone > 0.5) {
-        c *= 1.05 / 0.6;
+        c *= exposure / 0.6;
         float3x3 inM = float3x3(float3(0.59719, 0.07600, 0.02840), float3(0.35458, 0.90834, 0.13383), float3(0.04823, 0.01566, 0.83777));
         float3x3 outM = float3x3(float3(1.60475, -0.10208, -0.00327), float3(-0.53108, 1.10813, -0.07276), float3(-0.07367, -0.00605, 1.07602));
         c = inM * c;
@@ -79,7 +141,7 @@ enum Paint {
     }
     if (fogOn > 0.5) {
         float depth = -_surface.position.z;
-        c = mix(c, fogColor, clamp((depth - 500.0) / 6000.0, 0.0, 1.0));
+        c = mix(c, fogColor, clamp((depth - fogFrom) / fogSpan, 0.0, 1.0));
     }
     _output.color.rgb = c;
     """
@@ -88,7 +150,7 @@ enum Paint {
     /// `baked` is a picture already lit and toned (the far tree cards).
     static func material(_ color: UInt32, image: UIImage? = nil, lit: Bool = true, rough: Float = 0.9, metal: Float = 0,
                          cutoff: Float = 0, sway bend: [Float]? = nil, weather: Bool = false, fog: Bool = true,
-                         baked: Bool = false) -> SCNMaterial {
+                         baked: Bool = false, snowy: [Float]? = nil) -> SCNMaterial {
         let m = SCNMaterial()
         m.lightingModel = lit ? .physicallyBased : .constant
         m.diffuse.contents = image ?? UIColor.white
@@ -102,7 +164,11 @@ enum Paint {
         m.setValue(v(Toon.linear(color)), forKey: "tint")
         m.setValue(NSNumber(value: cutoff), forKey: "cutoff")
         m.setValue(NSNumber(value: weather ? 1 : 0), forKey: "weather")
-        m.setValue(v(Toon.linear(haze)), forKey: "fogColor")
+        snow(m, snowy ?? [0, 1, 0, 0])
+        lock.lock()
+        live.add(m)
+        wear(m)
+        lock.unlock()
         m.setValue(NSNumber(value: fog ? 1 : 0), forKey: "fogOn")
         m.setValue(NSNumber(value: baked ? 0 : 1), forKey: "tone")
         if cutoff > 0 { m.blendMode = .replace }
@@ -120,7 +186,7 @@ enum Paint {
             return UInt8(s * 255)
         }
         var px = [UInt8](repeating: 255, count: W * H * 4)
-        let L = Toon.sun
+        let L = Paint.sun, bright: Float = season == .snowing ? 0.15 : 1
         for y in 0..<H {
             let lat = Float.pi / 2 - Float(y) / Float(H - 1) * .pi
             for x in 0..<W {
@@ -133,7 +199,7 @@ enum Paint {
                     c = SIMD3(hor.x, hor.y, hor.z) + (SIMD3(top.x, top.y, top.z) - SIMD3(hor.x, hor.y, hor.z)) * t
                     if sun {
                         let s = max(0, simd_dot(d, SIMD3(L.x, L.y, L.z)))
-                        c += SIMD3(1, 0.92, 0.75) * (pow(s, 8) * 0.18 + pow(s, 300) * 0.6)
+                        c += SIMD3(1, 0.92, 0.75) * (pow(s, 8) * 0.18 + pow(s, 300) * 0.6) * bright
                     }
                 } else {
                     let t = min(1, -d.y / 0.05)
@@ -161,34 +227,37 @@ enum Paint {
         let x = (simd_dot(p, right) / step).rounded() * step
         let y = (simd_dot(p, up) / step).rounded() * step
         let snapped = p + right * (x - simd_dot(p, right)) + up * (y - simd_dot(p, up))
-        sun.simdPosition = snapped + SIMD3(Toon.sun.x, Toon.sun.y, Toon.sun.z) * 2000
+        sun.simdPosition = snapped + Paint.sun * 2000
     }
 
-    /// The sun, with soft shadows near the camera, and the sky's light.
-    static func light(_ scene: SCNScene) -> SCNNode {
+    /// The sun, with soft shadows near the camera, and the sky's light, all hung
+    /// on `rig`. In winter the sun is low and weak, and the snow throws the sky's
+    /// light back up.
+    static func light(_ scene: SCNScene, on rig: SCNNode) -> SCNNode {
+        let fill: CGFloat = season == .snowing ? 2.7 : isWinter ? 1.6 : 1.1
         scene.background.contents = skyImage(below: haze, sun: true)
         // The browser's sky-and-ground light, as a soft light from everywhere and
         // a weaker one from below the colour of the grass; no mirrored sky.
         let sky = SCNLight()
         sky.type = .ambient
-        sky.color = Toon.srgb(0xc4d8ec)
-        sky.intensity = 1.1 * 1000 * 0.45
+        sky.color = Toon.srgb(isWinter ? 0xb4cdf0 : 0xc4d8ec)
+        sky.intensity = fill * 1000 * 0.45
         let skyNode = SCNNode()
         skyNode.light = sky
-        scene.rootNode.addChildNode(skyNode)
+        rig.addChildNode(skyNode)
         let bounce = SCNLight()
         bounce.type = .directional
-        bounce.color = Toon.srgb(0x7d8a52)
-        bounce.intensity = 1.1 * 1000 * 0.2
+        bounce.color = Toon.srgb(isWinter ? 0xc9d5e6 : 0x7d8a52)
+        bounce.intensity = fill * 1000 * 0.2
         let bounceNode = SCNNode()
         bounceNode.light = bounce
         bounceNode.simdLook(at: SIMD3(0, 1, 0), up: SIMD3(1, 0, 0), localFront: SIMD3(0, 0, -1))
-        scene.rootNode.addChildNode(bounceNode)
+        rig.addChildNode(bounceNode)
 
         let sun = SCNLight()
         sun.type = .directional
-        sun.color = Toon.srgb(0xfff0da)
-        sun.intensity = 3.2 * 1000 / .pi
+        sun.color = Toon.srgb(isWinter ? 0xffe6c8 : 0xfff0da)
+        sun.intensity = (season == .snowing ? 1.3 : isWinter ? 3.9 : 3.2) * 1000 / .pi
         sun.castsShadow = true
         // One shadow map, a few hundred feet across, carried along with the camera.
         sun.shadowMapSize = CGSize(width: 4096, height: 4096)
@@ -202,9 +271,44 @@ enum Paint {
         sun.shadowColor = UIColor(white: 0, alpha: 1)
         let node = SCNNode()
         node.light = sun
-        // Toward the sun is (140, 260, 200); the light shines down its -z.
-        node.simdLook(at: -SIMD3(Toon.sun.x, Toon.sun.y, Toon.sun.z), up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
-        scene.rootNode.addChildNode(node)
+        // The light shines down its -z, away from the sun.
+        node.simdLook(at: -Paint.sun, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
+        rig.addChildNode(node)
+        return node
+    }
+
+    /// Snow coming down round the camera: flakes born all through a box of air that
+    /// goes along with it, each drifting down where it is.
+    static func snowfall() -> SCNNode {
+        let s = SCNParticleSystem()
+        s.particleImage = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { ctx in
+            let colors = [UIColor.white.cgColor, UIColor(white: 1, alpha: 0.9).cgColor, UIColor(white: 1, alpha: 0).cgColor] as CFArray
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.4, 1])!
+            ctx.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: 16, y: 16), startRadius: 0, endCenter: CGPoint(x: 16, y: 16), endRadius: 16, options: [])
+        }
+        s.emitterShape = SCNBox(width: 180, height: 70, length: 180, chamferRadius: 0)
+        s.birthLocation = .volume
+        s.birthDirection = .constant
+        s.emittingDirection = SCNVector3(0.4, -1, 0.1)
+        s.spreadingAngle = 25
+        s.particleVelocity = 6
+        s.particleVelocityVariation = 2.5
+        s.particleSize = 0.12
+        s.particleSizeVariation = 0.05
+        s.particleLifeSpan = 5
+        s.particleLifeSpanVariation = 1
+        s.birthRate = 2600
+        s.warmupDuration = 5
+        s.isLocal = false
+        s.isLightingEnabled = false
+        s.isAffectedByGravity = false
+        s.blendMode = .alpha
+        let fade = CAKeyframeAnimation()
+        fade.values = [0.0, 0.9, 0.9, 0.0]
+        fade.keyTimes = [0, 0.12, 0.85, 1]
+        s.propertyControllers = [.opacity: SCNParticlePropertyController(animation: fade)]
+        let node = SCNNode()
+        node.addParticleSystem(s)
         return node
     }
 
@@ -216,7 +320,9 @@ enum Paint {
             seed = (seed * 16807) % 2147483647
             return Float(seed) / 2147483647
         }
-        let layers: [(dist: Float, tall: Float, col: UInt32, rough: Float)] = [
+        let layers: [(dist: Float, tall: Float, col: UInt32, rough: Float)] = isWinter ? [
+            (11000, 560, 0xc6d2e2, 0.55), (9000, 340, 0xb3c0ce, 0.7), (7000, 170, 0xa3abb3, 1)
+        ] : [
             (11000, 560, 0xa9b6c6, 0.55), (9000, 340, 0x93a7b3, 0.7), (7000, 170, 0x7f9a78, 1)
         ]
         for (li, l) in layers.enumerated() {

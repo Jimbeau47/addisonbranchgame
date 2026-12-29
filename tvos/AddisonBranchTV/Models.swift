@@ -21,8 +21,10 @@ private struct Manifest: Decodable {
         let sway: [Float]?
         let weather: Bool?
         let baked: Bool?
+        /// Snow on its upward faces (the winter line): [lo, hi, amount, above].
+        let snow: [Float]?
         enum CodingKeys: String, CodingKey {
-            case kind, color, side, transparent, depthWrite, fog, map, alphaTest, rough, metal, sway, weather, baked
+            case kind, color, side, transparent, depthWrite, fog, map, alphaTest, rough, metal, sway, weather, baked, snow
             case repeat_ = "repeat"
         }
     }
@@ -61,6 +63,7 @@ private struct Manifest: Decodable {
     struct Piece: Decodable { let offset: Float; let half: Float; let engine: Bool; let meshes: [Mesh]; let movers: [Mover] }
     struct Node: Decodable { let matrix: [Float]; let meshes: [Mesh]; let movers: [Mover]; let centre: [Float]? }
     let look: String?
+    let type: String?
     let materials: [Material]
     let pieces: [Piece]?
     let nodes: [Node]?
@@ -98,6 +101,10 @@ private final class Asset {
     static func isPainted(_ f: Manifest.Material) -> Bool { f.kind == "paint" }
 
     private static var images: [String: UIImage] = [:]
+    /// Let go of the pictures of the line that was, before another is loaded.
+    static func forgetLine() {
+        images = images.filter { !($0.key.hasPrefix("tex") || $0.key.hasPrefix("line-") || $0.key.hasPrefix("winter-")) }
+    }
 
     /// The longest side a picture is kept at. The scenery's pictures come at up
     /// to 1024 by 1317; held at full size they took close to half a gigabyte,
@@ -133,7 +140,7 @@ private final class Asset {
         if f.kind == "paint" || f.baked == true || (f.kind == "basic" && Asset.paintedBasics) {
             m = Paint.material(Toon.hex(f.color), image: image, lit: f.kind == "paint", rough: f.rough ?? 0.9,
                                metal: f.metal ?? 0, cutoff: f.alphaTest ?? 0, sway: f.sway, weather: f.weather ?? false,
-                               fog: f.fog ?? true, baked: f.baked ?? false)
+                               fog: f.fog ?? true, baked: f.baked ?? false, snowy: f.snow)
         } else {
             m = Toon.material(Toon.hex(f.color), image: image, lit: f.kind == "toon", fog: f.fog ?? true)
         }
@@ -341,6 +348,8 @@ final class UnitModel {
 
     private init?(building name: String) {
         guard let a = Asset(name), let ps = a.manifest.pieces else { return nil }
+        // A car's roof is white in winter; a warm engine's never is.
+        if a.manifest.type != "loco" { a.materials.forEach(Paint.outdoors) }
         pieces = ps.map { p in
             let piece = Piece(node: a.node(p.meshes), offset: p.offset, half: p.half, engine: p.engine)
             for m in p.movers {
@@ -364,6 +373,9 @@ final class UnitModel {
         if let was = piece.last {
             moved = (now.x - was.x) * cos(yaw) - (now.y - was.y) * sin(yaw)
             if abs(moved) > 30 { moved = 0 }
+        } else if piece.engine {
+            // standing for the first time, before a wheel has turned
+            workRods(piece)
         }
         piece.last = now
         guard moved != 0 else { return }
@@ -431,8 +443,11 @@ final class LineScene {
     static let growWithin: Float = 2400
     static let dropBeyond: Float = 3600
 
+    /// Let go of what the last line was painted with.
+    static func forget() { Asset.forgetLine() }
+
     init?() {
-        guard let a = Asset("line"), let nodes = a.manifest.nodes else { return nil }
+        guard let a = Asset(Paint.isWinter ? "winter-line" : "line") ?? Asset("line"), let nodes = a.manifest.nodes else { return nil }
         asset = a
         painterly = a.painterly
         green = painterly ? Paint.material(0x3d9a4a, rough: 0.6) : Toon.material(0x3d9a4a)

@@ -5,7 +5,7 @@ import { buildLine, showSwitches, GROUND_Y } from "@/lib/three3d/lineScene";
 import { makeUnitModel, workRods, STACK_LOCAL, DRIVER_R } from "@/lib/three3d/rollingStock";
 import { onTrack, FT } from "@/lib/three3d/worldPath";
 import { gradient } from "@/lib/three3d/toonKit";
-import { PAINTERLY, HAZE, realize, skyDome, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
+import { PAINTERLY, WINTER, SUN_AT, HAZE, HAZE_REACH, realize, skyDome, snowfall, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
 import { LOCO } from "@/data/cars";
 
@@ -102,10 +102,12 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     let sky = null;
     if (PAINTERLY) {
       // Haze that turns the distance pale and blue, under a graded sky.
-      scene.fog = new THREE.Fog(HAZE, 500, 6500);
+      scene.fog = new THREE.Fog(HAZE, ...HAZE_REACH);
       sky = skyDome();
       scene.add(sky);
     }
+    const flakes = snowfall();
+    if (flakes) scene.add(flakes);
     const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 14000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -167,7 +169,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         if (have && have.key === key) return;
         if (have) have.model.pieces.forEach((p) => trainGroup.remove(p.obj));
         const model = makeUnitModel(u);
-        if (PAINTERLY) model.pieces.forEach((p) => realize(p.obj));
+        if (PAINTERLY) model.pieces.forEach((p) => realize(p.obj, false, !p.engine));
         model.pieces.forEach((p) => trainGroup.add(p.obj));
         models.set(u.id, { key, model, last: null });
       });
@@ -325,7 +327,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     // Smoke and steam.
     const puffs = [];
     const puffGeo = new THREE.IcosahedronGeometry(1, PAINTERLY ? 3 : 1);
-    const lightC = new THREE.Color(0xd7d5cf);
+    const lightC = new THREE.Color(WINTER ? 0xf3f3f5 : 0xd7d5cf);
     const darkC = new THREE.Color(0x4c4c4e);
     const emit = (pos, vel, kind) => {
       if (puffs.length > 120) return;
@@ -334,7 +336,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       g.position.copy(pos);
       // Painted smoke is soft and see-through, with no ink line round it.
       const m = PAINTERLY
-        ? new THREE.MeshStandardMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, roughness: 1, transparent: true, depthWrite: false })
+        ? new THREE.MeshStandardMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, emissive: WINTER ? 0x5d646e : 0x000000, roughness: 1, transparent: true, depthWrite: false })
         : new THREE.MeshToonMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, gradientMap: gradient(), transparent: true });
       const o = new THREE.MeshBasicMaterial({ color: dark ? 0x2a2a2a : 0x9aa0a6, side: THREE.BackSide, transparent: true });
       for (let i = 0; i < (dark ? 4 : 3); i++) {
@@ -348,7 +350,8 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         g.add(b);
       }
       scene.add(g);
-      puffs.push({ g, m, o, v: vel, age: 0, life: dark ? 4.5 : 1.4, dark, grow: dark ? 1.05 : 2.2 });
+      puffs.push({ g, m, o, v: vel, age: 0, // in the cold the steam hangs longer and swells bigger
+        life: (dark ? 4.5 : 1.4) * (WINTER ? 1.3 : 1), dark, grow: (dark ? 1.05 : 2.2) * (WINTER ? 1.1 : 1) });
     };
 
     // Set every piece of a unit down on its rails.
@@ -591,7 +594,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         rig.mode = mode;
         anchorPrev = B;
 
-        sun.position.copy(controls.target).add(new THREE.Vector3(140, 260, 200));
+        sun.position.copy(controls.target).add(new THREE.Vector3(...SUN_AT));
         sun.target.position.copy(controls.target);
       }
       // Set the coupler knobs where the drawbars are, sized to stay findable.
@@ -630,6 +633,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
 
       hills.position.set(camera.position.x, 0, camera.position.z);
       if (sky) sky.position.copy(camera.position);
+      if (flakes) flakes.fall(camera.position, performance.now() / 1000);
       line.grow(camera.position.x, camera.position.z);
       controls.update();
       // A building between the camera and the train brings the camera in front

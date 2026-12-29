@@ -1,16 +1,8 @@
 // Train orders for the Addison Branch. The branch is dark territory: the
 // regular runs on the time table, and the only orders it ever receives are the
 // ones that protect a work extra (see lib/workExtra.js). Each is a Form 19 dated
-// in the summer of 1949, hung on the train order hook at the stations ahead of
+// on the trip's day in 1949 (see lib/season.js), hung on the train order hook at the stations ahead of
 // the regular, and filed in the order book once the regular picks it up.
-
-// Any day from July 1 through August 31, 1949 (62 days).
-export function summerDate(rng = Math.random) {
-  const day = Math.floor(rng() * 62);
-  const month = day < 31 ? "Jul" : "Aug";
-  const date = day < 31 ? day + 1 : day - 30;
-  return `${month} ${date} 1949`;
-}
 
 // The crew sign the logbook First then Last; a train order addresses them the
 // way the railroad does, surname first.

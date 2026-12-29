@@ -57,7 +57,9 @@ final class Smoke {
         let idle = mph < 1 && open < 0.05
         system.birthRate = idle ? 0.6 : CGFloat(2.5 + mph * (0.4 + 0.9 * open))
         system.particleVelocity = CGFloat(3 + 4 * open + mph * 0.1)
-        system.particleColor = UIColor(white: 0.40, alpha: idle ? 0.45 : 0.9)
+        // In the cold it is mostly steam, and hangs white behind the train.
+        system.particleColor = UIColor(white: Paint.isWinter ? 0.80 : 0.40, alpha: idle ? 0.45 : 0.9)
+        system.particleLifeSpan = Paint.isWinter ? 6 : 4.5
     }
 
     /// A soft round puff, white so the system's colour tints it.

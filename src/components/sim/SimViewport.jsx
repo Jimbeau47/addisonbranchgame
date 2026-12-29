@@ -11,13 +11,27 @@ import LineWorldView from "@/components/sim/LineWorldView";
 import TracksidePass from "@/components/sim/TracksidePass";
 import SlowDownWarning from "@/components/sim/SlowDownWarning";
 import TrainView3D from "@/components/sim/TrainView3D";
+import { PAINTERLY } from "@/lib/three3d/look";
 
 const FILTER = {
   day: "none",
   dusk: "brightness(0.72) contrast(1.08) saturate(0.85)",
   rain: "brightness(0.6) contrast(1.12) saturate(0.65)",
-  snow: "brightness(1.08) contrast(0.92) saturate(0.75)"
+  winter: "url(#ab-winter)",
+  snow: "url(#ab-winter) brightness(0.96) saturate(0.6)"
 };
+
+// Snow over the painted views: whatever is green goes white, and the rest of the
+// picture (rails, buildings, bare earth) keeps its colour.
+function WinterFilter() {
+  return (
+    <svg width="0" height="0" className="absolute" aria-hidden="true">
+      <filter id="ab-winter" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0.1 1.8 -0.9 0 0.05  -0.6 2.3 -0.6 0 0.05  -0.8 2.2 -0.2 0 0.08  0 0 0 1 0" />
+      </filter>
+    </svg>
+  );
+}
 
 const VIEW_LABELS = {
   cab: "CAB \u00B7 ENGINEER'S SEAT",
@@ -26,7 +40,16 @@ const VIEW_LABELS = {
   rear: "BACK \u00B7 FROM THE LAST CAR"
 };
 
-export default function SimViewport({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, orderHooks = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
+export default function SimViewport(props) {
+  return (
+    <>
+      <WinterFilter />
+      <View {...props} />
+    </>
+  );
+}
+
+function View({ view, mp, mph, track = null, timeScale, atStation, moves, reverser, soundOn = false, throttle = 0, cars = [], condition = "day", units = [], mapUnits = [], facing = 1, pol = 1, turnouts = {}, stationKey = null, highlight = null, orderHooks = [], broken, fouled = new Set(), onTurnout, onUncouple, couplerKey = null, recenter = 0, planFit = false, planPanned = false, onPlanPanChange, onOpenDocument, orderCount = 0 }) {
   const moving = Math.abs(mph) > 0.3;
   const amp = Math.min(1, Math.abs(mph) / 30) * 2.2;
 
@@ -83,8 +106,9 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
   if (view === "3d") {
     return (
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-[#cfe0e6] shadow-2xl ring-1 ring-white/10">
-        <div className="absolute inset-0" style={{ filter: FILTER[condition] }}>
+        <div className="absolute inset-0">
           <TrainView3D
+            key={`${PAINTERLY}/${condition}`}
             units={units}
             scenery={mapUnits.length ? mapUnits : units}
             throttle={throttle}
@@ -97,8 +121,6 @@ export default function SimViewport({ view, mp, mph, track = null, timeScale, at
             couplerKey={couplerKey}
             orderHooks={orderHooks}
           />
-          <WeatherFX condition={condition} mode="tint" />
-          <WeatherFX condition={condition} mode="particles" />
         </div>
         <SimHUD stationKey={stationKey} pol={pol} track={track} mp={mp} mph={mph} viewLabel="3D · TRAIN" atStation={atStation} moves={moves} reverser={reverser} />
         <SlowDownWarning mph={mph} />

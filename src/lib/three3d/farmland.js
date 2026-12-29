@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTex, seeded, box, cyl, sph, torus, tube, bake } from "@/lib/three3d/toonKit";
+import { WINTER, onSeason } from "@/lib/three3d/look";
 
 export function hash2(i, j) {
   let n = Math.imul(i, 374761393) + Math.imul(j, 668265263);
@@ -224,11 +225,43 @@ export const CARDS = 1800;
 // vase-shaped elm, and an edge tree leafed to the ground, as the trees along a
 // wood's edge grow, in leaf clumps lit from the upper left.
 let cardKit = null;
+onSeason(() => (cardKit = null));
 function cardTrees() {
   if (cardKit) return cardKit;
   const r = seeded(9091);
-  const map = canvasTex(768, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
+  const map = canvasTex(WINTER ? 2304 : 768, WINTER ? 768 : 256, (g, cw, ch) => {
+    g.clearRect(0, 0, cw, ch);
+    const h = 256;
+    if (WINTER) g.scale(3, 3);
+    // bare in winter: a bole forking up into fine branches
+    const bare = (cx, forkY, spread) => {
+      g.lineCap = "round";
+      const grow = (x, y, a, len, wide, depth) => {
+        const x1 = Math.max(cx - 122, Math.min(cx + 122, x + Math.cos(a) * len));
+        const y1 = Math.max(5, y - Math.sin(a) * len);
+        const v = Math.round(r() * 26);
+        g.strokeStyle = `rgb(${98 + v},${91 + v},${91 + v})`;
+        g.lineWidth = wide;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x1, y1);
+        g.stroke();
+        if (!depth) return;
+        for (let k = 0; k < 3; k++) grow(x1, y1, a + (r() - 0.5) * spread, len * (0.62 + r() * 0.24), Math.max(1.3, wide * 0.55), depth - 1);
+      };
+      for (let k = 0; k < 4; k++) grow(cx, forkY, Math.PI / 2 + (k - 1.5) * 0.42, 50, 5, 4);
+      g.lineWidth = 11;
+      g.beginPath();
+      g.moveTo(cx, h);
+      g.lineTo(cx, forkY);
+      g.stroke();
+    };
+    if (WINTER) {
+      bare(128, 185, 1.5);
+      bare(384, 175, 1.1);
+      bare(640, 215, 1.7);
+      return;
+    }
     const tree = (cx, crowns, trunkTop) => {
       g.fillStyle = "#3b2f25";
       g.beginPath();
@@ -371,7 +404,15 @@ const RES = [
   { within: 8500, cell: 90, S: 100 }
 ];
 
-const greens = [
+const BARE = [
+  [0.36, 0.33, 0.33],
+  [0.42, 0.39, 0.38],
+  [0.47, 0.44, 0.43],
+  [0.2, 0.27, 0.23]
+];
+// far off, the snow shows pale through the bare woods
+const BARE_FAR = BARE.map((c) => c.map((v, i) => v * 0.35 + [0.32, 0.345, 0.39][i]));
+const LEAFY = [
   [0.22, 0.3, 0.13],
   [0.3, 0.39, 0.16],
   [0.36, 0.44, 0.18],
@@ -379,6 +420,7 @@ const greens = [
 ];
 
 function woodsTile(land, tx, tz, res, ri) {
+  const greens = WINTER ? (ri ? BARE_FAR : BARE) : LEAFY;
   const { cell, S } = res;
   const x0 = tx * TILE;
   const z0 = tz * TILE;
@@ -464,8 +506,8 @@ function woodsTile(land, tx, tz, res, ri) {
     const idx = pos.length / 3;
     pos.push(x, y, z);
     let c = greens[Math.floor(tint * 3.999)];
-    if (tint > 0.93) c = [0.42, 0.47, 0.2];
-    else if (tint < 0.07) c = [0.16, 0.24, 0.15];
+    if (!WINTER && tint > 0.93) c = [0.42, 0.47, 0.2];
+    else if (!WINTER && tint < 0.07) c = [0.16, 0.24, 0.15];
     // each crown lit in the middle and darker round its rim
     const shade = best > 0 ? (0.5 + 0.5 * (1 - rim)) * (0.75 + 0.25 * (best / top)) : 0.4;
     col.push(c[0] * shade * 1.15, c[1] * shade * 1.15, c[2] * shade * 1.15);
@@ -519,7 +561,8 @@ function cornBlock(land, iu, iv) {
   };
   for (let b = (iv - 0.3) * BH; b < (iv + 1.3) * BH; b += 4.5) {
     let prev = null;
-    const tall = 7.0 + 1.2 * noise(b / 40, iu);
+    // in winter only the stubble shows, a foot or so out of the snow
+    const tall = WINTER ? 0.7 + 0.5 * noise(b / 40, iu) : 7.0 + 1.2 * noise(b / 40, iu);
     const v = 0.85 + 0.3 * hash2(Math.round(b), iv);
     for (let a = (iu - 0.3) * BW; a < (iu + 1.3) * BW; a += 30) {
       const p = fromAB(a, b);
@@ -530,8 +573,9 @@ function cornBlock(land, iu, iv) {
       const g = land.heightAt(p.x, p.z);
       const k = pos.length / 3;
       pos.push(p.x, g - 0.2, p.z, p.x, g + tall, p.z);
-      uv.push(a / 6, 0, a / 6, 1);
-      col.push(v * 0.7, v * 0.7, v * 0.7, v, v, v);
+      uv.push(a / 6, 0, a / 6, WINTER ? 0.12 : 1);
+      if (WINTER) col.push(v * 2.3, v * 1.35, v * 1.7, v * 2.5, v * 1.5, v * 1.9);
+      else col.push(v * 0.7, v * 0.7, v * 0.7, v, v, v);
       nrm.push(0, 1, 0, 0, 1, 0);
       if (prev !== null) index.push(prev, k, prev + 1, prev + 1, k, k + 1);
       prev = k;
@@ -844,6 +888,8 @@ export function farmland(land, bounds) {
     }
   let scenes = 0;
   blocks.forEach((b) => {
+    // the hay is in, the herds are in the barn and the tractors put away
+    if (WINTER && b.kind !== CORN) return;
     const c = fromAB((b.iu + 0.5) * BW, (b.iv + 0.5) * BH);
     const into = tileOf(c.x, c.z);
     let m = null;
