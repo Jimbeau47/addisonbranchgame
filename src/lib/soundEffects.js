@@ -4,6 +4,8 @@
 // on the next frame of the run — is ignored rather than ringing the clip a second
 // time. Nothing keeps playing once the crew has switched the sound off.
 
+import { TABLET } from "@/lib/device";
+
 const lastRung = new Map();
 
 // Play one clip from the top, unless the same clip has just rung.
@@ -66,4 +68,45 @@ export function stopClip(el) {
 
 export function stopAllClips(elements) {
   elements.forEach(stopClip);
+}
+
+// How loud a clip plays. Safari on an iPad takes no notice of a clip's own
+// volume, so there the clip is played through a volume knob of our own.
+let desk = null;
+const knobs = new WeakMap();
+export function setLoudness(el, v) {
+  const level = Math.max(0, Math.min(1, v));
+  const knob = knobs.get(el);
+  if (knob) knob.gain.value = level;
+  else el.volume = level;
+}
+
+// Ready a clip, silently, on the crew's own touch, so that it may ring later of
+// itself. A clip already playing is left alone.
+// `faded` is for one whose loudness changes with the distance.
+export function warmClip(el, faded = false) {
+  if (!el) return;
+  if (!el.paused) return;
+  if (TABLET && faded && !knobs.has(el)) {
+    try {
+      desk = desk || new (window.AudioContext || window.webkitAudioContext)();
+      desk.resume().catch(() => {});
+      const knob = desk.createGain();
+      desk.createMediaElementSource(el).connect(knob).connect(desk.destination);
+      knobs.set(el, knob);
+    } catch {
+      // played straight, at full volume
+    }
+  }
+  el.muted = true;
+  el.play()
+    .then(() => stopClip(el))
+    .catch(() => {
+      el.muted = false;
+    });
+}
+
+// Start the knobs' own sound again, after the tablet has been off elsewhere.
+export function wakeClips() {
+  if (desk && desk.state !== "running") desk.resume().catch(() => {});
 }

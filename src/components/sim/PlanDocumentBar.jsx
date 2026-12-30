@@ -52,7 +52,7 @@ export default function PlanDocumentBar({ onOpen, orderCount = 0 }) {
           type="button"
           onClick={() => onOpen(doc.key)}
           title={`Open the ${doc.label.toLowerCase()}`}
-          className="group flex items-center gap-1.5 rounded-sm border border-amber-300/25 bg-[#2a2418]/90 px-2 py-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-amber-100 transition-colors hover:border-amber-300/70 hover:bg-[#3a3120] hover:text-amber-50"
+          className="group flex items-center gap-1.5 rounded-sm border border-amber-300/25 bg-[#2a2418]/90 px-2 py-1 tablet:px-3 tablet:py-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-amber-100 transition-colors hover:border-amber-300/70 hover:bg-[#3a3120] hover:text-amber-50"
         >
           <Glyph kind={doc.key} />
           <span className="hidden sm:inline">{doc.label}</span>

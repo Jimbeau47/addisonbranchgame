@@ -46,7 +46,7 @@ export default function GamepadStatus({ status = "waiting", name = "" }) {
         aria-expanded={open}
         aria-label="Show gamepad status and controls"
         title={name || undefined}
-        className="flex w-full items-center gap-1 text-[15px] font-semibold uppercase tracking-wide text-amber-300/80 transition-colors hover:text-amber-200"
+        className="flex w-full items-center gap-1 tablet:min-h-[2.5rem] text-[15px] font-semibold uppercase tracking-wide text-amber-300/80 transition-colors hover:text-amber-200"
       >
         <Gamepad2 className="h-4 w-4 shrink-0" />
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${state.dot}`} />

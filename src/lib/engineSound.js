@@ -237,7 +237,7 @@ export function createEngineSound(url) {
       });
     },
     resume() {
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
     },
     stop() {
       setMode("off");

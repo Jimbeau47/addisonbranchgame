@@ -229,3 +229,23 @@
     --print: 1.36;
   }
 }
+
+
+/* On a tablet the cab is worked with fingers: a quick double tap or a pinch does
+   not enlarge the page, a held finger does not select the lettering, and the
+   stage keeps clear of the rounded corners and the bar along the foot. */
+html.tablet .cab-stage {
+  touch-action: pan-x pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) max(0px, calc(env(safe-area-inset-bottom) - 8px)) env(safe-area-inset-left);
+}
+html.tablet .cab-stage input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+html.tablet button {
+  touch-action: manipulation;
+}

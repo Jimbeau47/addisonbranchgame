@@ -106,5 +106,9 @@ module.exports = {
   		}
   	}
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // tablet: a finger-sized size, on an iPad and the like (lib/device.js)
+    ({ addVariant }) => addVariant("tablet", "html.tablet &")
+  ],
 }

@@ -66,6 +66,7 @@ function nearRutland(x, z, within = 70) {
 import { RIVER } from "@/lib/lineWorld";
 import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
 import { PAINTERLY, WINTER, AUTUMN, realize, painted, onSeason } from "@/lib/three3d/look";
+import { TABLET } from "@/lib/device";
 import { paintedTrack, snowTexture, paintedGround, paintedTerrain, grassKit, treeKit, litterKit, fallenColour, WIND } from "@/lib/three3d/paintedScenery";
 import { farmland, noise, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
 import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
@@ -1211,7 +1212,7 @@ function growGrass(chunk, occluders) {
     if (mp > LINE_END - 0.01) break;
     if (CROSSINGS.some((c) => Math.abs(c.mp - mp) < 14 / FT)) continue;
     const river = mp > LEMON_FAIR.southFrom - 0.02 && mp < LEMON_FAIR.northTo + 0.02;
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < (TABLET ? 5 : 10); n++) {
       // in winter only a dead stalk here and there stands out of the snow
       if (WINTER && r() > 0.03) continue;
       const side = n % 2 ? 1 : -1;

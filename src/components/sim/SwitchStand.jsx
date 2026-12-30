@@ -21,7 +21,7 @@ export default function SwitchStand({ lined = "main", locked = false, angle = 0,
       disabled={!onClick}
       title={title}
       aria-label={title}
-      className={`pointer-events-auto relative h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-800 shadow-[0_1px_3px_rgba(0,0,0,0.45)] transition-transform active:scale-95 ${
+      className={`pointer-events-auto relative h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-800 tablet:before:absolute tablet:before:-inset-[10px] tablet:before:rounded-full tablet:before:content-[''] shadow-[0_1px_3px_rgba(0,0,0,0.45)] transition-transform active:scale-95 ${
         locked
           ? "cursor-not-allowed ring-2 ring-red-700/80"
           : toSiding

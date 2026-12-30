@@ -21,7 +21,9 @@ import { WHISTLE_SOUND, COUPLING_SOUND, STATION_MOVING_SOUND } from "@/data/medi
 import { createEngineSound, EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { createClatter } from "@/lib/switchClatter";
 import { inYardLimits, branchMpOf } from "@/data/branchLandmarks";
-import { playClip, restartClip, stopClip, stopAllClips } from "@/lib/soundEffects";
+import { playClip, restartClip, setLoudness, stopAllClips, wakeClips, warmClip } from "@/lib/soundEffects";
+import { TABLET } from "@/lib/device";
+import useStayAwake from "@/hooks/useStayAwake";
 import CouplingFlash from "@/components/sim/CouplingFlash";
 import ControllerLayoutOverlay from "@/components/sim/ControllerLayoutOverlay";
 import { useToast } from "@/components/ui/use-toast";
@@ -187,24 +189,23 @@ export default function Game() {
     // Nothing of the run's sound is warmed up while the opening is still on the
     // screen: the first tap of the page belongs to the film.
     if (!signedIn) return;
-    const warm = () => {
-      window.removeEventListener("pointerdown", warm);
-      window.removeEventListener("keydown", warm);
-      const v = couplingRef.current;
-      if (!v) return;
-      v.muted = true;
-      v.play()
-        .then(() => stopClip(v))
-        .catch(() => {
-          v.muted = false;
-        });
+    const warm = () => warmClip(couplingRef.current);
+    // On a tablet the touch only counts once the finger lifts, and the other
+    // sounds that ring of themselves need the same.
+    const warmAll = () => {
+      warmClip(couplingRef.current);
+      warmClip(extraWhistleRef.current, true);
+      warmClip(extraRumbleRef.current, true);
     };
-    window.addEventListener("pointerdown", warm);
-    window.addEventListener("keydown", warm);
-    return () => {
-      window.removeEventListener("pointerdown", warm);
-      window.removeEventListener("keydown", warm);
+    const kinds = TABLET ? ["touchend", "click"] : ["pointerdown", "keydown"];
+    const ready = TABLET ? warmAll : warm;
+    // the first of any kind is enough on a computer
+    const first = () => {
+      if (!TABLET) kinds.forEach((k) => window.removeEventListener(k, first));
+      ready();
     };
+    kinds.forEach((k) => window.addEventListener(k, first, TABLET ? { once: true } : undefined));
+    return () => kinds.forEach((k) => window.removeEventListener(k, first));
   }, [signedIn]);
   // A successful coupling or cut: the impact sticker pops over the scene and the
   // crew's own drawbar sound rings out with it.
@@ -309,12 +310,14 @@ export default function Game() {
     const es = createEngineSound(STATION_MOVING_SOUND);
     engineSound.current = es;
     // The browser lets sound start only after a click or a key.
-    const wake = () => es.resume();
-    window.addEventListener("pointerdown", wake);
-    window.addEventListener("keydown", wake);
+    const wake = () => {
+      es.resume();
+      wakeClips();
+    };
+    const kinds = ["pointerdown", "touchend", "click", "keydown"];
+    kinds.forEach((k) => window.addEventListener(k, wake));
     return () => {
-      window.removeEventListener("pointerdown", wake);
-      window.removeEventListener("keydown", wake);
+      kinds.forEach((k) => window.removeEventListener(k, wake));
       es.stop();
     };
   }, []);
@@ -507,7 +510,7 @@ export default function Game() {
     onSound: () => {
       const el = extraWhistleRef.current;
       if (!el || !soundOn || paused) return;
-      el.volume = 0.9;
+      setLoudness(el, 0.9);
       restartClip(el, 1);
     }
   });
@@ -530,7 +533,7 @@ export default function Game() {
       el.pause();
       return;
     }
-    el.volume = Math.min(1, extraLoud);
+    setLoudness(el, extraLoud);
     if (el.paused) el.play().catch(() => {});
   }, [extraLoud]);
   // The Rutland's through freights going by on the main at Leicester Junction.
@@ -983,6 +986,8 @@ export default function Game() {
   // In the 3D view A walks the cameras; the view listens for the word.
   const nextCamera = () => window.dispatchEvent(new CustomEvent("pad-camera"));
 
+  useStayAwake(signedIn, () => setPaused(true));
+
   const gamepad = useGamepad({
     active: signedIn,
     view,
@@ -1008,12 +1013,12 @@ export default function Game() {
   });
 
   return (
-    <div className="dark flex h-[100dvh] w-full flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+    <div className="cab-stage dark flex h-[100dvh] w-full flex-col overflow-hidden bg-neutral-950 text-neutral-100">
       {!signedIn && <OpeningFlow onEnter={enterRun} />}
 
       <header className="flex shrink-0 items-center justify-between gap-3 px-3 py-2">
         <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="rounded-full">
+          <Button asChild variant="ghost" size="icon" className="rounded-full tablet:h-11 tablet:w-11">
             <Link to="/stations" aria-label="Back to stations"><ArrowLeft className="h-4 w-4" /></Link>
           </Button>
           <div>
@@ -1053,7 +1058,7 @@ export default function Game() {
       </header>
 
       <div className="flex min-h-0 flex-1 gap-2 px-3 pb-3">
-        <div className="w-40 shrink-0 xl:w-48">
+        <div className="w-40 shrink-0 tablet:w-44 xl:w-48">
           <EngineerConsole
             throttle={throttle}
             setThrottle={setThrottle}
@@ -1111,7 +1116,7 @@ export default function Game() {
           )}
         </div>
 
-        <div className="w-28 shrink-0 xl:w-36">
+        <div className="w-28 shrink-0 tablet:w-32 xl:w-36">
           <ViewControls
             view={view}
             setView={changeView}

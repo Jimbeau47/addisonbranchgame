@@ -15,7 +15,7 @@ export default function MapZoomButtons({ maxZoom = 19 }) {
   }, []);
 
   const button =
-    "flex h-9 w-9 items-center justify-center text-amber-200 transition-colors hover:bg-neutral-800 disabled:text-neutral-600";
+    "flex h-9 w-9 tablet:h-12 tablet:w-12 items-center justify-center text-amber-200 transition-colors hover:bg-neutral-800 disabled:text-neutral-600";
 
   return (
     <div

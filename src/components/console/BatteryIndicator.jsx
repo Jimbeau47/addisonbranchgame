@@ -1,11 +1,14 @@
 import React from "react";
 import { Battery, BatteryCharging, BatteryLow, BatteryMedium, BatteryFull } from "lucide-react";
+import { TABLET } from "@/lib/device";
 import useDeviceBattery from "@/hooks/useDeviceBattery";
 
 // Charge left in the machine the crew is running the cab from, set just above the
 // pad legend so the whole of the input side of the console reads in one place.
 export default function BatteryIndicator() {
   const { level, charging, supported } = useDeviceBattery();
+  // a tablet shows its own charge at the top of the screen
+  if (TABLET && !supported) return null;
   const percent = supported && level != null ? Math.round(level * 100) : null;
 
   const Icon = !supported

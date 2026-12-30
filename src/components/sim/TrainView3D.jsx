@@ -8,6 +8,7 @@ import { gradient } from "@/lib/three3d/toonKit";
 import { PAINTERLY, WINTER, SUN_AT, HAZE, HAZE_REACH, realize, skyDome, snowfall, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
 import { LOCO } from "@/data/cars";
+import { TABLET } from "@/lib/device";
 
 // The train in 3D, drawn like a hand-inked cartoon: the real line under it, its
 // sidings and switches, the stations and the country round them. The camera
@@ -88,7 +89,11 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     const host = hostRef.current;
     if (!host) return undefined;
     const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    // A tablet draws a little less finely, and less finely again if it falls
+    // behind (see keepPace).
+    const FINE = TABLET ? [1.5, 1.25, 1, 0.8] : [2];
+    let fine = 0;
+    renderer.setPixelRatio(Math.min(FINE[0], window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     if (PAINTERLY) setupRenderer(renderer);
@@ -187,7 +192,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     const knobMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: gradient() });
     const knobLive = new THREE.MeshToonMaterial({ color: 0xfff1a8, gradientMap: gradient(), emissive: 0x6b4a00 });
     const knobInk = new THREE.MeshBasicMaterial({ color: 0x1b1714, side: THREE.BackSide });
-    const gripGeo = new THREE.SphereGeometry(2.4, 8, 6);
+    const gripGeo = new THREE.SphereGeometry(TABLET ? 3.4 : 2.4, 8, 6);
     const gripMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     const knobs = [];
     const knobGroup = new THREE.Group();
@@ -284,21 +289,21 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         const lined = (live.current.turnouts[h.id] || "main") === "main";
         // A spur's switch is named for its track: "<track>-switch".
         const side = h.id.endsWith("-switch") ? "spur" : "siding";
-        return `Switch lined for the ${lined ? "main" : side} · click to line it for the ${lined ? side : "main"}`;
+        return `Switch lined for the ${lined ? "main" : side} · ${TABLET ? "tap" : "click"} to line it for the ${lined ? side : "main"}`;
       }
       const name = (id) => {
         const u = (live.current.near || []).find((x) => x.id === id);
         if (u && u.type === "loco") return `engine ${u.number || LOCO.number || 145}`;
         return u && u.number ? String(u.number) : id;
       };
-      return `Coupler ${name(h.pair[0])} · ${name(h.pair[1])} · click to cut here`;
+      return `Coupler ${name(h.pair[0])} · ${name(h.pair[1])} · ${TABLET ? "tap" : "click"} to cut here`;
     };
     let downAt = null;
     const onDown = (ev) => {
       downAt = { x: ev.clientX, y: ev.clientY };
     };
     const onUp = (ev) => {
-      if (!downAt || Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 5) return;
+      if (!downAt || Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > (TABLET ? 12 : 5)) return;
       downAt = null;
       const h = pick(ev);
       if (!h) return;
@@ -420,7 +425,34 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     ro.observe(host);
     resize();
 
+    // Two slow stretches running, of two seconds each, and the picture is drawn a
+    // step less finely, so the train keeps moving smoothly.
+    let frames = 0;
+    let since = performance.now() + 5000; // not while the line is being laid
+    let slow = 0;
+    const keepPace = (t) => {
+      if (!TABLET || t < since) return;
+      frames += 1;
+      const took = t - since;
+      if (took < 2000) return;
+      slow = took < 4000 && (frames * 1000) / took < 26 ? slow + 1 : 0;
+      frames = 0;
+      since = t;
+      if (slow < 2 || fine >= FINE.length - 1) return;
+      slow = 0;
+      fine += 1;
+      renderer.setPixelRatio(Math.min(FINE[fine], window.devicePixelRatio || 1));
+    };
+    let turn = 0;
+
     const loop = (t) => {
+      keepPace(t);
+      // the shadows are cast afresh every other frame on a tablet
+      if (TABLET) {
+        turn += 1;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = turn % 2 === 1;
+      }
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t;
       const { units: list, near, throttle: thr, mph: v, turnouts: tos, mode: want, broken: brokenSet, couplerKey: picked } = live.current;
@@ -679,6 +711,8 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       });
       scene.remove(line.root);
       renderer.dispose();
+      // a tablet has little memory to spare for a view no longer shown
+      if (TABLET) renderer.forceContextLoss();
       if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
     };
   }, []);
@@ -687,7 +721,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     <>
       <div ref={hostRef} className="absolute inset-0" aria-label="3D view of the train" />
       {hint && (
-        <div className="pointer-events-none absolute bottom-12 left-3 z-10 rounded-md bg-neutral-950/85 px-2.5 py-1 text-[16px] font-semibold text-amber-200 ring-1 ring-amber-500/40">
+        <div className="pointer-events-none absolute bottom-12 tablet:bottom-[4.25rem] left-3 z-10 rounded-md bg-neutral-950/85 px-2.5 py-1 text-[16px] font-semibold text-amber-200 ring-1 ring-amber-500/40">
           {hint}
         </div>
       )}
@@ -698,7 +732,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             type="button"
             onClick={() => setMode((m) => (c.back && m === c.id ? c.back : c.id))}
             aria-pressed={mode === c.id || mode === c.back}
-            className={`rounded-md px-2.5 py-1 text-[16px] font-semibold ring-1 ${
+            className={`rounded-md px-2.5 py-1 tablet:min-h-[44px] tablet:px-3.5 text-[16px] font-semibold ring-1 ${
               mode === c.id || (c.back && mode === c.back)
                 ? "bg-amber-400 text-neutral-950 ring-amber-300"
                 : "bg-neutral-950/80 text-amber-200 ring-amber-500/40 hover:bg-neutral-900"

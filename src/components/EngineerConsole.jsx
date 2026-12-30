@@ -4,6 +4,7 @@ import { Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import KeyLegend from "@/components/console/KeyLegend";
 import GamepadStatus from "@/components/console/GamepadStatus";
+import { TABLET } from "@/lib/device";
 import BatteryIndicator from "@/components/console/BatteryIndicator";
 
 const REVERSER = [
@@ -25,13 +26,13 @@ function Lever({ label, value, onChange, tone }) {
         max={100}
         step={5}
         aria-label={label}
-        className="relative flex h-40 w-full touch-none select-none flex-col items-center sm:h-48"
+        className="relative flex h-40 w-full touch-none select-none flex-col items-center sm:h-48 tablet:h-auto tablet:min-h-0 tablet:flex-1"
       >
-        <SliderPrimitive.Track className="relative w-3 grow overflow-hidden rounded-full bg-neutral-800 ring-1 ring-black/60">
+        <SliderPrimitive.Track className="relative w-3 tablet:w-4 grow overflow-hidden rounded-full bg-neutral-800 ring-1 ring-black/60">
           <SliderPrimitive.Range className={`absolute w-full ${tone.range}`} />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
-          className={`block h-7 w-11 cursor-grab rounded-md border-2 shadow-lg active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${tone.thumb}`}
+          className={`block h-7 w-11 tablet:h-11 tablet:w-[4.25rem] cursor-grab rounded-md border-2 shadow-lg active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${tone.thumb}`}
         />
       </SliderPrimitive.Root>
     </div>
@@ -45,14 +46,14 @@ export default function EngineerConsole({ throttle, setThrottle, reverser, setRe
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-2 shadow-xl">
       <div className="text-[14px] font-semibold uppercase tracking-widest text-amber-300/90">Cab Controls</div>
-      <div className="flex gap-1">
+      <div className="flex gap-1 tablet:min-h-[13rem] tablet:max-h-[30rem] tablet:flex-1">
         <Lever label="Throttle" value={throttle} onChange={setThrottle} tone={THROTTLE} />
         <Lever label="Brake" value={brake} onChange={setBrake} tone={BRAKE} />
       </div>
       {/* The whistle is always to hand: with the sound off it is still blown and
           still counts for the crossings, it just is not heard. */}
       <div className="grid gap-1.5">
-        <Button variant="outline" onClick={onWhistle} className="h-12 gap-2 text-lg font-semibold">
+        <Button variant="outline" onClick={onWhistle} className="h-12 tablet:h-16 gap-2 text-lg font-semibold">
           <Megaphone className="h-5 w-5" /> Whistle
         </Button>
       </div>
@@ -60,16 +61,16 @@ export default function EngineerConsole({ throttle, setThrottle, reverser, setRe
         <div className="text-[14px] uppercase tracking-widest text-neutral-300">Reverser</div>
         <div className="grid grid-cols-2 gap-1">
           {REVERSER.map((r) => (
-            <Button key={r.v} size="sm" variant={reverser === r.v ? "default" : "outline"} onClick={() => setReverser(r.v)} className="h-10 px-1 text-[16px]">{r.label}</Button>
+            <Button key={r.v} size="sm" variant={reverser === r.v ? "default" : "outline"} onClick={() => setReverser(r.v)} className="h-10 tablet:h-12 px-1 text-[16px]">{r.label}</Button>
           ))}
         </div>
-        <Button size="sm" variant={paused ? "default" : "outline"} onClick={() => setPaused((p) => !p)} className="h-10 w-full text-[16px]">
+        <Button size="sm" variant={paused ? "default" : "outline"} onClick={() => setPaused((p) => !p)} className="h-10 tablet:h-12 w-full text-[16px]">
           {paused ? "Paused" : "Pause"}
         </Button>
       </div>
       <BatteryIndicator />
       <GamepadStatus status={gamepad?.status} name={gamepad?.name} />
-      <KeyLegend />
+      {!TABLET && <KeyLegend />}
     </div>
   );
 }
