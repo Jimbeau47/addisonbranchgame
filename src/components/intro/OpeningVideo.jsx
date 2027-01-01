@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 import useGamepadNav from "@/hooks/useGamepadNav";
 
-// The site's own copy of the clip, with the caboose's coupler closed on the car
-// ahead (the first cut showed it open, at about eight seconds).
-const OPENING_VIDEO = "/video/railera-opening.mp4";
+// The site's own copy of the clip, with the combine kept close up to the caboose
+// (the first cut showed the caboose's coupler empty, at about eight seconds).
+// Give a changed clip a new name, so no browser plays the one it has kept.
+const OPENING_VIDEO = "/video/opening-coupled.mp4";
 
 // The branch's opening picture: the picture and its sound run once, full screen,
 // and the cab comes up the moment the last frame is through. Nothing starts by
