@@ -566,24 +566,25 @@ function coalHeap(p, x0, x1, halfZ, y0, rise, n) {
 // through everything else.
 export function underframe(g, len, trucksAt, kind = "freight") {
   const U = 0x25272a;
-  [1, -1].forEach((s) => box(g, len - 4, 0.9, 0.45, U, 0, 3.65, s * 0.75));
-  trucksAt.forEach((x) => box(g, 1.2, 0.7, 8.2, U, x, 3.6, 0));
-  [-0.22, 0.22].forEach((f) => box(g, 0.5, 0.6, 8.2, U, f * len, 3.7, 0, { ol: false }));
-  cyl(g, 0.55, 0.55, 1.6, 0x2a2c2e, 2.2, 2.95, -1.6, { axis: "x", t: 0.04 });
-  cyl(g, 0.75, 0.75, 3.2, 0x2a2c2e, -2.2, 2.95, -1.7, { axis: "x", t: 0.04 });
-  tube(g, [-len / 2 + 2, 3.2, 1.2], [len / 2 - 2, 3.2, 1.2], 0.06, 0x1d1d1d, { t: 0.03 });
+  [1, -1].forEach((s) => box(g, len - 4, 0.9, 0.45, U, 0, 3.15, s * 0.75));
+  trucksAt.forEach((x) => box(g, 1.2, 0.6, 8.2, U, x, 3.2, 0));
+  [-0.22, 0.22].forEach((f) => box(g, 0.5, 0.6, 8.2, U, f * len, 3.2, 0, { ol: false }));
+  cyl(g, 0.55, 0.55, 1.6, 0x2a2c2e, 2.2, 2.45, -1.6, { axis: "x", t: 0.04 });
+  cyl(g, 0.75, 0.75, 3.2, 0x2a2c2e, -2.2, 2.45, -1.7, { axis: "x", t: 0.04 });
+  tube(g, [-len / 2 + 2, 2.75, 1.2], [len / 2 - 2, 2.75, 1.2], 0.06, 0x1d1d1d, { t: 0.03 });
   trucksAt.forEach((x) => (kind === "pax" ? paxTruck(g, x) : kind === "six" ? paxTruck(g, x, 5.2, true) : truck(g, x)));
   coupler(g, len / 2 - 2, 1);
   coupler(g, -len / 2 + 2, -1);
 }
 
 // A car body is drawn in a frame of its own, set down so its sills sit close
-// over the trucks as a real car's do; the trucks and couplers keep to the rails.
-const DROP = 0.55;
-export function carBody() {
+// over the trucks as a real car's do, a little over 3 ft above the rail and just
+// clear of the wheels; the trucks and couplers keep to the rails.
+const DROP = 1.1;
+export function carBody(drop = DROP) {
   const root = new THREE.Group();
   const g = new THREE.Group();
-  g.position.y = -DROP;
+  g.position.y = -drop;
   root.add(g);
   return g;
 }
@@ -637,10 +638,10 @@ function buildBoxcar(spec, len) {
     grabs(g, -L / 2 + 0.9, [6, 7.3, 8.6, 9.9], s * 4.85, 1.0);
     const tz = s * 1.6;
     const q = L / 2 - 0.8;
-    tube(g, [-q, 3.75, tz], [-6, 2.5, tz], 0.08, 0x1d1d1d, { t: 0.03 });
-    tube(g, [-6, 2.5, tz], [6, 2.5, tz], 0.08, 0x1d1d1d, { t: 0.03 });
-    tube(g, [6, 2.5, tz], [q, 3.75, tz], 0.08, 0x1d1d1d, { t: 0.03 });
-    [-6, 6].forEach((x) => box(g, 0.3, 1.1, 0.3, 0x2a2a2a, x, 3.0, tz, { t: 0.04 }));
+    tube(g, [-q, 4.1, tz], [-6, 2.9, tz], 0.08, 0x1d1d1d, { t: 0.03 });
+    tube(g, [-6, 2.9, tz], [6, 2.9, tz], 0.08, 0x1d1d1d, { t: 0.03 });
+    tube(g, [6, 2.9, tz], [q, 4.1, tz], 0.08, 0x1d1d1d, { t: 0.03 });
+    [-6, 6].forEach((x) => box(g, 0.3, 1.1, 0.3, 0x2a2a2a, x, 3.4, tz, { t: 0.04 }));
   });
   sillSteps(g, L, 4.7);
   [1, -1].forEach((s) => box(g, L + 0.8, 0.3, 5.0, darker(C, 0.55), 0, 13.35, s * 2.3, { rx: -s * 0.12 }));
@@ -841,14 +842,16 @@ function buildCombine(spec, len) {
   const bag = B * 0.3;
   [1, -1].forEach((s) => {
     const z = s * 4.71;
-    for (let i = 0; i < 18; i++) {
-      const x = -B / 2 + 3.2 + (i * 0.8 + Math.floor(i / 2) * 0.9) * ((B - bag - 5) / 21);
-      if (x > B / 2 - bag - 1) break;
-      box(g, 0.75, 2.5, 0.08, 0xf0cf7a, x, 9.6, z, { t: 0.04 });
+    // eleven broad windows in a row over the passengers' end
+    for (let i = 0; i < 11; i++) {
+      const x = -B / 2 + 4.6 + i * 3.1;
+      box(g, 2.5, 3.3, 0.06, D, x, 9.7, z, { t: 0.04 });
+      box(g, 2.05, 2.85, 0.1, 0xf0cf7a, x, 9.7, z, { ol: false });
+      box(g, 2.05, 0.14, 0.13, D, x, 10.1, z, { ol: false });
     }
     box(g, 4.2, 6.4, 0.2, D, B / 2 - bag / 2, 8.4, z, { tex: grime });
     box(g, 1.0, 1.2, 0.08, 0x9fb5bd, B / 2 - 2, 10.8, z, { t: 0.04 });
-    for (let i = 0; i < 6; i++) box(g, 0.4, 0.6, 0.06, 0x9fb5bd, -B / 2 + 3.6 + i * 3.6, 13.9, s * 2.53, { ol: false });
+    for (let x = -B / 2 + 5; x < B / 2 - 4; x += 3.6) box(g, 1.2, 0.6, 0.06, 0x9fb5bd, x, 13.9, s * 2.53, { ol: false });
   });
   [-1, 1].forEach((e) => {
     const px = e * (B / 2 + 1.3);
@@ -856,7 +859,7 @@ function buildCombine(spec, len) {
     [1, -1].forEach((s) => {
       tube(g, [e * (B / 2 + 2.5), 4.8, s * 4.0], [e * (B / 2 + 2.5), 8.0, s * 4.0], 0.07, 0xb79a52, { t: 0.03 });
       tube(g, [e * B / 2, 8.0, s * 4.0], [e * (B / 2 + 2.5), 8.0, s * 4.0], 0.07, 0xb79a52, { t: 0.03 });
-      [3.9, 3.1].forEach((y) => box(g, 1.6, 0.12, 0.7, 0x2b2b2b, px, y, s * 3.9, { t: 0.04 }));
+      [3.9, 3.1, 2.3].forEach((y) => box(g, 1.6, 0.12, 0.7, 0x2b2b2b, px, y, s * 3.9, { t: 0.04 }));
     });
     box(g, 0.15, 6.4, 2.6, D, e * (B / 2 + 0.05), 8.4, 0, { t: 0.05 });
   });
@@ -866,7 +869,7 @@ function buildCombine(spec, len) {
   sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 18 }], 12, 1.1, { col: "#e6c86e" }), 12, 1.1, -B * 0.12, 11.65, 4.72);
   sides(g, paint([{ t: spec.number, size: 0.75, y: 0.54, sp: 6 }], 2.8, 1.1, { col: "#e6c86e" }), 2.8, 1.1, -B / 2 + 2.2, 6.6, 4.72);
   sides(g, paint([{ t: "BAGGAGE", size: 0.6, y: 0.52, sp: 6 }], 4, 0.8, { col: "#e6c86e" }), 4, 0.8, B / 2 - bag / 2, 12.0, 4.72);
-  underframe(g.parent, len, [-(B / 2 - 5), B / 2 - 5], "pax");
+  underframe(g.parent, len, [-(B / 2 - 7.5), B / 2 - 7.5], "pax");
   return bake(g.parent);
 }
 
@@ -875,15 +878,15 @@ function buildCaboose(spec, len) {
   const g = carBody();
   const C = hex(spec.color, 0xc9573d);
   const D = darker(C, 0.7);
-  const L = len - 5;
+  const L = len - 7; // the body; a platform at each end, then the coupler
   const ink = inkCol(spec.ink || (C > 0x999999 ? "#101010" : "#ffffff"));
   if (spec.number === "X116") return buildWorkCaboose(spec, len, C, "#efe5cb");
   box(g, L, 7.8, 8.4, C, 0, 8.3, 0, { tex: grime });
   const seams = [];
   for (let x = -L / 2 + 0.5; x < L / 2; x += 0.5) seams.push(x);
   grooves(g, seams, 7.6, 6.3, 4.21, darker(C, 0.82));
-  box(g, L + 0.6, 0.32, 9.2, 0x3a2a24, 0, 12.35, 0);
-  box(g, L - 1, 0.15, 1.5, 0x6b5038, 0, 12.6, 0, { t: 0.05 });
+  box(g, L + 4.6, 0.32, 9.2, 0x3a2a24, 0, 12.35, 0); // out over the platforms
+  box(g, L + 4, 0.15, 1.5, 0x6b5038, 0, 12.6, 0, { t: 0.05 });
   // The branch's own cabooses carry the cupola toward one end, and their number
   // on the side under the road's name.
   const own = { 45: L * 0.24, 28: -L * 0.24 }[spec.number];
@@ -906,7 +909,7 @@ function buildCaboose(spec, len) {
       box(g, 2.5, 0.35, 8.4, 0x3e3e3e, px, 4.6, 0, { t: 0.05 });
       tube(g, [e * (L / 2 + 2.4), 4.8, z * 0.98], [e * (L / 2 + 2.4), 7.7, z * 0.98], 0.07, 0xf0e9d8, { t: 0.03 });
       tube(g, [e * L / 2, 7.7, z * 0.98], [e * (L / 2 + 2.4), 7.7, z * 0.98], 0.07, 0xf0e9d8, { t: 0.03 });
-      [3.9, 3.1].forEach((y) => box(g, 1.6, 0.12, 0.7, 0x2b2b2b, px, y, s * 4.0, { t: 0.04 }));
+      [3.9, 3.1, 2.3].forEach((y) => box(g, 1.6, 0.12, 0.7, 0x2b2b2b, px, y, s * 4.0, { t: 0.04 }));
     });
   });
   [-1, 1].forEach((e) => {
@@ -915,7 +918,9 @@ function buildCaboose(spec, len) {
     tube(g, [ex, 6.2, -4.1], [ex, 6.2, 4.1], 0.06, 0xf0e9d8, { t: 0.03 });
     box(g, 0.15, 6.0, 2.6, D, e * (L / 2 + 0.05), 8.0, 0, { t: 0.05 });
     box(g, 0.12, 1.6, 1.2, 0x9fb5bd, e * (L / 2 + 0.12), 9.6, 0, { ol: false });
-    ladder(g, e * (L / 2 + 0.15), 4.8, 12.3, 2.9, 0.01);
+    // the roof ladder, at the platform's end
+    [2.3, 3.5].forEach((z) => tube(g, [ex, 4.8, z], [ex, 13.4, z], 0.06, 0x232323, { t: 0.02 }));
+    for (let y = 5.8; y < 13.4; y += 1.15) tube(g, [ex, y, 2.3], [ex, y, 3.5], 0.05, 0x232323, { t: 0.02 });
   });
   [1, -1].forEach((s) =>
     [-1, 1].forEach((e) => {
@@ -933,7 +938,7 @@ function buildCaboose(spec, len) {
   if (own == null) sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.2, 1.6, { col: ink }), 3.2, 1.6, 0.6, 14.2, 3.42);
   else sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55, sp: 8 }], 3.2, 1.5, { col: ink }), 3.2, 1.5, 0.2, 6.0, 4.23);
   if (spec.number === "28") sides(g, paint([{ t: "WATCH YOUR STEP", size: 0.62, y: 0.55, sp: 6 }], 7, 0.7, { col: ink }), 7, 0.7, 0.2, 4.98, 4.23);
-  underframe(g.parent, len, [-(L / 2 - 4), L / 2 - 4]);
+  underframe(g.parent, len, [-(L / 2 - 5), L / 2 - 5]);
   return bake(g.parent);
 }
 
@@ -944,7 +949,7 @@ function buildWorkCaboose(spec, len, C, ink) {
   const { grime, boards } = textures();
   const g = carBody();
   const L = len - 3;
-  const H = 11; // the house's length
+  const H = 15; // the house's length
   box(g, L, 0.6, 9.0, 0x2e2b28, 0, 4.7, 0, { tex: boards });
   box(g, H, 7.2, 8.2, C, 0.8, 8.6, 0, { tex: grime });
   const seams = [];
@@ -975,7 +980,7 @@ function buildWorkCaboose(spec, len, C, ink) {
   const letters = lettersFor(spec.road);
   sides(g, paint([{ t: letters, size: 0.72, y: 0.52, sp: 10 }], 6.6, 1.3, { col: ink }), 6.6, 1.3, 0.2, 10.4, 4.13);
   sides(g, paint([{ t: spec.number, size: 0.8, y: 0.55 }], 3.0, 1.3, { col: ink }), 3.0, 1.3, 0.2, 8.9, 4.13);
-  underframe(g.parent, len, [-(L / 2 - 4), L / 2 - 4]);
+  underframe(g.parent, len, [-(L / 2 - 6.5), L / 2 - 6.5]);
   return bake(g.parent);
 }
 
@@ -985,7 +990,7 @@ function buildWorkCaboose(spec, len, C, ink) {
 // engine end) with its two hooks hanging from the head. All in Rutland green.
 function buildCrane(spec, len) {
   const { grime, boards } = textures();
-  const g = carBody();
+  const g = carBody(0.8);
   const C = hex(spec.color, 0x3f5a45);
   const D = darker(C, 0.72);
   const L = len - 3;

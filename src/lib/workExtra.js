@@ -197,6 +197,10 @@ const ceilFive = (m) => Math.ceil(m / 5) * 5;
 // Engine 74, one to eight company gondolas and flats, the crane and the caboose.
 export function makeUpWorkTrain(rng = Math.random) {
   const middle = shuffle(WORK_CARS, rng).slice(0, 1 + Math.floor(rng() * 8));
+  // No longer than will stand on the shortest passing track it may be sent to.
+  const room = Math.min(...[...MEET_STATIONS, "larrabee"].map(sidingFt)) - FIT_FT;
+  const ends = trainFt([{ type: "loco" }, { type: "crane" }, { type: "caboose" }]);
+  while (middle.length > 1 && ends + trainFt(middle) > room) middle.pop();
   return [
     { id: "work-74", type: "loco", number: WORK_ENGINE.number, road: "Rutland", work: true },
     ...middle.map((c) => ({ id: `work-${c.number}`, type: c.type, number: c.number, road: c.road, color: c.color, work: true })),

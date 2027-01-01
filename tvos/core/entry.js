@@ -1,6 +1,7 @@
 // The game's own rules, bundled for the Apple TV app. The tvOS app runs this
 // file in JavaScriptCore and draws the result with SceneKit: the physics, the
 // switches and the route are exactly the web game's, imported from src/.
+import { unitLen } from "@/lib/consistUnits";
 import { stepSim } from "@/lib/trainSim";
 import { nextTurnout, passage } from "@/lib/switchLine";
 import { switchFouled } from "@/lib/switchFouling";
@@ -184,7 +185,7 @@ function planWork() {
   book = [];
   orderDate = tripDate(testRng || Math.random);
   setBack = false;
-  work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random, flyer: yard.flyer, farm: yard.farmKind });
+  work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + unitLen("loco"), cars: yard.cars, rng: testRng || Math.random, flyer: yard.flyer, farm: yard.farmKind });
   // A run with neither a work extra nor a hold order has no orders at all.
   if (!work.extra && !work.orders.length) work = null;
 }
@@ -437,7 +438,7 @@ function watchOrder(prev, mp) {
         pickedAtName: o.pickedAtName
       })
     );
-  work.observe({ prevMp: prev, mp, clock, train, all: yard.placed, mph: sim.v, regularFt: yard.consistFt() + 60, cars: yard.cars }).forEach((e) => {
+  work.observe({ prevMp: prev, mp, clock, train, all: yard.placed, mph: sim.v, regularFt: yard.consistFt() + unitLen("loco"), cars: yard.cars }).forEach((e) => {
     if (e.kind === "pickup") {
       file(e.order);
       openOrders = true;

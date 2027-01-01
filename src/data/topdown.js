@@ -1,22 +1,24 @@
 const IMG = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
 
 // Overhead views of every unit in the game's consist (front of each unit at the top),
-// with prototype lengths in feet for c. 1910 Rutland equipment.
+// with prototype lengths in feet over the couplers: a 40 ft box car is 44, a 30 ft
+// wooden caboose 36 with her platforms, the combine as long as her picture shows.
+// The engine and tender measure 60 off her photograph.
 export const TOPDOWN = {
   loco: { url: IMG + "5f2d465b8_generated_image.png", ft: 60 },
-  combine: { url: IMG + "478d6df28_generated_image.png", ft: 50 },
-  milk: { url: IMG + "73834eba5_generated_image.png", ft: 40 },
-  boxcar: { url: IMG + "0a061ddf8_generated_image.png", ft: 36 },
-  tank: { url: IMG + "18e9d042a_generated_image.png", ft: 32 },
-  hopper: { ft: 34 },
-  gondola: { ft: 36 },
-  flat: { ft: 40 },
+  combine: { url: IMG + "478d6df28_generated_image.png", ft: 68 },
+  milk: { url: IMG + "73834eba5_generated_image.png", ft: 44 },
+  boxcar: { url: IMG + "0a061ddf8_generated_image.png", ft: 44 },
+  tank: { url: IMG + "18e9d042a_generated_image.png", ft: 38 },
+  hopper: { ft: 36 },
+  gondola: { ft: 44 },
+  flat: { ft: 44 },
   crane: { ft: 44 },
   baggage: { ft: 68 },
   coach: { ft: 70 },
-  pullman: { ft: 74 },
-  observation: { ft: 74 },
-  caboose: { url: IMG + "a2cbbe4de_generated_image.png", ft: 26 }
+  pullman: { ft: 82 },
+  observation: { ft: 82 },
+  caboose: { url: IMG + "a2cbbe4de_generated_image.png", ft: 36 }
 };
 
 const LAT = 43.85;

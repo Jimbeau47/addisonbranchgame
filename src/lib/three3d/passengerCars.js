@@ -86,7 +86,7 @@ function vestibule(g, e, B2, C, depth = 3.2) {
     box(g, depth - 0.9, 6.9, 0.1, D, x, 8.3, z, { t: 0.04 });
     box(g, depth - 1.5, 2.6, 0.12, GLASS, x, 9.9, z + s * 0.03, { ol: false });
     box(g, 0.12, 3.4, 0.12, 0xc9b26a, x - e * (depth / 2 - 0.2), 7.4, z + s * 0.2, { ol: false });
-    [[3.9, 0], [2.9, 0.35], [1.95, 0.7]].forEach(([y, out]) => box(g, depth - 0.7, 0.14, 0.95, 0x2b2b2b, x, y, s * (HALF - 0.6 + out), { t: 0.04 }));
+    [[3.9, 0], [2.9, 0.35], [2.2, 0.7]].forEach(([y, out]) => box(g, depth - 0.7, 0.14, 0.95, 0x2b2b2b, x, y, s * (HALF - 0.6 + out), { t: 0.04 }));
     [1, -1].forEach((k) => box(g, 0.12, 2.5, 1.7, 0x25272a, x + k * (depth / 2 - 0.35), 3.2, s * (HALF - 0.35), { ol: false }));
   });
   const ex = e * (B2 + depth);
@@ -107,10 +107,10 @@ function gear(g, len, truss) {
   if (!truss) return;
   const a = len / 2 - 15;
   [3.4, 1.4, -1.4, -3.4].forEach((z) => {
-    tube(g, [-a, 4.1, z], [-a * 0.42, 2.3, z], 0.07, 0x1d1f20, { t: 0.02 });
-    tube(g, [-a * 0.42, 2.3, z], [a * 0.42, 2.3, z], 0.07, 0x1d1f20, { t: 0.02 });
-    tube(g, [a * 0.42, 2.3, z], [a, 4.1, z], 0.07, 0x1d1f20, { t: 0.02 });
-    [-1, 1].forEach((e) => tube(g, [e * a * 0.42, 2.3, z], [e * a * 0.42, 4.2, z], 0.1, 0x1d1f20, { t: 0.02 }));
+    tube(g, [-a, 4.1, z], [-a * 0.42, 2.75, z], 0.07, 0x1d1f20, { t: 0.02 });
+    tube(g, [-a * 0.42, 2.75, z], [a * 0.42, 2.75, z], 0.07, 0x1d1f20, { t: 0.02 });
+    tube(g, [a * 0.42, 2.75, z], [a, 4.1, z], 0.07, 0x1d1f20, { t: 0.02 });
+    [-1, 1].forEach((e) => tube(g, [e * a * 0.42, 2.75, z], [e * a * 0.42, 4.2, z], 0.1, 0x1d1f20, { t: 0.02 }));
   });
 }
 
@@ -246,7 +246,7 @@ export function buildObservation(spec, len) {
     [7.9, 5.1].forEach((y) => tube(g, [x0, y, z], [x1, y, z], 0.09, IRONC, { t: 0.02 }));
     range(x0 + 0.35, x1 - 0.2, 0.42).forEach((x) => box(g, 0.08, 2.8, 0.08, IRONC, x, 6.5, z, { ol: false }));
     range(x0 + 0.8, x1 - 0.4, 0.84).forEach((x) => torus(g, 0.3, 0.05, IRONC, x, 7.35, z));
-    [[3.9, 0], [2.9, 0.35], [1.95, 0.7]].forEach(([y, out]) => box(g, 2.1, 0.14, 0.95, 0x2b2b2b, rear - 1.3, y, s * (HALF - 0.6 + out), { t: 0.04 }));
+    [[3.9, 0], [2.9, 0.35], [2.2, 0.7]].forEach(([y, out]) => box(g, 2.1, 0.14, 0.95, 0x2b2b2b, rear - 1.3, y, s * (HALF - 0.6 + out), { t: 0.04 }));
     // the marker lamps on the back posts
     box(g, 0.55, 0.8, 0.55, 0x222222, x0 - 0.1, 10.6, s * (HALF + 0.2), { t: 0.04 });
     const red = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), new THREE.MeshBasicMaterial({ color: 0xff3b2a }));

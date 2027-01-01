@@ -25,7 +25,7 @@ function photoIcon(type, cut, lenPx, heading) {
 // lettered along the roof in whichever ink reads against that colour.
 function carIcon(unit, lenPx, heading) {
   const h = Math.round(lenPx);
-  const w = Math.max(4, Math.round(lenPx * 0.34));
+  const w = Math.max(4, Math.round(lenPx * 0.27));
   const deg = Math.round(heading);
   const color = unit.color || "#4e4a42";
   const ink = unit.ink || inkFor(color);

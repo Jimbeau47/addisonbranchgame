@@ -5,7 +5,7 @@ import { shade, inkFor } from "@/data/carRoster";
 import { MAIN_Y } from "@/data/stationSchematic";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
 
-const CAR_H = 12;
+const CAR_H = 10.5;
 const RISE = 3.4;
 
 // Every car on the plan is painted in its own livery — the engine and combine in

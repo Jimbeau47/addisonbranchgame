@@ -1,5 +1,41 @@
 var AB = (function(exports) {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+	// src/data/topdown.js
+	var IMG$2 = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
+	var TOPDOWN = {
+		loco: {
+			url: IMG$2 + "5f2d465b8_generated_image.png",
+			ft: 60
+		},
+		combine: {
+			url: IMG$2 + "478d6df28_generated_image.png",
+			ft: 68
+		},
+		milk: {
+			url: IMG$2 + "73834eba5_generated_image.png",
+			ft: 44
+		},
+		boxcar: {
+			url: IMG$2 + "0a061ddf8_generated_image.png",
+			ft: 44
+		},
+		tank: {
+			url: IMG$2 + "18e9d042a_generated_image.png",
+			ft: 38
+		},
+		hopper: { ft: 36 },
+		gondola: { ft: 44 },
+		flat: { ft: 44 },
+		crane: { ft: 44 },
+		baggage: { ft: 68 },
+		coach: { ft: 70 },
+		pullman: { ft: 82 },
+		observation: { ft: 82 },
+		caboose: {
+			url: IMG$2 + "a2cbbe4de_generated_image.png",
+			ft: 36
+		}
+	};
 	// src/data/historicalMaps.js
 	var HISTORICAL_MAPS = [{
 		name: "Brandon, VT 1904",
@@ -1459,7 +1495,7 @@ var AB = (function(exports) {
 		lading
 	}));
 	// src/data/branch.js
-	var IMG$2 = "https://base44.com";
+	var IMG$1 = "https://base44.com";
 	var STATION_RADIUS = .05;
 	var STATIONS = {
 		leicester: {
@@ -1467,42 +1503,42 @@ var AB = (function(exports) {
 			mp: STATION_COORDS.leicester.mp,
 			industry: "Rutland main line interchange",
 			interchange: true,
-			photo: IMG$2 + "ec5072002_generated_image.png",
+			photo: IMG$1 + "ec5072002_generated_image.png",
 			trackside: "depot"
 		},
 		whiting: {
 			name: "Whiting",
 			mp: STATION_COORDS.whiting.mp,
 			industry: "Whiting Creamery",
-			photo: IMG$2 + "c410cc96d_generated_image.png",
+			photo: IMG$1 + "c410cc96d_generated_image.png",
 			trackside: "depot"
 		},
 		shoreham: {
 			name: "Shoreham",
 			mp: STATION_COORDS.shoreham.mp,
 			industry: "Shoreham creamery",
-			photo: IMG$2 + "2f4c7b4cb_generated_image.png",
+			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
 			trackside: "depot"
 		},
 		orwell: {
 			name: "Orwell",
 			mp: STATION_COORDS.orwell.mp,
 			industry: "Orwell creamery",
-			photo: IMG$2 + "3298fdc53_generated_image.png",
+			photo: IMG$1 + "3298fdc53_generated_image.png",
 			trackside: "depot"
 		},
 		houghs: {
 			name: "Hough's Crossing",
 			mp: STATION_COORDS.houghs.mp,
 			industry: "Huff's Crossing Creamery",
-			photo: IMG$2 + "2f4c7b4cb_generated_image.png",
+			photo: IMG$1 + "2f4c7b4cb_generated_image.png",
 			trackside: "depot"
 		},
 		larrabee: {
 			name: "Larrabee's Point",
 			mp: STATION_COORDS.larrabee.mp,
 			industry: "Lake Champlain Fuels",
-			photo: IMG$2 + "2d01c80c0_generated_image.png",
+			photo: IMG$1 + "2d01c80c0_generated_image.png",
 			trackside: "lake"
 		},
 		ticonderoga: {
@@ -1510,7 +1546,7 @@ var AB = (function(exports) {
 			mp: STATION_COORDS.ticonderoga.mp,
 			industry: "D&H interchange",
 			interchange: true,
-			photo: IMG$2 + "ef4ad60c9_generated_image.png",
+			photo: IMG$1 + "ef4ad60c9_generated_image.png",
 			trackside: "lake"
 		}
 	};
@@ -2813,6 +2849,216 @@ var AB = (function(exports) {
 			s.v = 0;
 		} else s.v = 0;
 	}
+	var TOUCH_FT = 1.5;
+	var COUPLE_FT = TOUCH_FT;
+	var unitLen = (type) => TOPDOWN[type] ? TOPDOWN[type].ft : 40;
+	var cutUnit = (u, len, cut) => ({
+		...u,
+		len,
+		attached: false,
+		mp: cut.mp,
+		track: cut.track,
+		v: cut.v || 0,
+		pol: cut.pol || 1,
+		flying: !!cut.flying
+	});
+	function positionAlong(head, way, feet, turnouts) {
+		const stepDir = way || 1;
+		const s = {
+			track: trackKey(head.track),
+			mp: head.mp,
+			pol: stepDir,
+			v: 1
+		};
+		moveAlongRail(s, stepDir * feet / 5280, turnouts);
+		return {
+			track: s.track,
+			mp: s.mp,
+			pol: head.pol || 1,
+			away: s.pol,
+			flip: s.pol * stepDir
+		};
+	}
+	function cutAway(u, feet, turnouts) {
+		const away = u.away || 1;
+		const s = {
+			track: trackKey(u.track),
+			mp: u.mp,
+			pol: away,
+			v: 1
+		};
+		if (feet > 0) moveAlongRail(s, away * feet / 5280, turnouts);
+		return {
+			mp: s.mp,
+			track: s.track || "main"
+		};
+	}
+	function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnouts, standing = {} }) {
+		const locoIdx = Math.max(0, units.findIndex((u) => u.id === "loco"));
+		const loco = units[locoIdx];
+		if (!loco) return [];
+		const locoLen = unitLen(loco.type);
+		const fallback = {
+			track: head.track,
+			mp: head.mp,
+			pol: head.pol || 1
+		};
+		let need = locoLen + 1;
+		units.forEach((u) => {
+			need += unitLen(u.type) + 1;
+		});
+		extendPathBack(path, need + 120, turnouts);
+		const out = [{
+			...loco,
+			len: locoLen,
+			attached: true,
+			mp: head.mp,
+			track: head.track,
+			pol: head.pol || 1
+		}];
+		let back = locoLen / 2 + 1;
+		for (let i = locoIdx + 1; i < units.length; i++) {
+			const u = units[i];
+			const len = unitLen(u.type);
+			const cut = standing[u.id];
+			const centre = back + len / 2 + (slack[u.id] || 0);
+			back += len + 1;
+			if (cut) {
+				out.push(cutUnit(u, len, cut));
+				continue;
+			}
+			const pos = positionAlong(head, -(head.pol || 1), centre, turnouts) || fallback;
+			out.push({
+				...u,
+				len,
+				attached: true,
+				mp: pos.mp,
+				track: pos.track,
+				pol: pos.pol,
+				away: pos.away,
+				flip: pos.flip
+			});
+		}
+		let ahead = locoLen / 2 + 1;
+		const front = [];
+		for (let i = locoIdx - 1; i >= 0; i--) {
+			const u = units[i];
+			const len = unitLen(u.type);
+			const cut = standing[u.id];
+			const centre = ahead + len / 2 + (slack[u.id] || 0);
+			ahead += len + 1;
+			if (cut) {
+				front.unshift(cutUnit(u, len, cut));
+				continue;
+			}
+			const pos = positionAlong(head, head.pol || 1, centre, turnouts) || fallback;
+			front.unshift({
+				...u,
+				len,
+				attached: true,
+				mp: pos.mp,
+				track: pos.track,
+				pol: pos.pol,
+				away: pos.away,
+				flip: pos.flip
+			});
+		}
+		return [...front, ...out];
+	}
+	var pairKey = (a, b) => [a, b].sort().join("|");
+	function touching(a, b, broken) {
+		if (trackKey(a.track) !== trackKey(b.track)) return false;
+		if (broken && broken.has(pairKey(a.id, b.id))) return false;
+		return Math.abs(a.mp - b.mp) * 5280 - (a.len + b.len) / 2 <= TOUCH_FT;
+	}
+	function standingPiece(placed, id, broken = /* @__PURE__ */ new Set()) {
+		const start = placed.find((u) => u.id === id);
+		if (!start || start.attached) return [];
+		const string = [start];
+		let grew = true;
+		while (grew) {
+			grew = false;
+			for (const u of placed) {
+				if (u.attached || string.includes(u)) continue;
+				if (string.some((s) => touching(s, u, broken))) {
+					string.push(u);
+					grew = true;
+				}
+			}
+		}
+		return string;
+	}
+	function stringOrder(string, dir) {
+		return [...string].sort((a, b) => dir * a.mp - dir * b.mp).map((u) => u.id);
+	}
+	function consistReach(placed) {
+		const i = placed.findIndex((u) => u.id === "loco");
+		const loco = placed[i];
+		if (!loco) return null;
+		let ahead = loco.len / 2;
+		let behind = loco.len / 2;
+		for (let k = i - 1; k >= 0; k--) {
+			if (!placed[k].attached) break;
+			ahead += 1 + placed[k].len;
+		}
+		for (let k = i + 1; k < placed.length; k++) {
+			if (!placed[k].attached) break;
+			behind += 1 + placed[k].len;
+		}
+		return {
+			loco,
+			ahead,
+			behind
+		};
+	}
+	function contactsByDirection(placed, equipment, turnouts) {
+		const reach = consistReach(placed);
+		if (!reach) return [];
+		const { loco, ahead, behind } = reach;
+		const nose = loco.pol || 1;
+		const start = {
+			track: loco.track,
+			mp: loco.mp
+		};
+		const walks = [{
+			dir: nose,
+			end: "front",
+			extent: ahead,
+			segs: walkRoute(start, nose, turnouts, ahead + 10560)
+		}, {
+			dir: -nose,
+			end: "rear",
+			extent: behind,
+			segs: walkRoute(start, -nose, turnouts, behind + 10560)
+		}];
+		const out = [];
+		for (const w of walks) {
+			const walked = w.segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
+			if (walked < w.extent + 10560 - 1) out.push({
+				gap: Math.max(0, walked - w.extent),
+				unitId: null,
+				dir: w.dir,
+				end: w.end,
+				rail: true,
+				stop: w.segs.stoppedBy || "end"
+			});
+			let best = null;
+			for (const u of equipment) {
+				if (u.attached || u.id === loco.id) continue;
+				const d = distanceToUnit(w.segs, u);
+				if (d == null) continue;
+				const gap = Math.max(0, d - w.extent);
+				if (!best || gap < best.gap) best = {
+					gap,
+					unitId: u.id,
+					dir: w.dir,
+					end: w.end
+				};
+			}
+			if (best) out.push(best);
+		}
+		return out;
+	}
 	// src/lib/switchLine.js
 	var OFFSET_OF = Object.fromEntries(SIDE_TRACKS.map((t) => [t.id, t.offsetFt]));
 	var offsetOf = (trackId) => trackKey(trackId) == null ? 0 : OFFSET_OF[trackId] ?? 0;
@@ -4062,252 +4308,6 @@ var AB = (function(exports) {
 			};
 		}
 		return best;
-	}
-	// src/data/topdown.js
-	var IMG$1 = "https://media.base44.com/images/public/6ac060abe3cb2eea88489ae0/";
-	var TOPDOWN = {
-		loco: {
-			url: IMG$1 + "5f2d465b8_generated_image.png",
-			ft: 60
-		},
-		combine: {
-			url: IMG$1 + "478d6df28_generated_image.png",
-			ft: 50
-		},
-		milk: {
-			url: IMG$1 + "73834eba5_generated_image.png",
-			ft: 40
-		},
-		boxcar: {
-			url: IMG$1 + "0a061ddf8_generated_image.png",
-			ft: 36
-		},
-		tank: {
-			url: IMG$1 + "18e9d042a_generated_image.png",
-			ft: 32
-		},
-		hopper: { ft: 34 },
-		gondola: { ft: 36 },
-		flat: { ft: 40 },
-		crane: { ft: 44 },
-		baggage: { ft: 68 },
-		coach: { ft: 70 },
-		pullman: { ft: 74 },
-		observation: { ft: 74 },
-		caboose: {
-			url: IMG$1 + "a2cbbe4de_generated_image.png",
-			ft: 26
-		}
-	};
-	var TOUCH_FT = 1.5;
-	var COUPLE_FT = TOUCH_FT;
-	var unitLen = (type) => TOPDOWN[type] ? TOPDOWN[type].ft : 40;
-	var cutUnit = (u, len, cut) => ({
-		...u,
-		len,
-		attached: false,
-		mp: cut.mp,
-		track: cut.track,
-		v: cut.v || 0,
-		pol: cut.pol || 1,
-		flying: !!cut.flying
-	});
-	function positionAlong(head, way, feet, turnouts) {
-		const stepDir = way || 1;
-		const s = {
-			track: trackKey(head.track),
-			mp: head.mp,
-			pol: stepDir,
-			v: 1
-		};
-		moveAlongRail(s, stepDir * feet / 5280, turnouts);
-		return {
-			track: s.track,
-			mp: s.mp,
-			pol: head.pol || 1,
-			away: s.pol,
-			flip: s.pol * stepDir
-		};
-	}
-	function cutAway(u, feet, turnouts) {
-		const away = u.away || 1;
-		const s = {
-			track: trackKey(u.track),
-			mp: u.mp,
-			pol: away,
-			v: 1
-		};
-		if (feet > 0) moveAlongRail(s, away * feet / 5280, turnouts);
-		return {
-			mp: s.mp,
-			track: s.track || "main"
-		};
-	}
-	function placeUnits(units, { path = [], head, dir = 1, slack = {}, turnouts, standing = {} }) {
-		const locoIdx = Math.max(0, units.findIndex((u) => u.id === "loco"));
-		const loco = units[locoIdx];
-		if (!loco) return [];
-		const locoLen = unitLen(loco.type);
-		const fallback = {
-			track: head.track,
-			mp: head.mp,
-			pol: head.pol || 1
-		};
-		let need = locoLen + 1;
-		units.forEach((u) => {
-			need += unitLen(u.type) + 1;
-		});
-		extendPathBack(path, need + 120, turnouts);
-		const out = [{
-			...loco,
-			len: locoLen,
-			attached: true,
-			mp: head.mp,
-			track: head.track,
-			pol: head.pol || 1
-		}];
-		let back = locoLen / 2 + 1;
-		for (let i = locoIdx + 1; i < units.length; i++) {
-			const u = units[i];
-			const len = unitLen(u.type);
-			const cut = standing[u.id];
-			const centre = back + len / 2 + (slack[u.id] || 0);
-			back += len + 1;
-			if (cut) {
-				out.push(cutUnit(u, len, cut));
-				continue;
-			}
-			const pos = positionAlong(head, -(head.pol || 1), centre, turnouts) || fallback;
-			out.push({
-				...u,
-				len,
-				attached: true,
-				mp: pos.mp,
-				track: pos.track,
-				pol: pos.pol,
-				away: pos.away,
-				flip: pos.flip
-			});
-		}
-		let ahead = locoLen / 2 + 1;
-		const front = [];
-		for (let i = locoIdx - 1; i >= 0; i--) {
-			const u = units[i];
-			const len = unitLen(u.type);
-			const cut = standing[u.id];
-			const centre = ahead + len / 2 + (slack[u.id] || 0);
-			ahead += len + 1;
-			if (cut) {
-				front.unshift(cutUnit(u, len, cut));
-				continue;
-			}
-			const pos = positionAlong(head, head.pol || 1, centre, turnouts) || fallback;
-			front.unshift({
-				...u,
-				len,
-				attached: true,
-				mp: pos.mp,
-				track: pos.track,
-				pol: pos.pol,
-				away: pos.away,
-				flip: pos.flip
-			});
-		}
-		return [...front, ...out];
-	}
-	var pairKey = (a, b) => [a, b].sort().join("|");
-	function touching(a, b, broken) {
-		if (trackKey(a.track) !== trackKey(b.track)) return false;
-		if (broken && broken.has(pairKey(a.id, b.id))) return false;
-		return Math.abs(a.mp - b.mp) * 5280 - (a.len + b.len) / 2 <= TOUCH_FT;
-	}
-	function standingPiece(placed, id, broken = /* @__PURE__ */ new Set()) {
-		const start = placed.find((u) => u.id === id);
-		if (!start || start.attached) return [];
-		const string = [start];
-		let grew = true;
-		while (grew) {
-			grew = false;
-			for (const u of placed) {
-				if (u.attached || string.includes(u)) continue;
-				if (string.some((s) => touching(s, u, broken))) {
-					string.push(u);
-					grew = true;
-				}
-			}
-		}
-		return string;
-	}
-	function stringOrder(string, dir) {
-		return [...string].sort((a, b) => dir * a.mp - dir * b.mp).map((u) => u.id);
-	}
-	function consistReach(placed) {
-		const i = placed.findIndex((u) => u.id === "loco");
-		const loco = placed[i];
-		if (!loco) return null;
-		let ahead = loco.len / 2;
-		let behind = loco.len / 2;
-		for (let k = i - 1; k >= 0; k--) {
-			if (!placed[k].attached) break;
-			ahead += 1 + placed[k].len;
-		}
-		for (let k = i + 1; k < placed.length; k++) {
-			if (!placed[k].attached) break;
-			behind += 1 + placed[k].len;
-		}
-		return {
-			loco,
-			ahead,
-			behind
-		};
-	}
-	function contactsByDirection(placed, equipment, turnouts) {
-		const reach = consistReach(placed);
-		if (!reach) return [];
-		const { loco, ahead, behind } = reach;
-		const nose = loco.pol || 1;
-		const start = {
-			track: loco.track,
-			mp: loco.mp
-		};
-		const walks = [{
-			dir: nose,
-			end: "front",
-			extent: ahead,
-			segs: walkRoute(start, nose, turnouts, ahead + 10560)
-		}, {
-			dir: -nose,
-			end: "rear",
-			extent: behind,
-			segs: walkRoute(start, -nose, turnouts, behind + 10560)
-		}];
-		const out = [];
-		for (const w of walks) {
-			const walked = w.segs.reduce((sum, seg) => Math.max(sum, seg.startFt + Math.abs(seg.toMp - seg.fromMp) * 5280), 0);
-			if (walked < w.extent + 10560 - 1) out.push({
-				gap: Math.max(0, walked - w.extent),
-				unitId: null,
-				dir: w.dir,
-				end: w.end,
-				rail: true,
-				stop: w.segs.stoppedBy || "end"
-			});
-			let best = null;
-			for (const u of equipment) {
-				if (u.attached || u.id === loco.id) continue;
-				const d = distanceToUnit(w.segs, u);
-				if (d == null) continue;
-				const gap = Math.max(0, d - w.extent);
-				if (!best || gap < best.gap) best = {
-					gap,
-					unitId: u.id,
-					dir: w.dir,
-					end: w.end
-				};
-			}
-			if (best) out.push(best);
-		}
-		return out;
 	}
 	// src/lib/spotPlacement.js
 	var SPOT_FOR = {
@@ -7062,6 +7062,13 @@ var AB = (function(exports) {
 	var ceilFive = (m) => Math.ceil(m / 5) * 5;
 	function makeUpWorkTrain(rng = Math.random) {
 		const middle = shuffle(WORK_CARS, rng).slice(0, 1 + Math.floor(rng() * 8));
+		const room = Math.min(...[...MEET_STATIONS, "larrabee"].map(sidingFt)) - FIT_FT;
+		const ends = trainFt([
+			{ type: "loco" },
+			{ type: "crane" },
+			{ type: "caboose" }
+		]);
+		while (middle.length > 1 && ends + trainFt(middle) > room) middle.pop();
 		return [
 			{
 				id: "work-74",
@@ -8922,7 +8929,7 @@ var AB = (function(exports) {
 			leg,
 			now: clock,
 			regularMp: branchMpOf(sim.track, sim.mp),
-			regularFt: yard.consistFt() + 60,
+			regularFt: yard.consistFt() + unitLen("loco"),
 			cars: yard.cars,
 			rng: testRng || Math.random,
 			flyer: yard.flyer,
@@ -9214,7 +9221,7 @@ var AB = (function(exports) {
 			train,
 			all: yard.placed,
 			mph: sim.v,
-			regularFt: yard.consistFt() + 60,
+			regularFt: yard.consistFt() + unitLen("loco"),
 			cars: yard.cars
 		}).forEach((e) => {
 			if (e.kind === "pickup") {
