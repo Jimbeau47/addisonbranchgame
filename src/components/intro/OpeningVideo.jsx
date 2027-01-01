@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 import useGamepadNav from "@/hooks/useGamepadNav";
 
-const OPENING_VIDEO =
-  "https://base44.app/api/apps/6ac060abe3cb2eea88489ae0/files/mp/public/6ac060abe3cb2eea88489ae0/5497b1148_railera-opening.mp4";
+// The site's own copy of the clip, with the caboose's coupler closed on the car
+// ahead (the first cut showed it open, at about eight seconds).
+const OPENING_VIDEO = "/video/railera-opening.mp4";
 
 // The branch's opening picture: the picture and its sound run once, full screen,
 // and the cab comes up the moment the last frame is through. Nothing starts by
