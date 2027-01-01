@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.19";
-export const MANUAL_REVISED = "31 December 2026";
+export const MANUAL_RELEASE = "1.20";
+export const MANUAL_REVISED = "1 January 2027";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.20",
+    date: "1 January 2027",
+    note:
+      "More time for No. 457 westbound: Shoreham at 8:40, Orwell at 9:03, Hough's Crossing at 9:17 and Larrabee's Point at 9:30. Leicester Junction, Whiting and all of No. 458's times are as they were."
+  },
   {
     release: "1.19",
     date: "31 December 2026",
@@ -648,7 +654,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. On a night trip every time is 13 hours later: No. 457 leaves at 9:00 PM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +5, and a late one costs 10. Leaving without the combine having stood at the station costs 25."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:30 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. On a night trip every time is 13 hours later: No. 457 leaves at 9:00 PM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +5, and a late one costs 10. Leaving without the combine having stood at the station costs 25."
           },
           {
             t: "ul",

@@ -4681,7 +4681,7 @@ var AB = (function(exports) {
 					mark: "L"
 				},
 				north: {
-					time: 565,
+					time: 570,
 					mark: "A"
 				}
 			},
@@ -4695,7 +4695,7 @@ var AB = (function(exports) {
 					mark: "s"
 				},
 				north: {
-					time: 548,
+					time: 557,
 					mark: "s"
 				}
 			},
@@ -4709,7 +4709,7 @@ var AB = (function(exports) {
 					mark: "s"
 				},
 				north: {
-					time: 536,
+					time: 543,
 					mark: "s"
 				}
 			},
@@ -4723,7 +4723,7 @@ var AB = (function(exports) {
 					mark: "s"
 				},
 				north: {
-					time: 517,
+					time: 520,
 					mark: "s"
 				}
 			},

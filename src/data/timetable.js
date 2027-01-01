@@ -21,7 +21,7 @@ export const BRANCH_TIMETABLE = {
       miles: 0.0,
       office: null,
       south: { time: 565, mark: "L" },
-      north: { time: 565, mark: "A" }
+      north: { time: 570, mark: "A" }
     },
     {
       key: "houghs",
@@ -29,7 +29,7 @@ export const BRANCH_TIMETABLE = {
       miles: 3.4,
       office: null,
       south: { time: 580, mark: "s" },
-      north: { time: 548, mark: "s" }
+      north: { time: 557, mark: "s" }
     },
     {
       key: "orwell",
@@ -37,7 +37,7 @@ export const BRANCH_TIMETABLE = {
       miles: 5.2,
       office: "W",
       south: { time: 590, mark: "s" },
-      north: { time: 536, mark: "s" }
+      north: { time: 543, mark: "s" }
     },
     {
       key: "shoreham",
@@ -45,7 +45,7 @@ export const BRANCH_TIMETABLE = {
       miles: 7.4,
       office: null,
       south: { time: 612, mark: "s" },
-      north: { time: 517, mark: "s" }
+      north: { time: 520, mark: "s" }
     },
     {
       key: "whiting",
