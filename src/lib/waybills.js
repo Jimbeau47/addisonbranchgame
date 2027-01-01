@@ -1,4 +1,4 @@
-import { STATIONS } from "@/data/branch";
+import { STATIONS, END_OF_LINE } from "@/data/branch";
 import { CAR_TYPES } from "@/data/cars";
 import { season } from "@/lib/season";
 
@@ -67,6 +67,7 @@ export function workNote(car) {
   if (car.status === "waiting") return `Pick up · ${nameOf(car.origin)}, ${car.originIndustry || "station"}`;
   if (car.status === "standing") return `Cut out at ${nameOf(car.location)} · lift again`;
   if (car.status === "delivered") return null;
+  if (car.destIndustry === END_OF_LINE) return `Take through to the end of the line, ${nameOf(car.dest)}`;
   return `Set out · ${nameOf(car.dest)}, ${car.destIndustry || "station"}`;
 }
 

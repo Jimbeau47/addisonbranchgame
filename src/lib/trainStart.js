@@ -8,10 +8,11 @@
 // near it, T is left to that train, and No. 457 is made up on the wye instead:
 // its caboose just inside the south leg, clear of T, and its engine out on the
 // branch (`onWye`).
+import { END_OF_LINE_MP } from "@/data/branch";
 import { moveAlongRail } from "@/lib/trainSim";
 import { LJ_STATION_T_MP, JUNCTION_TRACK_BY_ID } from "@/data/junctionYard";
 
-export const TURN_MP = 13.49;
+export const TURN_MP = END_OF_LINE_MP;
 
 export function madeUpAt(leg, consistFt, turnouts, onWye = false) {
   if (leg === "east") {

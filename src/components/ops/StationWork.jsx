@@ -1,7 +1,7 @@
 import React from "react";
 import { Package } from "lucide-react";
 import { carName, stationWork } from "@/lib/waybills";
-import { STATIONS } from "@/data/branch";
+import { STATIONS, END_OF_LINE } from "@/data/branch";
 
 // The work the waybills call for at this station, as a note for the crew. It is
 // only a note: every car is moved by the engine, coupled up to be picked up and
@@ -23,7 +23,8 @@ export default function StationWork({ cars, atStation }) {
       ))}
       {spots.map((c) => (
         <div key={c.id} className="flex items-center gap-2 text-read text-neutral-200">
-          <Package className="h-6 w-6 shrink-0 text-emerald-300" /> Set out {carName(c)} at {c.destIndustry || st.industry}
+          <Package className="h-6 w-6 shrink-0 text-emerald-300" />{" "}
+          {c.destIndustry === END_OF_LINE ? `Take ${carName(c)} through to the end of the line` : `Set out ${carName(c)} at ${c.destIndustry || st.industry}`}
           {c.destMp != null && <span className="font-mono text-neutral-400">MP {c.destMp.toFixed(3)}</span>}
         </div>
       ))}

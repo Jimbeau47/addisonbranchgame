@@ -8,19 +8,18 @@ import {
   BRIDGE_SPEED_LIMIT,
   BRIDGE_OVER_POINTS,
   ON_TIME_POINTS,
-  LATE_STEP_POINTS,
-  LATE_MAX_POINTS,
+  LATE_POINTS,
+  NO_STOP_POINTS,
   DEPOT_POINTS,
-  SPOT_POINTS,
-  MARK_POINTS,
-  MARK_FT,
+  CAR_POINTS,
+  CUT_POINTS,
   FLYING_POINTS,
   PICKUP_POINTS,
   ORDER_KEPT_POINTS,
   UNDONE_POINTS,
-  INTERCHANGE_POINTS,
   ATTACHED_POINTS,
-  MISSPOT_POINTS,
+  MISSPOT_CAR_POINTS,
+  MISSPOT_CUT_POINTS,
   COUPLE_SPEED_LIMIT,
   SPEED_POINTS,
   HELD_POINTS,
@@ -78,6 +77,9 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   let offered;
   let lost;
   let tried;
+  // For each place cars are billed to, how many have been judged there and what
+  // has been offered for them.
+  let placed;
   let brokenOrders;
   let whistled;
   let missedWhistle;
@@ -125,6 +127,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     offered = 0;
     lost = false;
     tried = new Set();
+    placed = {};
     brokenOrders = new Set();
     whistled = false;
     missedWhistle = false;
@@ -147,14 +150,25 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
   // `kind` sorts the event for the trip's summary: arrive, whistle, yard, line,
   // bridge, couple, spot, pickup, order, undone, rule or other. `worth` is what
   // the thing judged would have earned done right.
-  function add(points, label, kind = "other", worth = Math.max(0, points)) {
+  // `cars` is how many cars the event speaks for, where it is more than one.
+  function add(points, label, kind = "other", worth = Math.max(0, points), cars = 1) {
     seq += 1;
     score += points;
     offered += worth;
     if (points < 0) lost = true;
-    const e = { id: seq, points, label, kind, mp: at.mp, clockMinutes: at.clockMinutes, total: score, offered };
+    const e = { id: seq, points, label, kind, mp: at.mp, clockMinutes: at.clockMinutes, total: score, offered, ...(cars > 1 ? { cars } : {}) };
     if (onEvent) onEvent(e);
     return e;
+  }
+
+  // What a faultless crew would have earned for `n` more cars billed to `place`:
+  // all the cars for one place could have been left there as one cut.
+  function placeWorth(place, n) {
+    const p = placed[place] || (placed[place] = { cars: 0, offered: 0 });
+    p.cars += n;
+    const worth = Math.max(0, (p.cars > 1 ? CUT_POINTS : CAR_POINTS) - p.offered);
+    p.offered += worth;
+    return worth;
   }
 
   // Something the crew does over and over: done right it is paid the first time
@@ -208,9 +222,8 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     const effective = clockMinutes < sched ? sched : Math.max(sched, clockMinutes - heldMinutes);
     const allowed = heldMinutes && clockMinutes - sched > ON_TIME_MINUTES ? ` (${heldMinutes} min held for orders allowed)` : "";
     const late = Math.round(effective - sched);
-    const cost = Math.min(LATE_MAX_POINTS, LATE_STEP_POINTS * Math.max(1, Math.floor((effective - sched) / 5)));
     if (effective - sched <= ON_TIME_MINUTES) add(ON_TIME_POINTS, `Arrived on time at ${nameOf(stationKey)}${allowed}`, "arrive");
-    else add(-cost, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive", ON_TIME_POINTS);
+    else add(-LATE_POINTS, `Late at ${nameOf(stationKey)}, ${late} min${allowed}`, "arrive", ON_TIME_POINTS);
   }
 
   // Leaving a station's yard, the whole train clear of it, without the combine
@@ -224,7 +237,7 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
     if (span && (legDirection === "east" ? mp > span.hi : mp < span.lo)) return;
     if (!key || arrived.has(key) || key === originOf(legDirection) || key === destinationOf(legDirection) || scheduledMinutes(key, legDirection) == null) return;
     arrived.add(key);
-    add(-LATE_MAX_POINTS, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", ON_TIME_POINTS + DEPOT_POINTS);
+    add(-NO_STOP_POINTS, `No stop at ${nameOf(key)}: the combine did not stand at the depot`, "arrive", ON_TIME_POINTS + DEPOT_POINTS);
   }
 
   // The most a limit was broken by on one stretch, and where, for its fine.
@@ -462,10 +475,15 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       });
     },
     // Waybilled cars lifted from the industries they were waiting at.
+    // One gone back for after the train had left the station (`late`) earns nothing.
     pickedUp(list = []) {
       list.forEach((c) => {
         if (tried.has(`pickup:${c.id}`)) return;
         tried.add(`pickup:${c.id}`);
+        if (c.late) {
+          offered += PICKUP_POINTS;
+          return;
+        }
         add(PICKUP_POINTS, `${c.car} picked up${c.industry ? ` at ${c.industry}` : ""}`, "pickup");
       });
     },
@@ -495,33 +513,33 @@ export function createScoreKeeper({ onEvent, now = () => Date.now() } = {}) {
       closed = true;
       // An eastbound trip ends only with the combine at the station.
       if (stationLast(legDirection)) arrive(destinationOf(legDirection), at.clockMinutes);
-      undone.forEach((u) => add(-UNDONE_POINTS, `${u.car} ${u.why}`, "undone", (u.onT ? INTERCHANGE_POINTS : SPOT_POINTS + MARK_POINTS) + (u.waiting ? PICKUP_POINTS : 0)));
+      undone.forEach((u) => add(-UNDONE_POINTS, `${u.car} ${u.why}`, "undone", placeWorth(u.place || u.car, 1) + (u.waiting ? PICKUP_POINTS : 0)));
       attached.forEach((u) => add(-ATTACHED_POINTS, `${u.car} still coupled to the train at the end of the trip`, "undone"));
       if (whistled && !missedWhistle) add(WHISTLE_BONUS, "Whistled for every crossing on the trip", "bonus");
       return { score, percent: percentOf(score, offered), perfect: !lost };
     },
-    // A car set out at its industry, right on the spot or off it.
     // A fine for a rule broken in the yard work: `kind` sorts it for the summary.
     fine(points, label, kind = "rule") {
       add(-Math.abs(points), label, kind);
     },
-    // `what` names the car and where it went: { car, industry, offFt, flying, cut,
-    // onT }, `onT` for a car spotted by its track and not by a milepost.
+    // A car, or a cut of them, set out: right on the spot or off it. `what` names
+    // the cars and where they went: { cars, place, industry, offFt, flying,
+    // delivered }, `delivered` for cars taken to an end of the branch.
     spotted(correct, what = {}) {
-      const car = what.car ? `${what.car} ` : "Car ";
-      const where = what.industry ? ` at ${what.industry}` : "";
-      const off = what.offFt != null && Number.isFinite(what.offFt) ? `, ${Math.round(what.offFt)} ft off` : "";
-      const how = what.flying ? " (flying switch)" : what.cut > 1 ? ` (cut of ${what.cut})` : "";
-      const worth = what.onT ? INTERCHANGE_POINTS : SPOT_POINTS + MARK_POINTS;
+      const cars = what.cars || [];
+      const n = Math.max(1, cars.length);
+      const who = n > 1 ? `Cut of ${n} (${cars.map((c) => c.number).join(", ")})` : cars[0]?.name || "Car";
+      const where = what.industry ? ` ${what.delivered && correct ? "to" : "at"} ${what.industry}` : "";
+      const off = !what.delivered && Number.isFinite(what.offFt) ? `, ${Math.round(what.offFt)} ft off` : "";
+      const how = what.flying ? " (flying switch)" : "";
+      const worth = placeWorth(what.place || what.industry, n);
       if (!correct) {
-        add(-MISSPOT_POINTS, `${car}misspotted${where}${off}${how}`, "spot", worth);
+        add(-(n > 1 ? MISSPOT_CUT_POINTS : MISSPOT_CAR_POINTS), `${who} misspotted${where}${off}${how}`, "spot", worth, n);
         return;
       }
-      // On the mark: within a few feet of the milepost itself.
-      const mark = !what.onT && Number.isFinite(what.offFt) && what.offFt <= MARK_FT;
-      const points = what.onT ? INTERCHANGE_POINTS : SPOT_POINTS + (mark ? MARK_POINTS : 0) + (what.flying ? FLYING_POINTS : 0);
       // A flying switch is a chance taken: its extra is over and above what is offered.
-      add(points, `${car}spotted${where}${mark ? ", on the mark" : what.onT ? "" : off}${how}`, "spot", worth);
+      const points = what.flying ? FLYING_POINTS : n > 1 ? CUT_POINTS : CAR_POINTS;
+      add(points, `${who} ${what.delivered ? "delivered" : "spotted"}${where}${off}${how}`, "spot", worth, n);
     },
     // The train was held this many minutes for the work extra.
     creditHeld(minutes) {
@@ -557,12 +575,17 @@ export function scoreSummary(history = []) {
     const n = count(kind, false);
     return y + n ? `${y} ${yes}${n ? `, ${n} ${no}` : ""}` : null;
   };
+  // Cars rather than events: a cut is one event for all its cars.
+  const carsSpotted = (good) =>
+    history.filter((e) => e.kind === "spot" && (good ? e.points > 0 : e.points < 0)).reduce((sum, e) => sum + (e.cars || 1), 0);
+  const right = carsSpotted(true);
+  const wrong = carsSpotted(false);
   const last = history[history.length - 1];
   // (cards kept from before the points were counted this way have no percentage)
   const percent = last ? percentOf(last.total, last.offered) : null;
   return [
     ["Of the points possible", percent == null ? null : `${percent}%`],
-    ["Cars spotted", part("spot", "right", "wrong")],
+    ["Cars spotted or delivered", right + wrong ? `${right} right${wrong ? `, ${wrong} wrong` : ""}` : null],
     ["Cars picked up", count("pickup", true) ? String(count("pickup", true)) : null],
     ["Arrivals", part("arrive", "on time", "late")],
     ["Train orders", part("order", "carried out", "broken")],

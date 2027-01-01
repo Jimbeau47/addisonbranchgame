@@ -136,6 +136,8 @@ final class Core {
     func rank(trips: [[String: Any]]) -> String {
         ab.invokeMethod("rank", withArguments: [trips])?.toString() ?? "Section Hand"
     }
+    /// The edition of the scoring rules the Top Scorers list goes by.
+    func rulesEdition() -> Int { Int(ab.invokeMethod("rulesEdition", withArguments: [])?.toInt32() ?? 0) }
     /// The waybills, one per car on this leg, in the order they will be worked.
     func waybills() -> [[String: Any]] {
         (ab.invokeMethod("waybills", withArguments: [])?.toArray() as? [[String: Any]]) ?? []

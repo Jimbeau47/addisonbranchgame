@@ -160,7 +160,7 @@ final class Paperwork: UIView {
     /// this Apple TV first, while the last points are still showing.
     func postLogbook(_ report: [String: Any]) {
         Logbook.post(score: report["score"] as? Int ?? 0, percent: (report["percent"] as? NSNumber)?.intValue, direction: report["dir"] as? String ?? "west",
-                     perfect: report["perfect"] as? Bool ?? false, card: report["card"] as? [String: Any])
+                     perfect: report["perfect"] as? Bool ?? false, rules: (report["rules"] as? NSNumber)?.intValue, card: report["card"] as? [String: Any])
     }
 
     func openLogbook(_ report: [String: Any]) {
@@ -321,7 +321,7 @@ final class Paperwork: UIView {
         add(s, "\nDate\tTime\tPosition\n", size: 22, bold: true, color: Paperwork.blue, space: 4, tabs: tabs)
         add(s, "\(f.string(from: Date()))\t\(position)\n", size: 26, space: 22, tabs: tabs)
         add(s, "Top Scorers\n", size: 24, bold: true, align: .center, space: 6)
-        let top = Logbook.top()
+        let top = Logbook.top(edition: core.rulesEdition())
         for (i, place) in ["1st.", "2nd.", "3rd."].enumerated() {
             let line = i < top.count ? "\(place)  \(top[i].name)   \(top[i].score) PT" : "\(place)  —"
             add(s, line + "\n", size: 24, align: .center, space: 4)
@@ -726,9 +726,10 @@ enum Logbook {
         append(["at": Date().timeIntervalSince1970, "name": name, "position": position])
     }
 
-    static func post(score: Int, percent: Int? = nil, direction: String, perfect: Bool = false, card: [String: Any]? = nil) {
+    static func post(score: Int, percent: Int? = nil, direction: String, perfect: Bool = false, rules: Int? = nil, card: [String: Any]? = nil) {
         var e: [String: Any] = ["at": Date().timeIntervalSince1970, "score": score, "direction": direction, "perfect": perfect]
         if let percent { e["percent"] = percent }
+        if let rules { e["rules"] = rules }
         if let crew { e["name"] = crew.name; e["position"] = crew.position }
         // The trip's scorecard is kept with its page, so it can be read again.
         if let card, let data = try? JSONSerialization.data(withJSONObject: card) { e["card"] = data }
@@ -782,11 +783,11 @@ enum Logbook {
     }
 
     /// The three best trips on the books. Only trips scored under the present
-    /// rules count, the ones that carry a percentage: older scores do not compare.
+    /// rules (`edition`) count, by the stamp on their page: older scores do not compare.
     /// The older pages stay in the logbook and still count toward rank.
-    static func top() -> [(name: String, score: Int)] {
+    static func top(edition: Int) -> [(name: String, score: Int)] {
         all().compactMap { e -> (String, Int)? in
-            guard let s = e["score"] as? Int, e["percent"] != nil else { return nil }
+            guard let s = e["score"] as? Int, e["rules"] as? Int == edition else { return nil }
             return ((e["name"] as? String) ?? "Crew member", s)
         }.sorted { $0.1 > $1.1 }.prefix(3).map { ($0.0, $0.1) }
     }

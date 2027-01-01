@@ -6,7 +6,7 @@ import { nextTurnout, passage } from "@/lib/switchLine";
 import { switchFouled } from "@/lib/switchFouling";
 import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
-import { INTERCHANGE, STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
+import { INTERCHANGE, END_OF_LINE, STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
 import { railPoint, tailEnd, tailLift } from "@/lib/three3d/railPoint";
@@ -17,7 +17,7 @@ import { rankForTrips } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
 import { CAR_TYPES } from "@/data/cars";
 import { createScoreKeeper, trainEnds, scoreSummary } from "@/lib/scoreKeeper";
-import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, STRUCK_POINTS, runOutFine } from "@/data/scoring";
+import { scheduledMinutes, START_SCORE, legName, legEnds, SWITCHING_FINE, STRUCK_POINTS, RULES_EDITION, runOutFine } from "@/data/scoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
 import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
@@ -344,8 +344,9 @@ export function step(dt, throttle, brake, reverser) {
   lastMp = branchMpOf(sim.track, sim.mp);
   if (prev != null && lastMp !== prev) travel = Math.sign(lastMp - prev);
   if (!trip && prev != null) {
-    if (leg === "west" && prev < TURN_MP && lastMp >= TURN_MP) finish();
-    else if (leg === "east") {
+    if (leg === "west") {
+      if ((prev < TURN_MP && lastMp >= TURN_MP) || yard.westboundDone(sim)) finish();
+    } else {
       const end = yard.eastboundDone(sim);
       if (end.done) finish();
       else if (end.why && end.why !== endHint) {
@@ -421,7 +422,7 @@ function putTrainAt(place) {
 
 // The train going by the hooks, and out of the meeting station: an order is
 // picked up off the first hook that holds one, and leaving the meeting station
-// against it costs 25 points and sets the train back where it should stand.
+// against it costs 20 points and sets the train back where it should stand.
 function watchOrder(prev, mp) {
   if (!work || prev == null || trip) return;
   const train = yard.placed.filter((u) => u.attached);
@@ -513,7 +514,7 @@ function finish() {
   yard.lookOver(yard.stationKey);
   const { score, percent, perfect } = keeper.finish({ undone: yard.unfinished(), attached: yard.leftAttached() });
   const ends = legEnds(leg);
-  trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score, percent, clock: formatClock(clock) };
+  trip = { dir: leg, legName: legName(leg), from: ends.from, to: ends.to, score, percent, rules: RULES_EDITION, clock: formatClock(clock) };
   // A perfect game: not one point lost on the whole trip.
   trip.perfect = perfect;
   trip.card = scorecard();
@@ -967,9 +968,13 @@ export function stationNote() {
       return `${verb} at ${short}${at}: ${list.map((c) => c.id).join(", ")}`;
     });
   };
+  const through = spots.some((c) => c.destIndustry === END_OF_LINE)
+    ? [`Take through to the end of the line: ${spots.filter((c) => c.destIndustry === END_OF_LINE).map((c) => c.id).join(", ")}`]
+    : [];
   const lines = [
-    ...group(spots, (c) => c.destIndustry || st.industry, (c) => c.destMp, "Set out"),
-    ...group(pulls, (c) => c.originIndustry || "the station", (c) => c.originMp, "Pick up")
+    ...group(spots.filter((c) => c.destIndustry !== END_OF_LINE), (c) => c.destIndustry || st.industry, (c) => c.destMp, "Set out"),
+    ...group(pulls, (c) => c.originIndustry || "the station", (c) => c.originMp, "Pick up"),
+    ...through
   ];
   // Each line names its own industry, so the heading is the station alone.
   return { station: st.name, industry: "", lines };
@@ -977,6 +982,9 @@ export function stationNote() {
 
 // The crew ladder posted at Leicester Junction: the position a crew member signs
 // in at, by how many pages of the logbook already carry their name.
+// The edition of the scoring rules the Top Scorers list goes by.
+export const rulesEdition = () => RULES_EDITION;
+
 // The rank earned by a crew member's finished trips, [{ score, perfect }].
 export function rank(trips) {
   return rankForTrips(Array.isArray(trips) ? trips : []);

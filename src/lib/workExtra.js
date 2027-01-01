@@ -29,7 +29,7 @@
 // The extra comes into the meeting station only once the regular has read the
 // order: until then it stands outside the station's yard limits. Once the order
 // is read it may come in onto its own track and wait there for the regular.
-import { STATIONS } from "@/data/branch";
+import { STATIONS, hasLpWork } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { YARD_LIMITS, YARD_LIMIT_SPANS, LAKE_END_MP, onCoveredBridge } from "@/data/branchLandmarks";
 import { TRACK_MIN_MP } from "@/data/routeCoords";
@@ -45,7 +45,7 @@ import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_L
 
 const FT = 5280;
 
-export const ORDER_PENALTY = -25;
+export const ORDER_PENALTY = -20;
 
 // How often a pass order waives the 20 mph the regular otherwise keeps on the
 // line behind the extra once it has gone by.
@@ -229,9 +229,7 @@ export function clearRoom(cars = [], strict = true) {
 // the extra is never sent up behind it to tie up there: it comes down from
 // Larrabee's Point instead and meets the regular on the way.
 export function planForCars(args, cars) {
-  const lpWork = (cars || []).some(
-    (c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || (c.status === "waiting" && c.location === "larrabee"))
-  );
+  const lpWork = hasLpWork(cars || []);
   // How long the regular will be when it comes to each station: less the cars set
   // out before it, and with those picked up on the way.
   const legDir = args.leg === "east" ? -1 : 1;

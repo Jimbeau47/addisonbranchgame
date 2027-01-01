@@ -9,10 +9,16 @@
 // dealer, oil in drums to the fuel dealer; the dealer sends coal on to the sheds. Feed comes in to the feed stores, merchandise
 // to the freight houses, lumber on flat cars; butter and the empties go back out.
 //
+// An empty need not go home: one unloaded at a station may be wanted at another
+// along the way, or be taken on to the end of the line at Larrabee's Point.
+//
 // Each move is [car type, shipper station, shipper, receiver station, receiver,
 // lading]. A westbound train lifts moves bound west (toward Larrabee's Point),
 // an eastbound train moves bound east.
 const LJ = "Leicester Junction interchange";
+// The end of the line past Larrabee's Point station: empties picked up along the
+// way on a westbound trip are taken there on the train, to be used from there.
+export const END_OF_LINE = "End of the line";
 
 export const TRAFFIC = [
   // Milk: loads out to the Rutland, empties back to the creameries.
@@ -69,5 +75,37 @@ export const TRAFFIC = [
   ["flat", "leicester", LJ, "shoreham", "Freight house", "Lumber"],
   ["flat", "leicester", LJ, "orwell", "Freight house", "Lumber"],
   ["flat", "whiting", "Freight house", "leicester", LJ, "Empty"],
-  ["flat", "shoreham", "Freight house", "leicester", LJ, "Empty"]
+  ["flat", "shoreham", "Freight house", "leicester", LJ, "Empty"],
+
+  // Empties from where they were unloaded to where they are wanted next, west:
+  // boxcars to the creameries for butter.
+  ["boxcar", "whiting", "Crosby Feed", "shoreham", "Shoreham creamery", "Empty"],
+  ["boxcar", "whiting", "Crosby Feed", "orwell", "Orwell creamery", "Empty"],
+  ["boxcar", "whiting", "Freight house", "orwell", "Orwell creamery", "Empty"],
+  ["boxcar", "whiting", "Freight house", "houghs", "Huff's Crossing Creamery", "Empty"],
+  ["boxcar", "shoreham", "Freight house", "orwell", "Orwell creamery", "Empty"],
+  ["boxcar", "shoreham", "Freight house", "larrabee", "Lakeshore creamery", "Empty"],
+  ["boxcar", "orwell", "Orwell Feed", "houghs", "Huff's Crossing Creamery", "Empty"],
+  ["boxcar", "orwell", "Freight house", "larrabee", "Lakeshore creamery", "Empty"],
+  // and east: boxcars to the creameries, gondolas to the freight houses for scrap.
+  ["boxcar", "larrabee", "Lake Champlain Fuels", "houghs", "Huff's Crossing Creamery", "Empty"],
+  ["boxcar", "larrabee", "Lake Champlain Fuels", "orwell", "Orwell creamery", "Empty"],
+  ["boxcar", "orwell", "Orwell Feed", "shoreham", "Shoreham creamery", "Empty"],
+  ["boxcar", "orwell", "Freight house", "whiting", "Whiting Creamery", "Empty"],
+  ["boxcar", "shoreham", "Freight house", "whiting", "Whiting Creamery", "Empty"],
+  ["gondola", "larrabee", "Lake Champlain Fuels", "whiting", "Freight house", "Empty"],
+  ["gondola", "houghs", "Coal shed", "orwell", "Freight house", "Empty"],
+  ["gondola", "houghs", "Coal shed", "whiting", "Freight house", "Empty"],
+
+  // Empties taken on to the end of the line.
+  ["boxcar", "whiting", "Crosby Feed", "larrabee", END_OF_LINE, "Empty"],
+  ["boxcar", "whiting", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["boxcar", "shoreham", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["boxcar", "orwell", "Orwell Feed", "larrabee", END_OF_LINE, "Empty"],
+  ["boxcar", "orwell", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["flat", "whiting", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["flat", "shoreham", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["flat", "orwell", "Freight house", "larrabee", END_OF_LINE, "Empty"],
+  ["hopper", "houghs", "Coal shed", "larrabee", END_OF_LINE, "Empty"],
+  ["gondola", "houghs", "Coal shed", "larrabee", END_OF_LINE, "Empty"]
 ].map(([type, from, shipper, to, receiver, lading]) => ({ type, from, shipper, to, receiver, lading }));

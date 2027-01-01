@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.18";
+export const MANUAL_RELEASE = "1.19";
 export const MANUAL_REVISED = "31 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.19",
+    date: "31 December 2026",
+    note:
+      "New points for the car work. A cut of two or more cars spotted at its industry, or delivered on the team track at Leicester Junction or at the end of the line at Larrabee's Point, earns 25 however many cars are in it; a single car earns 10, and a flying switch 30, now within 20 feet. A pickup earns 5, an arrival on time 5 and a train order carried out 10. A cut misspotted costs 25, a late arrival 10, a broken order 20 and a car left undone 20. Empties are billed from one station to another, and westbound to the end of the line. A car never picked up no longer keeps an eastbound trip from ending. The Top Scorers list begins again under the new points."
+  },
   {
     release: "1.18",
     date: "31 December 2026",
@@ -449,10 +455,10 @@ export const MANUAL_PARTS = [
             head: ["Car", "What it moves"],
             rows: [
               ["Milk car or milk tank car", "Milk from the creameries to the Leicester Junction interchange; empties back to the creameries"],
-              ["Boxcar", "Feed to Crosby Feed and Orwell Feed; merchandise to the freight houses; oil in drums to Lake Champlain Fuels; butter and empties out to Leicester Junction"],
-              ["Hopper", "Coal to the coal sheds and Lake Champlain Fuels, and from the fuel dealer to the coal sheds; empties back"],
-              ["Gondola", "Coal, as the hopper; scrap out to Leicester Junction"],
-              ["Flat car", "Lumber and farm machinery to the freight houses; empties back"]
+              ["Boxcar", "Feed to Crosby Feed and Orwell Feed; merchandise to the freight houses; oil in drums to Lake Champlain Fuels; butter and empties out to Leicester Junction; empties from one station to another, or to the end of the line at Larrabee's Point"],
+              ["Hopper", "Coal to the coal sheds and Lake Champlain Fuels, and from the fuel dealer to the coal sheds; empties back, or to the end of the line"],
+              ["Gondola", "Coal, as the hopper; scrap out to Leicester Junction; empties to the freight houses for scrap, or to the end of the line"],
+              ["Flat car", "Lumber and farm machinery to the freight houses; empties back, or to the end of the line"]
             ]
           },
           {
@@ -481,11 +487,11 @@ export const MANUAL_PARTS = [
             items: [
               "To pick up a car waiting here, line the switches and bring the train up to it at 5 mph or less. It couples on and is made onto that end of the train.",
               "To set out a car billed here, bring it to its industry, then cut it off at the coupler on the engine side of it. Every car beyond that coupler is left with it, so put the car on the end of the train first, or come back for the others with the engine.",
-              "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out, +25 if it stands within 20 feet of its industry's milepost, 10 more if it is within 5 feet, and −10 otherwise. An interchange car spotted on the team track at Leicester Junction earns 10. A waybilled car picked up earns 15 when it is coupled on. Until then you can couple back on and move it.",
+              "The work is judged when the train leaves the station, which is once the combine and caboose are both past the far yard limit: each car billed here and left standing here counts as set out. A single car within 20 feet of its industry's milepost earns 10, and a cut of two or more earns 25 however many cars are in it; off the mark, a car loses 10 and a cut 25. Cars delivered on the team track at Leicester Junction, or at the end of the line at Larrabee's Point, need no mark, and all those delivered at one end count as one cut. A waybilled car picked up before the train leaves that station's yard limits earns 5. Until then you can couple back on and move it.",
               "Switch with the combine and caboose left standing on the main: spotting a car while either is still on the engine's train costs 25 points, unless the car goes in by a flying switch. Cars left standing together with the combine and caboose are not taken as spotted.",
-              "At the end of the trip, every car whose work is not done (never picked up, still on the train, or left anywhere but its destination) costs 25 points.",
+              "At the end of the trip, every car whose work is not done (never picked up, still on the train, or left anywhere but its destination) costs 20 points.",
               "Several cars for the same industry left together are judged as one cut: they are all correctly spotted when the middle of the cut stands within 20 feet of the industry's milepost.",
-              "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 50 feet of its industry's milepost, and earns 15 points more than an ordinary spot.",
+              "A flying switch is allowed: cut a car loose while moving and throw the switch behind the engine, and the car rolls in on its own. It is correctly spotted if it comes to rest within 20 feet of its industry's milepost, and a car or a cut put there that way earns 30 points in place of the ordinary 10 or 25.",
               "Some spurs face the wrong way for the direction you arrive (Orwell, Hough's Crossing and Leicester Junction). The Station maps show them; the car has to be shoved in ahead of the engine.",
               "A car left at the wrong station is not delivered; it has to be picked up again.",
               "A car already standing at an industry that is not waybilled to move this game carries no waybill of yours: it stays put. The cars billed to that industry join it and make one cut with it, and they are correctly spotted when the middle of the whole cut stands within 20 feet of the industry's milepost (or when the standing car is still within 20 feet of it). Such a car may be found (the draw at the start of the trip decides) at the Leicester Junction coal shed, Orwell Feed, and the Hough's Crossing creamery and coal shed, which each have room to unload just one car: it is still being unloaded."
@@ -616,22 +622,22 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Two passenger trains also use the team track (T) at Leicester Junction, coming off the Rutland main at one end of the station and going back to it at the other. The Green Mountain Flyer has a baggage car, four to seven coaches, a Pullman and an observation car; it stops at the platform and goes on its way. The Farm Special has three coaches and an observation car, behind No. 91 with white flags. It comes from Rutland, runs out on the branch at 15 mph in the yards and 25 mph on the line, stops at the stations its order names, and goes home to Rutland at the end of its day. Keep clear of T while either is coming to the station or standing there. If one is there as a westbound trip begins, your train starts on the south leg of the wye. Eastbound, an order picked up at Whiting holds you on the wye until it is clear; standing on T ahead of it costs 25 points, and the train is set back on the wye."
+              "Two passenger trains also use the team track (T) at Leicester Junction, coming off the Rutland main at one end of the station and going back to it at the other. The Green Mountain Flyer has a baggage car, four to seven coaches, a Pullman and an observation car; it stops at the platform and goes on its way. The Farm Special has three coaches and an observation car, behind No. 91 with white flags. It comes from Rutland, runs out on the branch at 15 mph in the yards and 25 mph on the line, stops at the stations its order names, and goes home to Rutland at the end of its day. Keep clear of T while either is coming to the station or standing there. If one is there as a westbound trip begins, your train starts on the south leg of the wye. Eastbound, an order picked up at Whiting holds you on the wye until it is clear; standing on T ahead of it costs 20 points, and the train is set back on the wye."
           },
           {
             t: "ul",
             items: [
               "Orders are picked up off the hook as the engine passes a station where one is in effect, on the main, a siding or a spur, and the order book opens by itself to show it. An order cannot be read before it is picked up.",
-              "Now and then the dispatcher holds you at a station with a hold order: a section gang at work, cattle on the track, a passenger on the way. It hangs at that station and holds you until the time it names, or six real minutes from its reading, whichever comes first; then the dispatcher lets you go. Leaving before then costs 25 points and the train is set back at the station. The time held is allowed on your later arrivals.",
+              "Now and then the dispatcher holds you at a station with a hold order: a section gang at work, cattle on the track, a passenger on the way. It hangs at that station and holds you until the time it names, or six real minutes from its reading, whichever comes first; then the dispatcher lets you go. Leaving before then costs 20 points and the train is set back at the station. The time held is allowed on your later arrivals.",
               "Orders are fluid. If the meet can no longer be kept as ordered (you have gone by the meeting station without the order, cannot get there by the time named, or your train is too long for the track named), the dispatcher annuls it and hangs a new order at the next station ahead.",
               "Once the meet is made, the time you were held past the timetable is given to you as a run-late order, with your new time at every station still ahead. Arrivals are scored against those times.",
-              "A meet order or a hold order carried out without once being broken earns 25 points."
+              "A meet order or a hold order carried out without once being broken earns 10 points."
             ]
           },
           {
             t: "note",
             text:
-              "Be where the order puts you. If you are not, it costs 25 points and the train is moved to where the order says it must stand: wholly on the track named at the meeting station, short of the switch you leave by. You are out of place if you leave the station before the order releases you, or if, when the extra comes up to the meet, you are standing at the station anywhere but wholly on the track named. Still rolling in when the extra is already waiting is no breach: you have half a minute of the branch clock, once stopped, to be in place. The order comes before the waybills: spotting a car at the meeting station before the meet is complete costs 25 points, unless it goes in by a flying switch."
+              "Be where the order puts you. If you are not, it costs 20 points and the train is moved to where the order says it must stand: wholly on the track named at the meeting station, short of the switch you leave by. You are out of place if you leave the station before the order releases you, or if, when the extra comes up to the meet, you are standing at the station anywhere but wholly on the track named. Still rolling in when the extra is already waiting is no breach: you have half a minute of the branch clock, once stopped, to be in place. The order comes before the waybills: spotting a car at the meeting station before the meet is complete costs 25 points, unless it goes in by a flying switch."
           }
         ]
       },
@@ -642,7 +648,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. On a night trip every time is 13 hours later: No. 457 leaves at 9:00 PM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +15, and a late one costs 5 for every full five minutes, up to 25. Leaving without the combine having stood at the station costs 25."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. On a night trip every time is 13 hours later: No. 457 leaves at 9:00 PM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +5, and a late one costs 10. Leaving without the combine having stood at the station costs 25."
           },
           {
             t: "ul",
@@ -666,7 +672,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "A westbound trip is complete when the engine, combine and caboose go to the end of track at MP 13.49 at Larrabee's Point. Every car should have been set out by then: each freight car still coupled to the train there costs 10 points.",
+              "A westbound trip is complete when the engine, combine and caboose go to the end of track at MP 13.49 at Larrabee's Point. Empties billed to the end of the line go there on the train. Every other car should have been set out by then: each other freight car still coupled to the train there costs 10 points.",
               },
               {
                 t: "p",
@@ -686,7 +692,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores are posted beside the logbook for the branch to see. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top that gives the score as a percentage of the points possible on that trip; its Print or save button prints it or saves it as a PDF. Every finished trip's scorecard is kept under Past scorecards in the Documents list, newest first: on the website in that browser, on the Apple TV on that set. Pick a trip to read its card again, print it or save it."
+              "The score line on your page in the station logbook is filled in at the end of the run. The three highest scores under the present scoring rules are posted beside the logbook for the branch to see; older trips stay in the logbook and still count toward rank. The final scorecard lists every point event on one line, naming the station, car or industry, with a summary at the top that gives the score as a percentage of the points possible on that trip; its Print or save button prints it or saves it as a PDF. Every finished trip's scorecard is kept under Past scorecards in the Documents list, newest first: on the website in that browser, on the Apple TV on that set. Pick a trip to read its card again, print it or save it."
           }
         ]
       }

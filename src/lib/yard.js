@@ -8,7 +8,7 @@
 // Both games run these rules: the web game's train loop (src/hooks/useTrainSim.js)
 // and the Apple TV core (tvos/core/entry.js) each lay the yard out before the
 // engine moves and settle it after, every frame.
-import { initCars, STATIONS, nearestStation, INTERCHANGE } from "@/data/branch";
+import { initCars, STATIONS, nearestStation, INTERCHANGE, END_OF_LINE, END_OF_LINE_MP, hasLpWork } from "@/data/branch";
 import { pickCaboose } from "@/data/freightCars";
 import { stepCoast } from "@/lib/trainSim";
 import { trackKey } from "@/lib/routing";
@@ -36,14 +36,20 @@ import { drawPassenger, createFlyer } from "@/lib/passengerTrains";
 // How near the combine must stand to Leicester Junction station, on T, to end
 // the eastbound trip.
 const LJ_STATION_SPOT_FT = 60;
+// How near the end of track the foremost car must stand to end the westbound one.
+const END_REACH_FT = 60;
 import { carName } from "@/lib/waybills";
+
+// Where a car is billed to, and the name its scorecard line gives the place.
+const placeOf = (c) => `${c.dest}|${c.destIndustry}`;
+const industryName = (name) => (name === INTERCHANGE ? "the team track (T) at Leicester Junction" : name === END_OF_LINE ? "the end of the line" : name || null);
 
 const MOVING_MPH = 0.3;
 // Backed this far from a car it struck, the train is away from it.
 const CLEAR_OF_STRUCK_FT = 15;
 
 // `events` hears what happens: { kind: "couple", speed, closing, id, cars }
-// { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", id, correct },
+// { kind: "cut", underWay, where, station, at } { kind: "impact" } { kind: "setOut", ids, correct, what },
 // and a loose cut running out of rail: { kind: "runout", id, hit: { kind, mph } }.
 // { kind: "struck", id, car, by } is a car struck because it was left standing too
 // near the track the train (or, `by` its id, a loose car) was on.
@@ -58,6 +64,8 @@ export function createYard({ events = () => {} } = {}) {
   // Cars struck and not yet backed away from: each is charged once.
   const struck = new Set();
   const judged = new Set();
+  // The stations the train has left: a car there gone back for earns nothing.
+  const left = new Set();
   let approach = { v: 0, t: -1e9 };
   let now = 0;
   let lastStation = null;
@@ -83,14 +91,14 @@ export function createYard({ events = () => {} } = {}) {
     flyer = passenger === "flyer" ? createFlyer({ leg: direction }) : null;
     // A Farm Special may follow a westbound train up the branch only when that
     // train has no work at Larrabee's Point, where the Special ties up.
-    const lpWork = cars.some((c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || (c.status === "waiting" && c.location === "larrabee")));
-    farmKind = passenger !== "farm" ? null : Math.random() < 0.5 && !(direction === "west" && lpWork) ? "pass" : "meet";
+    farmKind = passenger !== "farm" ? null : Math.random() < 0.5 && !(direction === "west" && hasLpWork(cars)) ? "pass" : "meet";
     trainOrder = ["loco", ...cars.filter((c) => c.status === "onboard").map((c) => c.id), "combine", "caboose"];
     standing = {};
     broken = new Set();
     freshCut.clear();
     struck.clear();
     judged.clear();
+    left.clear();
     approach = { v: 0, t: -1e9 };
     lastStation = null;
     placed = [];
@@ -185,7 +193,7 @@ export function createYard({ events = () => {} } = {}) {
     // Cars lifted from the industries they were waiting at, billed to move this trip.
     const pickups = cars
       .filter((c) => picked.has(c.id) && c.status === "waiting" && !c.unloading && (!c.direction || c.direction === direction))
-      .map((c) => ({ id: c.id, car: carName(c), industry: c.originIndustry || null }));
+      .map((c) => ({ id: c.id, car: carName(c), industry: c.originIndustry || null, late: left.has(c.location) }));
     cars = cars.map((c) => (picked.has(c.id) ? { ...c, status: "onboard", location: null } : c));
     rev += 1;
     events({
@@ -278,16 +286,23 @@ export function createYard({ events = () => {} } = {}) {
   // The crew's work at a station is looked over as the train leaves it.
   function lookOver(key) {
     const found = judgeSetOuts(key, cars, placed);
-    const done = new Set(found.map((j) => j.id));
+    const done = new Set(found.flatMap((j) => j.ids));
     found.forEach((j) => {
-      if (judged.has(j.id)) return;
-      judged.add(j.id);
-      const c = cars.find((x) => x.id === j.id);
+      const fresh = j.ids.filter((id) => !judged.has(id)).map((id) => cars.find((c) => c.id === id));
+      if (!fresh.length) return;
+      fresh.forEach((c) => judged.add(c.id));
       events({
         kind: "setOut",
-        id: j.id,
+        ids: fresh.map((c) => c.id),
         correct: j.correct,
-        what: { car: c ? carName(c) : null, industry: c?.destIndustry || null, offFt: j.offFt, flying: j.flying, cut: j.cut, onT: !!j.onT }
+        what: {
+          cars: fresh.map((c) => ({ name: carName(c), number: c.number })),
+          place: placeOf(fresh[0]),
+          industry: industryName(fresh[0].destIndustry),
+          offFt: j.offFt,
+          flying: j.flying,
+          delivered: j.delivered
+        }
       });
     });
     if (done.size) {
@@ -309,7 +324,7 @@ export function createYard({ events = () => {} } = {}) {
         id: c.id,
         car: carName(c),
         waiting: c.status === "waiting",
-        onT: c.destIndustry === INTERCHANGE,
+        place: placeOf(c),
         why:
           c.status === "waiting"
             ? `never picked up at ${STATIONS[c.location]?.name || c.location}`
@@ -320,16 +335,30 @@ export function createYard({ events = () => {} } = {}) {
   }
 
   // The freight cars still coupled to the engine as the trip ends, other than
-  // those already counted as work left undone. Only the engine, the combine and
-  // the caboose should finish the trip.
+  // those already counted as work left undone, and the empties brought to the end
+  // of the line. Only the engine, the combine and the caboose, and those empties,
+  // should finish the trip.
   function leftAttached() {
     const undone = new Set(unfinished().map((u) => u.id));
     return placed
       .filter((u) => u.attached && !["loco", "combine", "caboose"].includes(u.id) && !undone.has(u.id))
-      .map((u) => {
-        const c = cars.find((x) => x.id === u.id);
+      .map((u) => [u, cars.find((x) => x.id === u.id)])
+      .filter(([, c]) => c?.destIndustry !== END_OF_LINE)
+      .map(([u, c]) => {
         return { id: u.id, car: c ? carName(c) : u.id };
       });
+  }
+
+  // The westbound trip ends as the engine reaches the end of the line. With cars
+  // ahead of it against the bumper the engine cannot, so the trip ends as they
+  // come to a stand there, the combine in with them.
+  function westboundDone(sim) {
+    if (direction !== "west" || Math.abs(sim.v || 0) > MOVING_MPH) return false;
+    const atEnd = (u) => (!u.track || u.track === "main") && u.mp > STATIONS.larrabee.mp;
+    const combine = placed.find((u) => u.id === "combine");
+    if (!combine || !combine.attached || !atEnd(combine)) return false;
+    const freight = placed.filter((u) => !["loco", "combine", "caboose"].includes(u.id) && atEnd(u));
+    return freight.some((u) => u.mp + u.len / 2 / 5280 >= END_OF_LINE_MP - END_REACH_FT / 5280);
   }
 
   // The eastbound trip ends with the combine standing on the team track (T) at
@@ -342,7 +371,14 @@ export function createYard({ events = () => {} } = {}) {
     const combine = placed.find((u) => u.id === "combine");
     const onT = (u) => u && u.track === "lj-t";
     if (!placed.some((u) => u.attached && onT(u))) return { done: false };
-    const forT = cars.filter((c) => c.direction === direction && c.destIndustry === INTERCHANGE);
+    // A car never picked up, or left somewhere along the line, is charged as work
+    // undone: it does not keep the trip from ending.
+    const forT = cars.filter(
+      (c) =>
+        c.direction === direction &&
+        c.destIndustry === INTERCHANGE &&
+        (c.status === "onboard" || (c.status === "standing" && c.location === "leicester"))
+    );
     const missing = forT.filter((c) => {
       const u = placed.find((p) => p.id === c.id);
       return !onT(u) || u.attached;
@@ -366,6 +402,7 @@ export function createYard({ events = () => {} } = {}) {
     unfinished,
     leftAttached,
     eastboundDone,
+    westboundDone,
     // The sim reads these each frame: where each end of the train is held.
     get limits() {
       return limits;
@@ -476,6 +513,7 @@ export function createYard({ events = () => {} } = {}) {
       // when the trip ends.
       if (lastStation && !(direction === "east" && lastStation === "leicester") && pastFarLimit(lastStation)) {
         lookOver(lastStation);
+        left.add(lastStation);
         lastStation = null;
       }
       return stationKey;

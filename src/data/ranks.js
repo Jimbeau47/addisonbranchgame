@@ -1,3 +1,5 @@
+import { RULES_EDITION } from "@/data/scoring";
+
 // Crew ladder posted in the Leicester Junction dispatch station. A new crew
 // member signs in as a section hand their first time and works up from there
 // on service credits, earned trip by trip:
@@ -31,10 +33,10 @@ export function rankForTrips(trips = []) {
 }
 
 // The best trips on the books, for the Top Scorers list. Only trips scored under
-// the present rules count, the ones that carry a percentage: older scores do not
+// the present rules count, by the edition stamped on them: older scores do not
 // compare. The older pages stay in the logbook and still count toward rank.
 export function topTrips(entries = [], count = 3) {
-  return entries.filter((e) => e.score != null && e.percent != null).sort((a, b) => b.score - a.score).slice(0, count);
+  return entries.filter((e) => e.score != null && e.rules === RULES_EDITION).sort((a, b) => b.score - a.score).slice(0, count);
 }
 
 // A crew member's finished trips from logbook pages: those with a score.

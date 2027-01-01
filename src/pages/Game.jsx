@@ -45,7 +45,7 @@ import { NIGHT, newSeason, WINTER, SNOWING, AUTUMN } from "@/lib/three3d/look";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
-import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, STRUCK_POINTS, runOutFine } from "@/data/scoring";
+import { SPOT_FT, scheduledMinutes, SWITCHING_FINE, STRUCK_POINTS, RULES_EDITION, runOutFine } from "@/data/scoring";
 import ScoreBadge from "@/components/scoring/ScoreBadge";
 import PointBurst from "@/components/scoring/PointBurst";
 import TripLogbookDialog from "@/components/scoring/TripLogbookDialog";
@@ -398,7 +398,7 @@ export default function Game() {
     lastMp.current = curr;
     if (!signedIn || tripReport || completedRunRef.current) return;
 
-    if (legDir === "west" && prev < TURN_MP && curr >= TURN_MP && telemetry.v >= 0) {
+    if (legDir === "west" && ((prev < TURN_MP && curr >= TURN_MP && telemetry.v >= 0) || yard.westboundDone(telemetry))) {
       completedRunRef.current = true;
       setThrottle(0);
       completeLeg("west");
@@ -736,7 +736,7 @@ export default function Game() {
       const raw = localStorage.getItem("addison_branch_logbook");
       const list = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) {
-        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, percent, direction: dir, perfect });
+        list.push({ name: crewName || "Crew member", played_at: at.toISOString(), position: crewPosition, score: final, percent, direction: dir, perfect, rules: RULES_EDITION });
         localStorage.setItem("addison_branch_logbook", JSON.stringify(list));
       }
     } catch {}

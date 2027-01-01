@@ -4,17 +4,15 @@
 // is the work looked over — every car of that station's waybills left standing
 // there is set out and judged by where it actually stands, so until then the
 // crew may couple back on and move a car without it counting against them.
-import { SPOT_FT, FLYING_SPOT_FT } from "@/data/scoring";
+import { SPOT_FT } from "@/data/scoring";
 import { industryMp } from "@/lib/spotPlacement";
-import { INTERCHANGE } from "@/data/branch";
+import { INTERCHANGE, END_OF_LINE, STATIONS } from "@/data/branch";
 
-// Cars for the Rutland interchange are spotted anywhere on the team track (T),
-// not judged by a milepost.
-const ON_T = "lj-t";
-function judgedByTrack(c) {
-  if (c.destIndustry === INTERCHANGE) return (u) => u.track === ON_T;
-  return null;
-}
+// Cars taken to an end of the branch are delivered, not judged by a milepost:
+// anywhere on the team track (T) at Leicester Junction, or on the main line past
+// the station at Larrabee's Point, still on the train or left standing there.
+const onMain = (u) => !u.track || u.track === "main";
+const atEndOfLine = (u) => onMain(u) && u.mp > STATIONS.larrabee.mp;
 
 const AT_REST_FPS = 0.3;
 
@@ -22,21 +20,29 @@ const AT_REST_FPS = 0.3;
 //
 // `cars` are the waybills; `units` are the equipment on the rails, each with its
 // milepost, whether it is coupled to the engine (`attached`) and its speed (`v`).
-// Returns one entry per car judged: { id, correct, offFt }.
+// Returns one entry for each car or cut judged: { ids, correct, offFt, flying,
+// delivered }, a cut being the cars left together for one industry, and all the
+// cars delivered at an end of the branch being one.
 export function judgeSetOuts(stationKey, cars, units) {
   if (!stationKey) return [];
   const byId = new Map(units.map((u) => [u.id, u]));
   // The cars left at rest here, each with the spot its bill calls for.
   const left = [];
-  const byTrackOut = [];
+  const out = [];
+  const brought = { [INTERCHANGE]: [], [END_OF_LINE]: [] };
   for (const c of cars) {
-    if (c.dest !== stationKey || c.unloading || c.status !== "standing") continue;
+    if (c.dest !== stationKey || c.unloading) continue;
     const u = byId.get(c.id);
+    if (c.destIndustry === END_OF_LINE) {
+      if ((c.status === "onboard" || c.status === "standing") && u && atEndOfLine(u)) brought[END_OF_LINE].push(c.id);
+      continue;
+    }
+    if (c.status !== "standing") continue;
     // Still on the train, or still rolling free: not left yet.
     if (!u || u.attached || Math.abs(u.v || 0) > AT_REST_FPS) continue;
-    const byTrack = judgedByTrack(c);
-    if (byTrack) {
-      byTrackOut.push({ id: c.id, correct: byTrack(u), offFt: 0, flying: !!u.flying, cut: 1, onT: true });
+    if (c.destIndustry === INTERCHANGE) {
+      if (u.track === "lj-t") brought[INTERCHANGE].push(c.id);
+      else out.push({ ids: [c.id], correct: false, offFt: NaN, flying: false, delivered: true });
       continue;
     }
     const target = c.destMp != null ? c.destMp : industryMp(stationKey, c);
@@ -78,22 +84,21 @@ export function judgeSetOuts(stationKey, cars, units) {
       } else groups.push({ target: x.target, track: x.u.track, lo: x.lo, hi: x.hi, items: [x] });
     });
 
-  const out = [...byTrackOut];
+  Object.values(brought).forEach((ids) => {
+    if (ids.length) out.push({ ids, correct: true, offFt: 0, flying: false, delivered: true });
+  });
   groups.forEach((g) => {
     const billed = g.items.filter((x) => !x.anchor);
     if (!billed.length) return;
     const anchor = g.items.find((x) => x.anchor);
     const flying = billed.every((x) => x.u.flying);
-    const allowance = anchor ? SPOT_FT : flying ? FLYING_SPOT_FT : SPOT_FT;
     const centre = g.items.length > 1 ? (g.lo + g.hi) / 2 : billed[0].u.mp;
     // With a car standing there that is no work of the crew's, the cars that
     // join it make one cut with it: right when the middle of the whole cut is
     // on the industry, or when that car is still on its own spot.
     const off = (mp) => (g.target == null ? Infinity : Math.abs(mp - g.target) * 5280);
     const offFt = anchor ? Math.min(off(centre), off(anchor.u.mp)) : off(centre);
-    billed.forEach((x) =>
-      out.push({ id: x.c.id, correct: offFt <= allowance, offFt, flying: !!x.u.flying, cut: g.items.length })
-    );
+    out.push({ ids: billed.map((x) => x.c.id), correct: offFt <= SPOT_FT, offFt, flying, delivered: false });
   });
   return out;
 }
