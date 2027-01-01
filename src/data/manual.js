@@ -7,7 +7,7 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.20";
+export const MANUAL_RELEASE = "1.21";
 export const MANUAL_REVISED = "1 January 2027";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
@@ -15,6 +15,12 @@ export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.21",
+    date: "1 January 2027",
+    note:
+      "The cars are drawn closer to scale, and take up that much more track: a caboose is now 36 feet over its couplers, the combine 68, a boxcar, milk car, gondola or flat car 44, a tank car 38 and a hopper 36. Car bodies sit lower over their wheels. A train is up to about 45 feet longer than before, and still fits every passing track it is ordered to. The work extra leaves off a car or two when it would be too long for the shortest of them. The Leicester Junction map now shows the Rutland main beside the team track, and the switch between them just south of the wye."
+  },
   {
     release: "1.20",
     date: "1 January 2027",

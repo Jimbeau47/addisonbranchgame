@@ -26,6 +26,8 @@ const LEVEL = 62;
 const PAD = 70;
 const RUN = 46;
 const WINDOW_MP = 0.25;
+// How far to the right of T the Rutland main is drawn at Leicester Junction.
+const M_OFF = 28;
 
 export const MAP_INK = "#2e251e";
 export const MAP_BLUE = "#1a3d5c";
@@ -47,7 +49,7 @@ const CODES = { leicester: "LJ", whiting: "WH", shoreham: "SH", orwell: "OR", ho
 const NOTES = {
   leicester: [
     "Leicester Junction station stands beside the team track (T), 0.1 mile south of the wye's south switch. Westbound No. 457 is made up there, its caboose at the station; eastbound No. 458 ends there, the combine at the station and every car for the Rutland on T.",
-    "The Rutland main runs a mile past the wye each way, straight across the flats. T runs a mile north of the wye; to the south it passes the station and the road crossing and rejoins the main just short of the Rutland's bridge over the brook. Rutland freights pass on the main without warning: keep off it.",
+    "The Rutland main runs a mile past the wye each way, straight across the flats. T runs a mile north of the wye; to the south it passes the station and the road crossing and rejoins the main just short of the Rutland's bridge over the brook. A switch just south of the wye also joins T to the main: passenger trains leave the station by it. Rutland freights pass on the main without warning: keep off it.",
     "The siding south of the main line has a switch at each end. The lead to the coal shed leaves the siding at MP 0.11 and runs east to its end.",
     "The lead's points face west, so a train moving east (an eastbound train coming home) meets them facing: the car for the coal shed must be ahead of the engine. Run around it on the siding, or turn the train on the wye.",
     "A westbound train starting here meets the lead trailing: pull west clear of the switch and back the car in.",
@@ -217,7 +219,17 @@ function buildMap(key, stock = null) {
     dot(tx, MAIN_Y + 70, 7);
     dot(tx, top, 7);
     text(nx + (tx - nx) * 0.42, MAIN_Y - 62, "Wye (turns the train)", { size: 15, italic: true, color: MAP_GREY });
-    text(tx + 12, MAIN_Y + 4, "Team track", { size: 14, anchor: "start", color: MAP_GREY });
+    // The Rutland's main (M) beside T, and the crossover between them just south
+    // of the wye, by which passenger trains leave the station.
+    const mx = tx + M_OFF;
+    line([[mx, 30], [mx, MAP_H - 40]]);
+    line([[tx, MAIN_Y + 90], [mx, MAIN_Y + 72]]);
+    dot(tx, MAIN_Y + 90, 6);
+    dot(mx, MAIN_Y + 72, 6);
+    text(tx - 12, MAIN_Y - 30, "Team track (T)", { size: 14, anchor: "end", color: MAP_GREY });
+    text(mx + 12, MAIN_Y - 54, "Rutland", { size: 14, anchor: "start", color: MAP_GREY });
+    text(mx + 12, MAIN_Y - 30, "main (M)", { size: 14, anchor: "start", color: MAP_GREY });
+    text(mx + 12, MAIN_Y + 78, "Switch", { size: 14, anchor: "start", color: MAP_GREY });
   }
 
   // Industries, beside the track they stand on.
@@ -286,9 +298,9 @@ function buildMap(key, stock = null) {
       const long = Math.min(60, Math.max(14, (u.len || 40) * pxPerFt));
       if (vertical) box(cx - 8, cy - long / 2, 16, long, { fill: u.color, stroke: MAP_INK });
       else box(cx - long / 2, cy - 8, long, 16, { fill: u.color, stroke: MAP_INK });
-      // the number: beside T, or above a track (below one north of the main)
+      // the number: beside T and M, or above a track (below one north of the main)
       if (vertical) {
-        text(cx + 14, cy + 5, u.label, { size: 14, bold: true, color: u.color, anchor: "start" });
+        text(cx + M_OFF + 10, cy + 5, u.label, { size: 14, bold: true, color: u.color, anchor: "start" });
         return;
       }
       const up = cy < MAIN_Y ? 1 : -1;

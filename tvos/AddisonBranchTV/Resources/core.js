@@ -6347,6 +6347,7 @@ var AB = (function(exports) {
 	var PAD = 70;
 	var RUN = 46;
 	var WINDOW_MP = .25;
+	var M_OFF = 28;
 	var MAP_INK = "#2e251e";
 	var MAP_BLUE = "#1a3d5c";
 	var MAP_RED = "#8a1c1c";
@@ -6376,7 +6377,7 @@ var AB = (function(exports) {
 	var NOTES = {
 		leicester: [
 			"Leicester Junction station stands beside the team track (T), 0.1 mile south of the wye's south switch. Westbound No. 457 is made up there, its caboose at the station; eastbound No. 458 ends there, the combine at the station and every car for the Rutland on T.",
-			"The Rutland main runs a mile past the wye each way, straight across the flats. T runs a mile north of the wye; to the south it passes the station and the road crossing and rejoins the main just short of the Rutland's bridge over the brook. Rutland freights pass on the main without warning: keep off it.",
+			"The Rutland main runs a mile past the wye each way, straight across the flats. T runs a mile north of the wye; to the south it passes the station and the road crossing and rejoins the main just short of the Rutland's bridge over the brook. A switch just south of the wye also joins T to the main: passenger trains leave the station by it. Rutland freights pass on the main without warning: keep off it.",
 			"The siding south of the main line has a switch at each end. The lead to the coal shed leaves the siding at MP 0.11 and runs east to its end.",
 			"The lead's points face west, so a train moving east (an eastbound train coming home) meets them facing: the car for the coal shed must be ahead of the engine. Run around it on the siding, or turn the train on the wye.",
 			"A westbound train starting here meets the lead trailing: pull west clear of the switch and back the car in.",
@@ -6623,7 +6624,27 @@ var AB = (function(exports) {
 				italic: true,
 				color: MAP_GREY
 			});
-			text(tx + 12, 204, "Team track", {
+			const mx = tx + M_OFF;
+			line([[mx, 30], [mx, 400]]);
+			line([[tx, 290], [mx, 272]]);
+			dot(tx, 290, 6);
+			dot(mx, 272, 6);
+			text(tx - 12, 170, "Team track (T)", {
+				size: 14,
+				anchor: "end",
+				color: MAP_GREY
+			});
+			text(mx + 12, 146, "Rutland", {
+				size: 14,
+				anchor: "start",
+				color: MAP_GREY
+			});
+			text(mx + 12, 170, "main (M)", {
+				size: 14,
+				anchor: "start",
+				color: MAP_GREY
+			});
+			text(mx + 12, 278, "Switch", {
 				size: 14,
 				anchor: "start",
 				color: MAP_GREY
@@ -6718,7 +6739,7 @@ var AB = (function(exports) {
 					stroke: MAP_INK
 				});
 				if (vertical) {
-					text(cx + 14, cy + 5, u.label, {
+					text(cx + M_OFF + 10, cy + 5, u.label, {
 						size: 14,
 						bold: true,
 						color: u.color,
