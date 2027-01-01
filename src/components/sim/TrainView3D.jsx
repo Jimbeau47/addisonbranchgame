@@ -4,8 +4,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildLine, showSwitches, GROUND_Y } from "@/lib/three3d/lineScene";
 import { makeUnitModel, workRods, STACK_LOCAL, DRIVER_R } from "@/lib/three3d/rollingStock";
 import { onTrack, FT } from "@/lib/three3d/worldPath";
+import { railPoint, gapBeyond, tailLift } from "@/lib/three3d/railPoint";
 import { gradient } from "@/lib/three3d/toonKit";
-import { PAINTERLY, WINTER, SUN_AT, HAZE, HAZE_REACH, realize, skyDome, snowfall, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
+import { NIGHT, PAINTERLY, WINTER, SUN_AT, HAZE, HAZE_REACH, realize, skyDome, snowfall, ridges, lights as paintedLights, setupRenderer } from "@/lib/three3d/look";
+import { nightLamps } from "@/lib/three3d/night";
 import { COUPLE_FT, pairKey } from "@/lib/consistUnits";
 import { LOCO } from "@/data/cars";
 import { TABLET } from "@/lib/device";
@@ -79,8 +81,12 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         // A jump faster than any train runs is a unit set down somewhere new —
         // a cut set clear of the train — not a speed to carry it on at.
         if (Math.abs(vel) * FT > 150) vel = 0;
+      } else if (prev && now - prev.t < 600) {
+        // Over the points onto another track, whose mileposts may run the other
+        // way: it rolls on as it was, without a check.
+        vel = prev.vel * ((prev.pol || 1) === (u.pol || 1) ? 1 : -1);
       }
-      seen.current.set(u.id, { mp: u.mp, track: u.track, t: now, vel });
+      seen.current.set(u.id, { mp: u.mp, track: u.track, pol: u.pol, t: now, vel });
     }
   });
   live.current = { units: drawn, near: units, throttle, mph, turnouts, mode, stationKey, broken, onTurnout, onUncouple, couplerKey, orderHooks };
@@ -160,6 +166,19 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     scene.add(sun, sun.target);
     if (!PAINTERLY) scene.add(new THREE.HemisphereLight(0xe2f0ff, 0x5f6b40, 1.5));
 
+    // Lamps, on a night trip.
+    const lamps = NIGHT ? nightLamps(scene) : null;
+    if (lamps) line.lamps.forEach((o) => lamps.watch(o));
+    let beam = null;
+    // a brakeman's lantern on the leading car, when the engine is shoving
+    const lantern = new THREE.Object3D();
+    lantern.userData.lamp = "white";
+    lantern.visible = false;
+    if (lamps) {
+      scene.add(lantern);
+      lamps.watch(lantern);
+    }
+
     // The models on the rails, by unit.
     const models = new Map();
     const trainGroup = new THREE.Group();
@@ -172,15 +191,15 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         want.add(u.id);
         const have = models.get(u.id);
         if (have && have.key === key) return;
-        if (have) have.model.pieces.forEach((p) => trainGroup.remove(p.obj));
+        if (have) have.model.pieces.forEach((p) => (trainGroup.remove(p.obj), lamps?.drop(p.obj)));
         const model = makeUnitModel(u);
         if (PAINTERLY) model.pieces.forEach((p) => realize(p.obj, false, !p.engine));
-        model.pieces.forEach((p) => trainGroup.add(p.obj));
+        model.pieces.forEach((p) => (trainGroup.add(p.obj), lamps?.watch(p.obj)));
         models.set(u.id, { key, model, last: null });
       });
       [...models.keys()].forEach((id) => {
         if (want.has(id)) return;
-        models.get(id).model.pieces.forEach((p) => trainGroup.remove(p.obj));
+        models.get(id).model.pieces.forEach((p) => (trainGroup.remove(p.obj), lamps?.drop(p.obj)));
         models.delete(id);
       });
     };
@@ -189,7 +208,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
     // meets, kept to the size of a coupler head so it does not spoil the train.
     // An invisible grip round it stays big enough to find with the mouse.
     const knobGeo = new THREE.SphereGeometry(0.3, 12, 8);
-    const knobMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: gradient() });
+    const knobMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: gradient(), emissive: NIGHT ? 0x9a6a08 : 0x000000 });
     const knobLive = new THREE.MeshToonMaterial({ color: 0xfff1a8, gradientMap: gradient(), emissive: 0x6b4a00 });
     const knobInk = new THREE.MeshBasicMaterial({ color: 0x1b1714, side: THREE.BackSide });
     const gripGeo = new THREE.SphereGeometry(TABLET ? 3.4 : 2.4, 8, 6);
@@ -341,7 +360,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       g.position.copy(pos);
       // Painted smoke is soft and see-through, with no ink line round it.
       const m = PAINTERLY
-        ? new THREE.MeshStandardMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, emissive: WINTER ? 0x5d646e : 0x000000, roughness: 1, transparent: true, depthWrite: false })
+        ? new THREE.MeshStandardMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, emissive: WINTER && !NIGHT ? 0x5d646e : 0x000000, roughness: 1, transparent: true, depthWrite: false })
         : new THREE.MeshToonMaterial({ color: dark ? 0x5e5e60 : 0xf4f4f2, gradientMap: gradient(), transparent: true });
       const o = new THREE.MeshBasicMaterial({ color: dark ? 0x2a2a2a : 0x9aa0a6, side: THREE.BackSide, transparent: true });
       for (let i = 0; i < (dark ? 4 : 3); i++) {
@@ -370,12 +389,12 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       const ahead = since < 0.25 ? since * report.vel : 0;
       const mp = u.mp + ahead;
       drawnAt.set(u.id, mp);
-      const pol = u.pol || 1;
+      const carried = ahead * FT * (u.pol || 1);
+      const tos = live.current.turnouts;
       const out = [];
       entry.model.pieces.forEach((p) => {
-        const c = mp + (pol * p.offset) / FT;
-        const a = onTrack(u.track, c + (pol * p.half) / FT);
-        const b = onTrack(u.track, c - (pol * p.half) / FT);
+        const a = railPoint(u, carried + p.offset + p.half, tos);
+        const b = railPoint(u, carried + p.offset - p.half, tos);
         const x = (a.x + b.x) / 2;
         const z = (a.z + b.z) / 2;
         const prev = p.obj.position.clone();
@@ -444,6 +463,8 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       renderer.setPixelRatio(Math.min(FINE[fine], window.devicePixelRatio || 1));
     };
     let turn = 0;
+    let rise = 0;
+    let shoved = null;
 
     const loop = (t) => {
       keepPace(t);
@@ -571,6 +592,19 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         } else if (RIG[want]) {
           at = RIG[want].at;
         }
+        // the far end of whatever is being shoved, where the brakeman rides
+        shoved = null;
+        if (lamps) {
+          const lead = attached
+            .flatMap((p) => p.parts.map((q) => q.piece))
+            .filter((q) => !q.engine && q.obj.position.clone().sub(eng.o).dot(eng.f) > 25)
+            .reduce((a, b) => (!a || b.obj.position.distanceTo(eng.o) > a.obj.position.distanceTo(eng.o) ? b : a), null);
+          if (lead) {
+            const own = basisOf(lead.obj);
+            const s = own.f.dot(eng.f) < 0 ? -1 : 1;
+            shoved = inBasis(own, [s * ((lead.half || 20) + 6.3), 8, 4.4]);
+          }
+        }
         // Shoving: the Engineer and Fireman views ride the front of the foremost
         // car coupled ahead of the engine, on their own sides.
         let pointEye = null;
@@ -611,7 +645,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
             let eye;
             if (pointEye) eye = inBasis(B, pointEye);
             else if (want === "whole") eye = inBasis(B, [0, 55, Math.max(120, (B.span || 120) * 1.15 / Math.max(0.8, Math.min(1.8, camera.aspect)) * 1.6)]);
-            else if (want === "rear") eye = inBasis(B, [B.half + 8, 11, 0]);
+            else if (want === "rear") eye = inBasis(B, [B.half + 7, 11, 0]);
             else eye = inBasis(B, RIG[want].eye);
             camera.position.copy(eye);
             controls.target.copy(target);
@@ -625,6 +659,16 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         }
         rig.mode = mode;
         anchorPrev = B;
+        // Coming up to a car, the view from the end of the train draws in and
+        // rises over the roof to look down on the coupling: it is never carried
+        // into the car, and goes to the new end once the drawbar is made.
+        rise = 0;
+        if (want === "rear" && B.half) {
+          const end = B.o.clone().addScaledVector(B.f, B.half + 6);
+          if (camera.position.distanceTo(end) < 14) {
+            rise = tailLift(gapBeyond({ x: end.x, z: end.z, ax: B.f.x, az: B.f.z }, list.filter((u) => !u.attached), tos));
+          }
+        }
 
         sun.position.copy(controls.target).add(new THREE.Vector3(...SUN_AT));
         sun.target.position.copy(controls.target);
@@ -671,6 +715,12 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       // A building between the camera and the train brings the camera in front
       // of it for this frame, without losing where the crew has put it.
       const wanted = camera.position.clone();
+      if (rise > 0 && anchorPrev) {
+        const k = rise * rise * (3 - 2 * rise);
+        camera.position.addScaledVector(anchorPrev.f, -5 * k * k).addScaledVector(anchorPrev.up, 7.5 * k);
+        const down = inBasis(anchorPrev, [anchorPrev.half + 6 + 220 - 200 * k, 6, 0]);
+        camera.lookAt(down);
+      }
       const toCam = wanted.clone().sub(controls.target);
       const far = toCam.length();
       if (far > 1) {
@@ -690,6 +740,19 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
         });
         if (hit < far) camera.position.copy(controls.target).addScaledVector(toCam, Math.max(4, hit - 2));
       }
+      if (lamps) {
+        const loco = models.get("loco");
+        // running backwards the tender's lamp lights the way, once she is moving
+        if (loco && (Math.abs(v) > 0.5 || !beam)) {
+          beam = null;
+          loco.model.pieces.forEach((p) => p.obj.traverse((o) => {
+            if (o.userData.lamp === (v < -0.5 ? "backup" : "headlight")) beam = o;
+          }));
+        }
+        lantern.visible = !!shoved;
+        if (shoved) lantern.position.copy(shoved);
+        lamps.update(camera, controls.target, beam);
+      }
       renderer.render(scene, camera);
       camera.position.copy(wanted);
       raf = requestAnimationFrame(loop);
@@ -703,6 +766,7 @@ export default function TrainView3D({ units = [], scenery = null, throttle = 0, 
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("pointermove", onMove);
       renderer.domElement.removeEventListener("pointerleave", onLeave);
+      lamps?.dispose();
       scene.remove(knobGroup);
       controls.dispose();
       puffs.forEach((q) => {

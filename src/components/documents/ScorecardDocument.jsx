@@ -3,6 +3,7 @@ import { START_SCORE } from "@/data/scoring";
 import { scoreSummary } from "@/lib/scoreKeeper";
 import { printScorecard } from "@/lib/printScorecard";
 import { MapDrawing } from "@/components/documents/StationMapsDocument";
+import { asRead } from "@/lib/pastScorecards";
 import { END_LEGEND, tripEndMap } from "@/lib/stationMaps";
 
 function formatClock(minutes) {
@@ -13,9 +14,11 @@ function formatClock(minutes) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export default function ScorecardDocument({ score = START_SCORE, history = [], direction = "west", name = "", at = null, maps = null }) {
+export default function ScorecardDocument({ score = START_SCORE, history: events = [], direction = "west", name = "", at = null, maps = null }) {
   // A card from Past scorecards carries the time its trip finished.
   const finished = at != null;
+  // a card already kept was kept with its times as the crew read them
+  const history = finished ? events : asRead(events);
   const isWest = direction !== "east";
   const rows = [...history].reverse();
   const summary = scoreSummary(history);

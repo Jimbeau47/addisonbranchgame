@@ -27,6 +27,8 @@ import {
   travelMinutes,
   BEHIND_EXTRA_MPH
 } from "@/lib/workExtra";
+import { foulsT } from "@/lib/passengerTrains";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, T_MP_SOUTH_SWITCH } from "@/data/junctionYard";
 import { planHoldOrder, createHoldWatch } from "@/lib/holdOrders";
 import { STATIONS } from "@/data/branch";
 import { LINE_SPEED_LIMIT } from "@/data/scoring";
@@ -44,8 +46,10 @@ const legStops = (leg) => {
 
 // `leg` "west" or "east", `now` the branch clock, `regularMp` the engine's
 // milepost, `regularFt` the train's length, `cars` the waybilled cars.
-export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = Math.random }) {
-  const first = planForCars({ leg, now, regularMp, regularFt, rng }, cars);
+// `flyer` is the Green Mountain Flyer when it is about on this trip, and `farm`
+// ("meet" or "pass") makes the trip's extra the Farm Special.
+export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = Math.random, flyer = null, farm = null }) {
+  const first = planForCars({ leg, now, regularMp, regularFt, rng, farm }, cars);
   // `orders` are every order put out this run, in the order they were made:
   // { no, plan?, lines, stationKey, regular, direction, hungAt, madeAt, picked,
   //   pickedAt, pickedAtName, kind: "meet" | "late" }.
@@ -72,6 +76,63 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     ? put({ kind: "hold", hold: holdPlan, lines: holdPlan.lines, stationKey: holdPlan.stationKey, regular: holdPlan.regular, direction: holdPlan.direction, hungAt: [holdPlan.stationKey], madeAt: formatClock(now), picked: false })
     : null;
   let holdWatch = null;
+
+  // Keeping clear of track T at Leicester Junction for a passenger train: the
+  // Flyer, or a Farm Special going the regular's own way and stopping there. A
+  // westbound train, made up on the wye, has the order as it starts; an
+  // eastbound one takes it at Whiting and holds on the wye.
+  const teeFor = flyer ? `the ${flyer.name}` : first?.farm && first.kind === "pass" ? first.extraName : null;
+  const reg = leg === "east" ? "458" : "457";
+  const teeOrder = teeFor
+    ? put({
+        kind: "clear",
+        lines:
+          leg === "east"
+            ? [`No. ${reg} hold on the wye at Leicester Junction, clear of track T,`, `until ${teeFor} has left the station.`]
+            : [`${teeFor.charAt(0).toUpperCase()}${teeFor.slice(1)} has track T at Leicester Junction.`, `No. ${reg} keep off track T until it is clear of the station.`],
+        stationKey: "leicester",
+        regular: reg,
+        direction: leg === "east" ? "South" : "North",
+        hungAt: leg === "east" ? ["whiting"] : ["leicester"],
+        madeAt: formatClock(now),
+        picked: false
+      })
+    : null;
+  const tee = { heldAt: null, done: !teeOrder, on: false };
+  const teeClear = () => (flyer ? flyer.clear : !extra || extra.clearOfT());
+  // On the wye, `ft` from the team track switch, and on along the branch.
+  const wyePlace = (ft, dir) => {
+    const leg0 = JUNCTION_TRACK_BY_ID["lj-wye-s"];
+    const mp = leg0.mp0 + ft / 5280;
+    return { mp, track: mp < BRANCH_EAST_MP ? "lj-wye-s" : null, dir, from: BRANCH_EAST_MP };
+  };
+  // The regular on T, or standing for the order, as each step finds it.
+  function watchTee({ clock, all, mph, regularFt: ft }) {
+    if (tee.done) return null;
+    if (teeClear()) {
+      tee.done = true;
+      if (!teeOrder.picked) {
+        teeOrder.hungAt = [];
+        return null;
+      }
+      if (leg !== "east") return null;
+      const sched = scheduledMinutes("leicester", leg);
+      const from = Math.max(tee.heldAt ?? clock, sched ?? -Infinity);
+      return { kind: "holdDone", minutes: tee.heldAt == null ? 0 : Math.max(0, Math.round(clock - from)), early: false, order: teeOrder, annul: null };
+    }
+    if (!teeOrder.picked) return null;
+    const engine = all.find((u) => u.id === "loco");
+    if (tee.heldAt == null && engine && Math.abs(mph) < 1 && (engine.mp < 0.35 || String(engine.track || "").startsWith("lj-"))) tee.heldAt = clock;
+    const on = foulsT(all, T_MP_SOUTH_SWITCH);
+    const fresh = on && !tee.on;
+    tee.on = on;
+    if (!fresh) return null;
+    // cars shoved ahead of an eastbound engine stand between it and the switch
+    const i = all.findIndex((u) => u.id === "loco");
+    const ahead = all.slice(0, Math.max(0, i)).filter((u) => u.attached).reduce((s, u) => s + u.len + 1, 0);
+    const place = leg === "east" ? wyePlace(75 + ahead, -1) : wyePlace(25 + ft - 60, 1);
+    return { kind: "breach", which: "clear", place, stationName: STATIONS.leicester.name, regular: reg, label: `On track T ahead of ${teeFor}, against train order` };
+  }
 
   // The extra carries on from where it is under its new orders.
   function retarget(next, clock) {
@@ -134,12 +195,14 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
     get holding() {
       if (holdWatch && holdWatch.state.heldAt != null && !holdWatch.state.released) return holdPlan.stationKey;
       if (current?.picked && watch?.watch.held && !watch.watch.released) return plan.stationKey;
+      if (leg === "east" && !tee.done && teeOrder.picked && tee.heldAt != null) return "leicester";
       return null;
     },
     // The station an order in the book says to stop at, until it lets the train go.
     get stopAt() {
       if (holdWatch && !holdWatch.state.released) return holdPlan.stationKey;
       if (current?.picked && watch && !watch.watch.released) return plan.stationKey;
+      if (leg === "east" && !tee.done && teeOrder.picked) return "leicester";
       return null;
     },
     // Stations whose hooks carry an order still to be picked up.
@@ -199,7 +262,7 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
       if (prevMp == null) return out;
       orders.forEach((o) => {
         if (o.picked || !o.hungAt.length) return;
-        const at = pickedUpAt(o.hungAt, prevMp, mp);
+        const at = o === teeOrder && leg !== "east" ? "leicester" : pickedUpAt(o.hungAt, prevMp, mp);
         if (!at) return;
         o.picked = true;
         o.pickedAt = formatClock(clock);
@@ -231,6 +294,8 @@ export function createDispatcher({ leg, now, regularMp, regularFt, cars, rng = M
           out.push({ kind: "holdDone", minutes: e.minutes, early: e.early, order: holdOrder, annul });
         }
       }
+      const kept = watchTee({ clock, all: all || train, mph, regularFt });
+      if (kept) out.push(kept);
       if (!extra) return out;
       if (!watch.watch.released) {
         const trouble = meetTrouble(plan, { now: clock, regularMp: mp, regularFt, picked: current.picked, held: watch.watch.held, clearFt: clearRoom(nowCars || [], false) });

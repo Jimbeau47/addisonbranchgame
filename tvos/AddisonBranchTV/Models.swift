@@ -60,7 +60,7 @@ private struct Manifest: Decodable {
         /// order waits there.
         let hook: String?
     }
-    struct Piece: Decodable { let offset: Float; let half: Float; let engine: Bool; let meshes: [Mesh]; let movers: [Mover] }
+    struct Piece: Decodable { let offset: Float; let half: Float; let engine: Bool; let meshes: [Mesh]; let movers: [Mover]; let lamps: [LampMark]? }
     struct Node: Decodable { let matrix: [Float]; let meshes: [Mesh]; let movers: [Mover]; let centre: [Float]? }
     let look: String?
     /// Where this item's own buffer begins, when it shares the summer line's: a
@@ -70,6 +70,8 @@ private struct Manifest: Decodable {
     let materials: [Material]
     let pieces: [Piece]?
     let nodes: [Node]?
+    /// The lamps along the line, in world feet.
+    let lamps: [LampMark]?
 }
 
 private func matrix(_ e: [Float]) -> SCNMatrix4 {
@@ -318,6 +320,8 @@ final class UnitModel {
         var spinners: [(node: SCNNode, r: Float)] = []
         var rods: [(node: SCNNode, s: Int, part: String)] = []
         var last: SIMD2<Float>?
+        /// Its lamps, for a night trip.
+        var lamps: [LampMark] = []
         init(node: SCNNode, offset: Float, half: Float, engine: Bool) {
             self.node = node
             self.offset = offset
@@ -330,6 +334,7 @@ final class UnitModel {
         func copy() -> Piece {
             let n = node.clone()
             let c = Piece(node: n, offset: offset, half: half, engine: engine)
+            c.lamps = lamps
             c.spinners = spinners.map { (Piece.follow(Piece.path(to: $0.node, in: node), in: n), $0.r) }
             c.rods = rods.map { (Piece.follow(Piece.path(to: $0.node, in: node), in: n), $0.s, $0.part) }
             return c
@@ -372,6 +377,7 @@ final class UnitModel {
         if a.manifest.type != "loco" { a.materials.forEach(Paint.outdoors) }
         pieces = ps.map { p in
             let piece = Piece(node: a.node(p.meshes), offset: p.offset, half: p.half, engine: p.engine)
+            piece.lamps = p.lamps ?? []
             for m in p.movers {
                 let (holder, part) = a.mover(m)
                 piece.node.addChildNode(holder)
@@ -437,6 +443,30 @@ final class LineScene {
     let painterly: Bool
     private var targets: [String: SCNNode] = [:]
     private var hooks: [String: SCNNode] = [:]
+    /// The lamps on the switch stands: green for the main, red for the turnout.
+    private var standLamps: [String: (green: SCNNode, red: SCNNode)] = [:]
+
+    /// Light the line's lamps for a night trip.
+    func light(_ lamps: Lamps) {
+        lamps.hang(asset.manifest.lamps ?? [], on: root)
+        for (id, target) in targets {
+            let pair = ["green", "red"].map { kind -> SCNNode in
+                let n = SCNNode()
+                let c = target.boundingSphere.center
+                n.position = target.convertPosition(c, to: root)
+                // the lamp sits on top of the target
+                n.position.y += 2.1
+                root.addChildNode(n)
+                lamps.hang([LampMark(kind: kind, at: [0, 0, 0], dir: [1, 0, 0], down: 0, size: nil)], on: n)
+                return n
+            }
+            standLamps[id] = (pair[0], pair[1])
+        }
+    }
+    func putOut() {
+        standLamps.values.forEach { $0.green.removeFromParentNode(); $0.red.removeFromParentNode() }
+        standLamps = [:]
+    }
     private let green: SCNMaterial
     private let red: SCNMaterial
 
@@ -562,7 +592,10 @@ final class LineScene {
     /// Show each stand's target green for the main, red for the siding.
     func show(_ turnouts: [String: String]) {
         for (id, node) in targets {
-            let mat = (turnouts[id] ?? "main") == "main" ? green : red
+            let lined = (turnouts[id] ?? "main") == "main"
+            let mat = lined ? green : red
+            standLamps[id]?.green.isHidden = !lined
+            standLamps[id]?.red.isHidden = lined
             node.enumerateHierarchy { n, _ in n.geometry?.materials = [mat] }
         }
     }

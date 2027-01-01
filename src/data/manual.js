@@ -7,14 +7,20 @@ import { CONTROLLER_LAYOUT_URL, CONTROLLER_LAYOUT_CAPTION, CONTROLLER_LAYOUT_ALT
 export const MANUAL_TITLE = "The Addison Branch";
 export const MANUAL_SUBTITLE = "Operating Manual";
 export const MANUAL_RAILROAD = "Rutland Railroad Company · Addison Sub-Division";
-export const MANUAL_RELEASE = "1.17";
-export const MANUAL_REVISED = "24 December 2026";
+export const MANUAL_RELEASE = "1.18";
+export const MANUAL_REVISED = "31 December 2026";
 export const MANUAL_APP_URL = "https://addisonbranchgame.base44.app";
 
 export const MANUAL_PREFACE =
   "This manual is both the crew's handbook and the record of how the branch behaves. The first three parts teach the work: the railroad, the engine, and the yard. The last part explains the rules the simulation itself keeps, so a crew can tell what the game will do and why. Every figure printed here is the figure the simulator uses.";
 
 export const MANUAL_CHANGELOG = [
+  {
+    release: "1.18",
+    date: "31 December 2026",
+    note:
+      "About one trip in three runs at night, in any season, with a full moon, a part of one, or none. Passenger trains come to Leicester Junction: the Green Mountain Flyer calls on the team track, and a Farm Special from Rutland runs out over the branch and home again. The train keeps clear of the team track for both, starting on the wye or holding there by train order. The speed turns red and slants when the reverser is set against the way the engine is rolling."
+  },
   {
     release: "1.17",
     date: "25 December 2026",
@@ -334,7 +340,7 @@ export const MANUAL_PARTS = [
           {
             t: "note",
             text:
-              "Weather and the hour of day are presentation only. Rain, snow and dusk change how the branch looks, not how it pulls. There are no derailments and no signal indications to read."
+              "Weather, the season and the hour of day are presentation only. Rain, snow and darkness change how the branch looks, not how it pulls. There are no derailments and no signal indications to read."
           }
         ]
       },
@@ -587,7 +593,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Once every run the Rutland sends a work extra over the branch: engine 74, a Ten-Wheeler, with one to eight company gondolas and flat cars, the wrecking crane X-100 with her boom facing forward, and work caboose X116 on the rear. The work extra is the only reason the dispatcher ever holds the regular, and its order is the only train order you will receive."
+              "Once every run the Rutland sends a work extra over the branch: engine 74, a Ten-Wheeler, with one to eight company gondolas and flat cars, the wrecking crane X-100 with her boom facing forward, and work caboose X116 on the rear. On some trips a Farm Special runs in its place, and is met or let by in the same way."
           },
           {
             t: "p",
@@ -606,6 +612,11 @@ export const MANUAL_PARTS = [
             t: "p",
             text:
               "Every meet order names the station, the track, and holds you until the extra is clear. The work extra runs itself, at 7 mph inside yard limits, 10 mph over the Shoreham covered bridge and 20 mph on the line. It comes into the meeting station only once you have read the order; from then it may enter its own track there and wait for you. It never holds you more than six real minutes: the dispatcher brings it up the line, out of your sight, to keep to that. It may come the other way and meet you, or come up behind and pass you. At the meeting station it waits, clear of your way, until your train stands wholly on the track the order names, and it never runs into anything on the rails ahead of it. Coming up behind you, it keeps a station between you, as the telegraph operators see to out of sight: it is let go from one station only to the next one you are clear of, so it is held at Leicester Junction until you have cleared Whiting, and so on up the line. Setting the rate to 3× while you wait speeds the extra up with the clock. An extra that runs to Larrabee's Point ties up on the passing track there, clear of the main, and its engine is turned on the turntable. It waits for your train to come in, and leaves for Leicester Junction as soon as nothing of yours is on the main between it and the yard limit, leaving the passing track free for your work."
+          },
+          {
+            t: "p",
+            text:
+              "Two passenger trains also use the team track (T) at Leicester Junction, coming off the Rutland main at one end of the station and going back to it at the other. The Green Mountain Flyer has a baggage car, four to seven coaches, a Pullman and an observation car; it stops at the platform and goes on its way. The Farm Special has three coaches and an observation car, behind No. 91 with white flags. It comes from Rutland, runs out on the branch at 15 mph in the yards and 25 mph on the line, stops at the stations its order names, and goes home to Rutland at the end of its day. Keep clear of T while either is coming to the station or standing there. If one is there as a westbound trip begins, your train starts on the south leg of the wye. Eastbound, an order picked up at Whiting holds you on the wye until it is clear; standing on T ahead of it costs 25 points, and the train is set back on the wye."
           },
           {
             t: "ul",
@@ -631,7 +642,7 @@ export const MANUAL_PARTS = [
           {
             t: "p",
             text:
-              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +15, and a late one costs 5 for every full five minutes, up to 25. Leaving without the combine having stood at the station costs 25."
+              "Time Table No. 119 governs the Addison Sub-Division, effective June 1, 1946. No. 457 is the westbound train, out of Leicester Junction at 8:00 AM and due at Larrabee's Point at 9:25 AM; No. 458 is the eastbound, out of Larrabee's Point at 9:25 AM and due at Leicester Junction at 10:55 AM. On a night trip every time is 13 hours later: No. 457 leaves at 9:00 PM. Each run between stations allows five minutes for switching. Miles are counted from Larrabee's Point and times are printed against the running branch clock. Every station, Hough's Crossing included, is a regular timed stop: each arrival within 5 minutes of the time printed scores +15, and a late one costs 5 for every full five minutes, up to 25. Leaving without the combine having stood at the station costs 25."
           },
           {
             t: "ul",

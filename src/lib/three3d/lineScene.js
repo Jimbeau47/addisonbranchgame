@@ -64,12 +64,12 @@ function nearRutland(x, z, within = 70) {
   return false;
 }
 import { RIVER } from "@/lib/lineWorld";
-import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic } from "@/lib/three3d/toonKit";
+import { box, cyl, sph, paint, face, sides, bake, mat, gradient, inkMat, canvasTex, seeded, textures, dynamic, lampAt } from "@/lib/three3d/toonKit";
 import { PAINTERLY, WINTER, AUTUMN, realize, painted, onSeason } from "@/lib/three3d/look";
 import { TABLET } from "@/lib/device";
 import { paintedTrack, snowTexture, paintedGround, paintedTerrain, grassKit, treeKit, litterKit, fallenColour, WIND } from "@/lib/three3d/paintedScenery";
 import { farmland, noise, edgeTrees, NEAR_TREES, CORN, tractor } from "@/lib/three3d/farmland";
-import { pickup, sedan, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
+import { pickup, modelA, modelT, milkTruck, flagman, SEDAN_PAINTS, TRUCK_PAINTS } from "@/lib/three3d/roadVehicles";
 import { realGround, railGrade, trackIndex } from "@/lib/three3d/realGround";
 import { FT, centre, world, squeeze, sideTrackLines, planToWorld, onTrack, junctionBeside, rutlandBeside, JUNCTION, LJ_ROAD_FT, LJ_BROOK_FT, LJ_BRIDGE_SPAN_FT, LJ_STATION_WORLD as LJ_STATION } from "@/lib/three3d/worldPath";
 import { switchStands } from "@/lib/switchStands";
@@ -612,12 +612,15 @@ function gable(g, L, D, wallH, rise, color, overhang = 1.2) {
   });
 }
 
-function windowsAlong(g, L, y, z, every, w, h, glass = 0x9fb5bd, trim = 0xf1ead8) {
+// Windows in a row. After dark the `dark` ones have no lamp behind them: a shade
+// of glass so near the others' that nobody can tell by day.
+function windowsAlong(g, L, y, z, every, w, h, glass = 0x9fb5bd, trim = 0xf1ead8, dark = 0.4) {
   const n = Math.max(1, Math.floor(L / every));
   for (let i = 0; i < n; i++) {
     const x = -L / 2 + (L / n) * (i + 0.5);
     box(g, w + 0.5, h + 0.5, 0.12, trim, x, y, z, { t: 0.04 });
-    box(g, w, h, 0.16, glass, x, y, z, { ol: false });
+    const out = Math.abs(Math.sin(i * 12.9 + y * 7.3 + z * 1.7 + L) * 43758.5) % 1 < dark;
+    box(g, w, h, 0.16, out ? glass + 1 : glass, x, y, z, { ol: false });
   }
 }
 
@@ -636,7 +639,10 @@ function depot(name, W, D, toward, key) {
   // operator's bay toward the rails
   box(g, 8, 9.6, 3, wall, 0, 4.8, toward * (Dd / 2 + 1.3), { tex: boards });
   [-2.4, 0, 2.4].forEach((x) => box(g, 1.6, 3.4, 0.2, 0x9fb5bd, x, 6.2, toward * (Dd / 2 + 2.85), { t: 0.05 }));
-  [1, -1].forEach((s) => windowsAlong(g, L - 12, 6.2, s * (Dd / 2 + 0.06), 7, 2.4, 4));
+  [1, -1].forEach((s) => windowsAlong(g, L - 12, 6.2, s * (Dd / 2 + 0.06), 7, 2.4, 4, 0x9fb5bd, 0xf1ead8, 0.15));
+  // the platform lamps, hung from the eaves, and one on the mast by the order hook
+  [-1, 1].forEach((e) => lampOn(g, e * (L / 2 - 5), 10.2, toward * (Dd / 2 + 2.6), 1.2));
+  lampOn(g, 5.5, 13.6, toward * (Dd / 2 + 4.6), 1.2);
   box(g, 3.6, 7.2, 0.2, trim, -L / 2 + 6, 3.6, toward * (Dd / 2 + 0.08), { t: 0.05 });
   box(g, 3.6, 7.2, 0.2, trim, L / 2 - 6, 3.6, -toward * (Dd / 2 + 0.08), { t: 0.05 });
   box(g, 2.4, 6, 2.4, 0x8c4a35, L / 4, 17.5, 0);
@@ -667,6 +673,13 @@ function depot(name, W, D, toward, key) {
   return g;
 }
 
+// A shaded lamp hanging from a bracket, its light lying on the ground (or the
+// deck, `floor` feet up) below it.
+function lampOn(g, x, y, z, floor = 0.3) {
+  cyl(g, 0.12, 0.62, 0.42, 0x2f4a3a, x, y + 0.3, z, { seg: 12, t: 0.03 });
+  lampAt(g, "lamp", x, y - 0.1, z).userData.ground = floor;
+}
+
 function freightHouse(name, W, D, toward) {
   const { boards } = textures();
   const g = new THREE.Group();
@@ -682,6 +695,7 @@ function freightHouse(name, W, D, toward) {
   const label = /freight house/i.test(name) ? "FREIGHT HOUSE" : name.toUpperCase();
   const wide = Math.min(L - 6, Math.max(12, label.length * 0.92));
   sides(g, paint([{ t: label, size: 0.6, y: 0.54, sp: 8 }], wide, 1.4, { bg: "#ece2c8", col: "#2a2018" }), wide, 1.4, 0, 15.6, Dd / 2 + 0.15);
+  lampOn(g, 0, 13.8, toward * (Dd / 2 + 1.6), 4.2);
   return g;
 }
 
@@ -706,6 +720,7 @@ function creamery(name, W, D, toward) {
   for (let i = 0; i < 9; i++) cyl(g, 0.65, 0.75, 2.2, 0xb8bcc0, -L / 3 + i * 1.6, 5.1, toward * (Dd / 2 + 2.5 + (i % 2) * 1.4), { seg: 10 });
   const label = name.replace(/creamery/i, "Creamery").toUpperCase();
   sides(g, paint([{ t: label, size: 0.6, y: 0.54, sp: 6 }], Math.min(L - 6, label.length * 1.1 + 2), 2, { col: "#3a2a1c" }), Math.min(L - 6, label.length * 1.1 + 2), 2, 0, 12.6, Dd / 2 + 0.12);
+  [-L / 4, L / 4].forEach((x) => lampOn(g, x, 11.4, toward * (Dd / 2 + 1.6), 4.2));
   return g;
 }
 
@@ -717,6 +732,7 @@ function coalShed(W, D) {
   [-1, 1].forEach((e) => [-1, 1].forEach((s) => box(g, 0.8, 14, 0.8, 0x6b5136, (e * L) / 2, 7, (s * Dd) / 2)));
   box(g, L, 0.3, 0.6, 0x6b5136, 0, 3.6, Dd / 2);
   gable(g, L, Dd, 14, 4, 0x4a3f38, 1.5);
+  lampOn(g, 0, 12.6, Dd / 2 + 0.6);
   const pile = new THREE.Mesh(new THREE.ConeGeometry(Dd * 0.48, 9, 9), mat(COAL));
   pile.scale.x = L / Dd;
   pile.position.set(0, 4.5, 0);
@@ -875,6 +891,7 @@ function farm(r) {
   [1, -1].forEach((s) => windowsAlong(house, 22, 5, s * 10.06, 5.5, 2.4, 3.6, 0x56656c, 0x2f4a3a));
   [1, -1].forEach((s) => windowsAlong(house, 22, 12, s * 10.06, 5.5, 2.4, 3.2, 0x56656c, 0x2f4a3a));
   box(house, 2.2, 6, 2.2, 0x8c4a35, 6, 22, 0);
+  lampOn(house, 0, 8.6, 11.2);
   house.position.set(55 + r() * 30, 0, 30 + r() * 20);
   house.rotation.y = (r() - 0.5) * 0.4;
   g.add(house);
@@ -1383,7 +1400,8 @@ export function buildLine() {
     g.rotation.y = Math.atan2(-w.tz, w.tx);
     g.userData.standId = id;
     root.add(g);
-    stands.push({ id, target, group: g });
+    const lamps = ["green", "red"].map((kind) => lampAt(g, kind, 0, 9.1, 0));
+    stands.push({ id, target, group: g, lamps });
   };
   switchStands().forEach((s) => plantStand(s.id, s));
 
@@ -1870,7 +1888,9 @@ export function buildLine() {
     const kind = WINTER && pick >= 0.6 ? "milk" : c.farm ? (pick < 0.45 ? "pickup" : pick < 0.6 ? "milk" : "tractor") : pick < 0.35 ? "sedan" : pick < 0.62 ? "pickup" : pick < 0.82 ? "milk" : "tractor";
     const v =
       kind === "sedan"
-        ? sedan(SEDAN_PAINTS[Math.floor(r() * SEDAN_PAINTS.length)])
+        ? pick < 0.05
+          ? modelT()
+          : modelA(SEDAN_PAINTS[Math.floor(r() * SEDAN_PAINTS.length)])
         : kind === "pickup"
           ? pickup(TRUCK_PAINTS[Math.floor(r() * TRUCK_PAINTS.length)])
           : kind === "milk"
@@ -1950,13 +1970,16 @@ export function buildLine() {
   if (PAINTERLY) realize(root, true);
   // The train order hooks, one at each depot, by station.
   const hooks = [];
+  const lamps = [];
   root.traverse((o) => {
     if (o.userData.orderHook) hooks.push({ key: o.userData.orderHook, obj: o });
+    if (o.userData.lamp) lamps.push(o);
   });
   built = {
     root,
     stands,
     hooks,
+    lamps,
     chunks,
     occluders,
     grow: PAINTERLY ? (x, z) => grow(chunks, occluders, x, z) : () => {},
@@ -1991,6 +2014,8 @@ export function showSwitches(stands, turnouts = {}) {
     const lined = (turnouts[s.id] || "main") === "main";
     const m = mat(lined ? 0x3d9a4a : 0xc9302c);
     s.target.material = PAINTERLY ? painted(m, true) : m;
+    // the lamp on the stand, green for the main and red for the turnout
+    s.lamps.forEach((l) => (l.visible = (l.userData.lamp === "green") === lined));
   });
 }
 

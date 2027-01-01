@@ -12,7 +12,7 @@
 import { trackPointAt, TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
 import { STATIONS } from "@/data/branch";
 import { stationTracks, MAIN_Y } from "@/data/stationSchematic";
-import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, WYE_N_BRANCH_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH, T_MERGE_FT_SOUTH, T_MERGE_RUN_FT, fractionAtMp } from "@/data/junctionYard";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, WYE_N_BRANCH_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH, T_MERGE_FT_SOUTH, T_MERGE_RUN_FT, CROSSOVER_MP, fractionAtMp } from "@/data/junctionYard";
 import { layJunction, BRANCH_JOIN_MP, T_OFFSET_FT } from "@/lib/three3d/junctionWorld";
 import { buildRail } from "@/lib/planRail";
 
@@ -113,12 +113,20 @@ function tOffset(ft) {
   return T_OFFSET_FT * t * t * (3 - 2 * t);
 }
 
+// The crossover north of the station, easing from T across onto the main.
+function crossoverOffset(mp) {
+  const t = Math.max(0, Math.min(1, (mp - CROSSOVER_MP[0]) / (CROSSOVER_MP[1] - CROSSOVER_MP[0])));
+  return T_OFFSET_FT * (1 - t * t * (3 - 2 * t));
+}
+
 // Where a milepost on one of the junction's rails stands in the world, and the
 // way the rails run there toward rising mileposts.
 export function junctionPoint(trackId, mp) {
   const track = JUNCTION_TRACK_BY_ID[trackId];
-  if (trackId === "lj-t" || trackId === "lj-ml") {
-    const p = JUNCTION.beside(rutlandFt(mp), trackId === "lj-t" ? tOffset(rutlandFt(mp)) : 0);
+  if (trackId === "lj-t" || trackId === "lj-ml" || trackId === "lj-x") {
+    const ft = rutlandFt(mp);
+    const off = trackId === "lj-t" ? tOffset(ft) : trackId === "lj-x" ? crossoverOffset(mp) : 0;
+    const p = JUNCTION.beside(ft, off);
     // rising mileposts run north, against the Rutland's southward measure
     return { x: p.x, z: p.z, tx: -p.tx, tz: -p.tz };
   }

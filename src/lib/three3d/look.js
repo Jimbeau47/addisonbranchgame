@@ -29,6 +29,9 @@ function choose() {
 }
 const chosen = choose();
 
+// A colour part of the way from one to another.
+const blend = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+
 export let PAINTERLY;
 // Deep winter: a January day with snow lying deep, and on some of those days
 // snow coming down out of a grey sky.
@@ -36,6 +39,9 @@ export let WINTER;
 export let SNOWING;
 // October, with the leaves turned.
 export let AUTUMN;
+// After dark, and how much moon there is to see by, 0 to 1.
+export let NIGHT;
+export let MOON;
 // The light of a clear spring afternoon in the Champlain Valley, or of a low
 // January sun, or of a golden one in October.
 export let SKY_TOP;
@@ -52,17 +58,25 @@ export const onSeason = (f) => putAway.push(f);
 
 // Dress the branch for a trip's day (lib/season.js).
 export function dressFor(day) {
-  const was = [PAINTERLY, WINTER, AUTUMN].join();
+  const was = [PAINTERLY, WINTER, AUTUMN, NIGHT].join();
   WINTER = day.winter && chosen !== "toon";
   SNOWING = WINTER && day.snowing;
   AUTUMN = !!day.autumn && chosen !== "toon";
-  PAINTERLY = WINTER || AUTUMN || chosen === "painterly";
+  NIGHT = !!day.night && chosen !== "toon";
+  MOON = NIGHT ? day.moon : 0;
+  PAINTERLY = WINTER || AUTUMN || NIGHT || chosen === "painterly";
   SKY_TOP = SNOWING ? 0xa6b1bd : WINTER ? 0x7ba3cb : AUTUMN ? 0x5b8fcb : 0x6e9ccc;
   SKY_HORIZON = SNOWING ? 0xd9dee3 : WINTER ? 0xf0ebe4 : AUTUMN ? 0xf1e6d0 : 0xe4e6de;
   HAZE = SNOWING ? 0xd3d9df : WINTER ? 0xd6dfe8 : AUTUMN ? 0xcdd3d6 : 0xc3d2db;
   HAZE_REACH = SNOWING ? [120, 2600] : [500, 6500];
   SUN_AT = WINTER ? [215, 135, 185] : AUTUMN ? [190, 185, 200] : [140, 260, 200];
-  if (was !== [PAINTERLY, WINTER, AUTUMN].join()) putAway.forEach((f) => f());
+  if (NIGHT) {
+    SKY_TOP = blend(0x03060d, 0x0b1a36, MOON);
+    SKY_HORIZON = blend(0x0a1020, 0x26395a, MOON);
+    HAZE = blend(0x080d18, 0x1c2b45, MOON);
+    SUN_AT = [150, 190, 210];
+  }
+  if (was !== [PAINTERLY, WINTER, AUTUMN, NIGHT].join()) putAway.forEach((f) => f());
   return day;
 }
 
@@ -70,7 +84,10 @@ export function dressFor(day) {
 // autumn or summer in the address settles it for every trip; the toon look has
 // only summer.
 export function newSeason() {
-  const asked = param("season");
+  // ?night=1, dark or full makes it a night one, of that season or any
+  const dark = param("night");
+  const named = param("season") || (dark ? ["summer", "autumn", "winter"][Math.floor(Math.random() * 3)] : null);
+  const asked = named && dark ? `${named}-${dark === "1" ? "night" : dark}` : named;
   if (chosen === "toon") return dressFor(setSeason("summer"));
   return dressFor(asked ? setSeason(asked) : drawSeason());
 }
@@ -124,6 +141,9 @@ export function snowOn(m, { lo = 0.45, hi = 0.7, amount = 1, above = -1000 } = {
 // reckoned from the height of the rails.
 // `snowy` stock has stood out in the snow: a car's roof is white in winter, an
 // engine's warm boiler never is.
+// The colours of window glass that is lit from inside at night: the cars', the
+// depots', the creameries' and the farmhouses'. (Paint.swift has them too.)
+export const LIT_GLASS = [0x9fb5bd, 0xf0cf7a, 0x56656c];
 const swapped = [new Map(), new Map(), new Map()];
 onSeason(() => swapped.forEach((c) => c.clear()));
 export function painted(m, scenery = false, snowy = false) {
@@ -131,8 +151,12 @@ export function painted(m, scenery = false, snowy = false) {
   if (cache.has(m)) return cache.get(m);
   // Black paint and iron keep a little sheen, so a boiler shows its roundness.
   const dark = m.color.r + m.color.g + m.color.b < 0.12;
+  // Glass with a lamp behind it.
+  const lit = NIGHT && !m.map && LIT_GLASS.includes(m.color.getHex());
   const p = new THREE.MeshStandardMaterial({
     color: m.color,
+    emissive: lit ? 0xffa845 : 0x000000,
+    emissiveIntensity: lit ? 1.15 : 0,
     map: m.map,
     roughness: m.userData.water ? 0.3 : dark ? 0.42 : 0.88,
     metalness: 0,
@@ -147,7 +171,7 @@ export function painted(m, scenery = false, snowy = false) {
     fog: m.fog,
     vertexColors: m.vertexColors
   });
-  if (!m.userData.water && !m.userData.unweathered) weather(p, !scenery && !m.userData.plain);
+  if (!lit && !m.userData.water && !m.userData.unweathered) weather(p, !scenery && !m.userData.plain);
   if (WINTER && !m.userData.water && !m.userData.noSnow) {
     if (scenery) snowOn(p);
     else if (snowy) snowOn(p, { lo: 0.6, hi: 0.85, amount: 0.92, above: 9 });
@@ -223,6 +247,8 @@ export function skyDome() {
     uniforms: {
       top: { value: new THREE.Color(SKY_TOP) },
       horizon: { value: new THREE.Color(SKY_HORIZON) },
+      night: { value: NIGHT ? 1 : 0 },
+      moon: { value: MOON },
       sunDir: { value: new THREE.Vector3(...SUN_AT).normalize() }
     },
     vertexShader: `
@@ -235,7 +261,9 @@ export function skyDome() {
       }`,
     fragmentShader: `
       uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir;
+      uniform float night; uniform float moon;
       varying vec3 vDir;
+      float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
       void main() {
         float h = max(vDir.y, 0.0);
         vec3 c = mix(horizon, top, pow(smoothstep(0.0, 0.32, h), 0.6));
@@ -246,6 +274,20 @@ export function skyDome() {
         vec2 q = vDir.xz / max(vDir.y, 0.08);
         float band = sin(q.x * 1.1 + q.y * 0.4) * sin(q.y * 1.6 - q.x * 0.5 + sin(q.x * 0.7) * 1.5);
         c = mix(c, vec3(0.97, 0.96, 0.93), smoothstep(0.55, 1.0, band) * smoothstep(0.06, 0.25, h) * 0.22);
+        if (night > 0.5) {
+          c = mix(horizon, top, pow(smoothstep(0.0, 0.4, h), 0.6));
+          // the moon, and its light in the air round it
+          float d = acos(clamp(s, 0.0, 1.0));
+          c += vec3(0.62, 0.72, 0.95) * (exp(-d * 9.0) * 0.16 + exp(-d * 40.0) * 0.25) * moon;
+          float disc = 1.0 - smoothstep(0.0125, 0.0138, d);
+          // stars, fewer to be seen the brighter the moon
+          vec3 g = vDir * 170.0;
+          vec3 cell = floor(g);
+          float r = h31(cell);
+          float star = step(0.985, r) * (1.0 - smoothstep(0.05, 0.38, length(fract(g) - 0.5)));
+          c += vec3(0.85, 0.9, 1.0) * star * (0.25 + 0.9 * fract(r * 971.0)) * (1.0 - 0.55 * moon) * smoothstep(0.02, 0.2, h) * ${SNOWING ? "0.0" : "1.0"};
+          c = mix(c, vec3(0.93, 0.94, 0.9), disc * step(0.01, moon) * ${SNOWING ? "0.25" : "1.0"});
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`
@@ -283,7 +325,7 @@ export function ridges() {
     const N = 360;
     const phase = [rr() * 6, rr() * 6, rr() * 6, rr() * 6];
     const pos = [];
-    const col = new THREE.Color(L.col);
+    const col = new THREE.Color(NIGHT ? blend(L.col, HAZE, 0.985) : L.col);
     const cols = [];
     for (let i = 0; i <= N; i++) {
       const a = (i / N) * Math.PI * 2;
@@ -298,7 +340,7 @@ export function ridges() {
       const x = Math.cos(a) * L.dist;
       const z = -Math.sin(a) * L.dist;
       pos.push(x, -80, z, x, h, z);
-      const top = col.clone().lerp(new THREE.Color(0xdde3e6), 0.08);
+      const top = col.clone().lerp(new THREE.Color(NIGHT ? HAZE : 0xdde3e6), 0.08);
       cols.push(col.r, col.g, col.b, top.r, top.g, top.b);
     }
     const idx = [];
@@ -355,7 +397,7 @@ export function snowfall() {
       void main() {
         #include <logdepthbuf_fragment>
         float d = length(gl_PointCoord - 0.5);
-        gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - smoothstep(0.25, 0.5, d)) * 0.85 * vA);
+        gl_FragColor = vec4(vec3(${NIGHT ? "0.42, 0.48, 0.6" : "1.0"}), (1.0 - smoothstep(0.25, 0.5, d)) * 0.85 * vA);
       }`
   });
   const flakes = new THREE.Points(g, m);
@@ -369,6 +411,12 @@ export function snowfall() {
 }
 
 export function lights(scene) {
+  if (NIGHT) {
+    // moonlight, and enough from the sky to find the way about by with no moon
+    const pale = WINTER ? 1.25 : 1;
+    scene.add(new THREE.HemisphereLight(0x5f7fb8, WINTER ? 0x4a5f86 : 0x1e2a35, (0.74 + 0.28 * MOON) * pale));
+    return new THREE.DirectionalLight(0xa9c1ec, 0.02 + 0.85 * MOON);
+  }
   // in winter the sun is low and weak, and the snow throws the sky's light back up
   const sun = new THREE.DirectionalLight(WINTER ? 0xffe6c8 : AUTUMN ? 0xffe4bc : 0xfff0da, SNOWING ? 1.3 : WINTER ? 3.9 : AUTUMN ? 3.5 : 3.2);
   const fill = new THREE.HemisphereLight(WINTER ? 0xb4cdf0 : 0xc4d8ec, WINTER ? 0xc9d5e6 : AUTUMN ? 0x94814f : 0x7d8a52, SNOWING ? 2.7 : WINTER ? 1.6 : 1.1);

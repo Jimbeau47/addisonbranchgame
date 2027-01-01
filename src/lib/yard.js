@@ -31,6 +31,7 @@ import { strikeLimits, strikeOnRoute } from "@/lib/clearance";
 import { judgeSetOuts } from "@/lib/setOuts";
 import { YARD_LIMIT_SPANS, branchMpOf } from "@/data/branchLandmarks";
 import { LJ_STATION_T_MP } from "@/data/junctionYard";
+import { drawPassenger, createFlyer } from "@/lib/passengerTrains";
 
 // How near the combine must stand to Leicester Junction station, on T, to end
 // the eastbound trip.
@@ -61,6 +62,11 @@ export function createYard({ events = () => {} } = {}) {
   let now = 0;
   let lastStation = null;
   let direction = "west";
+  // The passenger train about on this trip: "flyer", "farm" or null, the Flyer
+  // itself, and whether a westbound train starts on the wye to leave T to it.
+  let passenger = null;
+  let flyer = null;
+  let farmKind = null;
 
   // What the last frame laid out.
   let placed = [];
@@ -73,6 +79,12 @@ export function createYard({ events = () => {} } = {}) {
     direction = dir === "east" ? "east" : "west";
     cars = initCars(direction);
     caboose = pickCaboose();
+    passenger = drawPassenger();
+    flyer = passenger === "flyer" ? createFlyer({ leg: direction }) : null;
+    // A Farm Special may follow a westbound train up the branch only when that
+    // train has no work at Larrabee's Point, where the Special ties up.
+    const lpWork = cars.some((c) => !c.unloading && c.status !== "delivered" && (c.dest === "larrabee" || (c.status === "waiting" && c.location === "larrabee")));
+    farmKind = passenger !== "farm" ? null : Math.random() < 0.5 && !(direction === "west" && lpWork) ? "pass" : "meet";
     trainOrder = ["loco", ...cars.filter((c) => c.status === "onboard").map((c) => c.id), "combine", "caboose"];
     standing = {};
     broken = new Set();
@@ -369,6 +381,18 @@ export function createYard({ events = () => {} } = {}) {
     },
     get caboose() {
       return caboose;
+    },
+    // This trip's passenger train: the Flyer's own running, or how the Farm
+    // Special meets the branch train ("meet" or "pass"), and whether a westbound
+    // train is made up on the wye to leave T clear for it.
+    get flyer() {
+      return flyer;
+    },
+    get farmKind() {
+      return farmKind;
+    },
+    get startOnWye() {
+      return direction === "west" && (!!flyer || farmKind === "pass");
     },
     get trainOrder() {
       return trainOrder;

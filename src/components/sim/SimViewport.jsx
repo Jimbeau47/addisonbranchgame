@@ -11,9 +11,15 @@ import LineWorldView from "@/components/sim/LineWorldView";
 import TracksidePass from "@/components/sim/TracksidePass";
 import SlowDownWarning from "@/components/sim/SlowDownWarning";
 import TrainView3D from "@/components/sim/TrainView3D";
-import { PAINTERLY } from "@/lib/three3d/look";
+import { MOON, PAINTERLY } from "@/lib/three3d/look";
 
+// After dark the painted views are taken down to moonlight.
+const DARK = "brightness(0.42) saturate(0.55) contrast(1.1)";
 const FILTER = {
+  "day-night": DARK,
+  "autumn-night": `url(#ab-autumn) ${DARK}`,
+  "winter-night": `url(#ab-winter) ${DARK}`,
+  "snow-night": `url(#ab-winter) saturate(0.6) ${DARK}`,
   day: "none",
   dusk: "brightness(0.72) contrast(1.08) saturate(0.85)",
   rain: "brightness(0.6) contrast(1.12) saturate(0.65)",
@@ -113,7 +119,7 @@ function View({ view, mp, mph, track = null, timeScale, atStation, moves, revers
       <section className="relative w-full h-full w-full overflow-hidden rounded-xl bg-[#cfe0e6] shadow-2xl ring-1 ring-white/10">
         <div className="absolute inset-0">
           <TrainView3D
-            key={`${PAINTERLY}/${condition}`}
+            key={`${PAINTERLY}/${condition}/${MOON}`}
             units={units}
             scenery={mapUnits.length ? mapUnits : units}
             throttle={throttle}

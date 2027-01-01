@@ -12,6 +12,10 @@ export const TOPDOWN = {
   gondola: { ft: 36 },
   flat: { ft: 40 },
   crane: { ft: 44 },
+  baggage: { ft: 68 },
+  coach: { ft: 70 },
+  pullman: { ft: 74 },
+  observation: { ft: 74 },
   caboose: { url: IMG + "a2cbbe4de_generated_image.png", ft: 26 }
 };
 

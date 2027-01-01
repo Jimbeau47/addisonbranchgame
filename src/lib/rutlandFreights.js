@@ -87,9 +87,9 @@ export function freightMph(cars) {
 
 // A freight made up: its units front to back, and the way it runs (+1 north,
 // toward rising mileposts on M; -1 south).
-function makeFreight(r, serial, size = CARS) {
+function makeFreight(r, serial, size = CARS, engines = FREIGHT_ENGINES) {
   const n = Math.round(between(size, r));
-  const engine = FREIGHT_ENGINES[Math.floor(r() * FREIGHT_ENGINES.length)];
+  const engine = engines[Math.floor(r() * engines.length)];
   const units = [{ id: `rf${serial}-loco`, type: "loco", number: engine, road: "Rutland" }];
   for (let i = 0; i < n; i++) {
     const car = pick(FREIGHT_CARS, r);
@@ -101,9 +101,10 @@ function makeFreight(r, serial, size = CARS) {
   return { units, lens, lengthFt, dir: r() < 0.5 ? 1 : -1, mph: freightMph(n), cars: n, engine };
 }
 
+// `no91` keeps No. 91 off the freights on a trip when it has a passenger train.
 // `rng` gives the draws; `startMinutes` is the game clock at the start; `leg` is
 // the way the branch train runs, "west" out of the junction or "east" into it.
-export function createRutlandFreights({ rng = Math.random, startMinutes = 0, leg = "west" } = {}) {
+export function createRutlandFreights({ rng = Math.random, startMinutes = 0, leg = "west", no91 = false } = {}) {
   const M = JUNCTION_TRACK_BY_ID["lj-ml"];
   let serial = 0;
   // An eastbound train's first freight waits only for the train to come near.
@@ -114,10 +115,11 @@ export function createRutlandFreights({ rng = Math.random, startMinutes = 0, leg
 
   // `dtSec` game seconds have passed; `clock` is the game clock in minutes;
   // `engineMp` is where the crew's engine stands on the branch.
-  function step(dtSec, clock, engineMp = 0) {
-    if (!train && clock >= next && engineMp < NEAR_MP) {
+  // `wait` holds the next one off the main while a passenger train has it.
+  function step(dtSec, clock, engineMp = 0, wait = false) {
+    if (!train && !wait && clock >= next && engineMp < NEAR_MP) {
       serial += 1;
-      train = makeFreight(rng, serial, serial === 1 ? PASSING_CARS : CARS);
+      train = makeFreight(rng, serial, serial === 1 ? PASSING_CARS : CARS, no91 ? ["83"] : FREIGHT_ENGINES);
       head = train.dir > 0 ? M.mp0 : M.mp1;
     }
     if (!train) return;

@@ -1,6 +1,7 @@
 // Every finished trip's scorecard, kept in this browser so it can be read again
 // from Documents → Past scorecards. Newest last in storage; the oldest drop off
 // once the book is full.
+import { clockShift } from "@/lib/season";
 const KEY = "addison_branch_scorecards";
 const KEEP = 200;
 const MAPS_KEPT = 20;
@@ -14,7 +15,11 @@ export function pastScorecards() {
   }
 }
 
-export function keepScorecard({ at, name, position, dir, score, history, maps }) {
+// A trip's events with their times as the crew read them, on a night trip too.
+export const asRead = (history) => history.map((e) => (e.clockMinutes == null ? e : { ...e, clockMinutes: e.clockMinutes + clockShift() }));
+
+export function keepScorecard({ at, name, position, dir, score, history: events, maps }) {
+  const history = asRead(events);
   try {
     const raw = localStorage.getItem(KEY);
     const list = raw ? JSON.parse(raw) : [];

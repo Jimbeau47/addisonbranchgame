@@ -34,6 +34,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// What the strip last showed, so it is only redrawn when the train changes.
     private var stripShown = ""
     private var line: LineScene?
+    private var lamps: Lamps?
     private var hills = SCNNode()
     private var sun: SCNNode?
     /// The sun and the sky's light, and the snow in the air on the days it falls.
@@ -88,8 +89,6 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// Paused: the train, the clock and the work extra all stand still.
     private var paused = false
     private let pauseCard = PaddedLabel()
-    /// The markers by the rails where cars and the combine are to be spotted.
-    private var spotNodes: [String: SpotMarker] = [:]
     private var cameras: [(name: String, node: SCNNode)] = []
     private var cameraIndex = 0
     private var last: TimeInterval = 0
@@ -292,7 +291,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         // ...or with the pad's buttons worked, one every 4 s: AB_PRESS=rear,other,jobs
         for (i, name) in (env["AB_PRESS"] ?? "").split(separator: ",").map(String.init).enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 14 + 4 * Double(i)) { [weak self] in
-                if name == "jobs" { self?.input.onJobs?() } else if name == "abandon" { self?.paperwork.onAbandon?() } else { self?.input.onView?(name) }
+                if name == "jobs" { self?.input.onJobs?() } else if name == "close" { self?.paperwork.close() } else if name == "abandon" { self?.paperwork.onAbandon?() } else { self?.input.onView?(name) }
                 NSLog("AB_PRESS %@: %@, jobs %@", name, self.map { $0.cameras[$0.cameraIndex].name } ?? "", self?.work.isHidden == true ? "hidden" : "shown")
             }
         }
@@ -564,7 +563,8 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         defer { NSLog("Scene built in %.2f s", Date().timeIntervalSince(started)) }
         scene.background.contents = Toon.srgb(Toon.skyHex)
         scene.rootNode.addChildNode(lightRig)
-        Paint.dress(for: core.tripDay().season)
+        let day = core.tripDay()
+        Paint.dress(for: day.season, night: day.night, moon: day.moon)
 
         // The browser game's own line: ground, track, timber, fields, the yard,
         // the switch stands, crossings and farms. The fog is in the toon shader,
@@ -622,6 +622,18 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             hills = hillsNode()
         }
         scene.rootNode.addChildNode(hills)
+        // After dark the stars go round with the hills, and the lamps are lit.
+        lamps?.putOut()
+        line?.putOut()
+        lamps = nil
+        if Paint.night, let line, line.painterly {
+            hills.addChildNode(Paint.heavens())
+            let lit = Lamps(in: scene)
+            line.light(lit)
+            line.show(core.turnouts())
+            pieces.forEach { lit.hang($0.piece.lamps, on: $0.piece.node) }
+            lamps = lit
+        }
     }
 
     /// A new trip's day: the branch is dressed for it, and laid afresh when the
@@ -629,9 +641,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
     /// the Apple TV has not the memory for both.
     private func dressForDay() {
         let day = core.tripDay()
-        guard day.season != Paint.season else { return }
+        guard day.season != Paint.season || day.night != Paint.night || day.moon != Paint.moon else { return }
         let turned = Paint.lineName(day.season) != Paint.lineName
-        Paint.dress(for: day.season)
+        Paint.dress(for: day.season, night: day.night, moon: day.moon)
         guard turned else { return dressSky() }
         line?.root.removeFromParentNode()
         line = nil
@@ -695,14 +707,20 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         drawn = sig
         let ids = Set(list.map(\.id))
         for (id, model) in models where !ids.contains(id) {
-            model.pieces.forEach { $0.node.removeFromParentNode() }
+            model.pieces.forEach {
+                lamps?.drop($0.node)
+                $0.node.removeFromParentNode()
+            }
             models[id] = nil
         }
         var next: [(model: UnitModel, piece: UnitModel.Piece, unit: Int)] = []
         for (i, item) in list.enumerated() {
             if models[item.id] == nil, let model = UnitModel(item.model) {
                 models[item.id] = model
-                model.pieces.forEach { scene.rootNode.addChildNode($0.node) }
+                model.pieces.forEach {
+                    scene.rootNode.addChildNode($0.node)
+                    lamps?.hang($0.lamps, on: $0.node)
+                }
             }
             guard let model = models[item.id] else { continue }
             for p in model.pieces {
@@ -741,31 +759,6 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         c.zNear = 1.0
         c.zFar = 16000
         return c
-    }
-
-    /// Puts up a marker at every spot still to be worked and takes down the rest;
-    /// a marker turns green while its car stands on the spot.
-    private func showSpots(_ spots: [Core.Spot]) {
-        var keep = Set<String>()
-        for s in spots {
-            keep.insert(s.key)
-            let m: SpotMarker
-            if let had = spotNodes[s.key], had.label == s.label {
-                m = had
-            } else {
-                spotNodes[s.key]?.removeFromParentNode()
-                m = SpotMarker(label: s.label, depot: s.depot)
-                m.position = SCNVector3(s.at.x, 0, s.at.y)
-                m.eulerAngles.y = atan2(-s.along.y, s.along.x)
-                scene.rootNode.addChildNode(m)
-                spotNodes[s.key] = m
-            }
-            m.lit(s.on)
-        }
-        for (k, m) in spotNodes where !keep.contains(k) {
-            m.removeFromParentNode()
-            spotNodes[k] = nil
-        }
     }
 
     private func buildCameras() {
@@ -824,7 +817,9 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         if let g = groundSeen, simd_distance(g.at, p) < 8 { return g.y }
         let hits = scene.rootNode.hitTestWithSegment(from: SCNVector3(p.x, 3000, p.y), to: SCNVector3(p.x, -300, p.y),
                                                      options: [SCNHitTestOption.searchMode.rawValue: SCNHitTestSearchMode.closest.rawValue,
-                                                               SCNHitTestOption.ignoreHiddenNodes.rawValue: true])
+                                                               SCNHitTestOption.ignoreHiddenNodes.rawValue: true,
+                                                               // not the stars, nor the glow of a lamp
+                                                               SCNHitTestOption.categoryBitMask.rawValue: 1])
         let y = hits.first.map { Float($0.worldCoordinates.y) } ?? 0
         groundSeen = (p, y)
         return y
@@ -999,7 +994,7 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         NSLayoutConstraint.activate([
             badge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             badge.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
-            badge.widthAnchor.constraint(equalToConstant: 400),
+            badge.widthAnchor.constraint(equalToConstant: 440),
             badge.heightAnchor.constraint(equalToConstant: 130),
             hud.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             hud.topAnchor.constraint(equalTo: view.topAnchor, constant: 24),
@@ -1181,7 +1176,6 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         var workNote: (station: String, industry: String, lines: [String])?
         if workTick % 15 == 0 || !p.happened.isEmpty {
-            showSpots(core.spots())
             let n = core.stationNote()
             let sig = ([n.station] + n.lines).joined(separator: "|")
             if sig != workShown { workShown = sig; workNote = n }
@@ -1234,6 +1228,15 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             line?.update(eye: SIMD2(eye.x, eye.z))
             // shadows centred a little ahead of the camera, round the train
             if let sun { Paint.follow(sun, to: simd_mix(SIMD3(eye.x, 0, eye.z), loco.presentation.simdWorldPosition, SIMD3(repeating: 0.7))) }
+        }
+        if let lamps, let eye = scnView.pointOfView?.presentation.simdWorldPosition {
+            let m = loco.presentation.simdWorldPosition
+            // the brakeman rides the far end of the cars being shoved
+            let point = core.pointView().map { p -> SIMD3<Float> in
+                let side = SIMD2(-p.facing.y, p.facing.x) * 4.4
+                return SIMD3(p.at.x + side.x, 8, p.at.y + side.y)
+            }
+            lamps.update(eye: eye, at: m, engine: models["loco"]?.pieces.map(\.node) ?? [], backing: p.mph < -0.5, shoving: point)
         }
         // The swing: the right stick turns the view round what it looks at and
         // draws it in or out.
@@ -1288,8 +1291,12 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
         }
         if pov === cabooseCam, let t = core.trainSpan() {
             // On the far end of the train, looking back down the rails away from it.
-            let at = SIMD3(t.end.x + t.away.x * 220, 6, t.end.y + t.away.y * 220)
-            let eye = SIMD3(t.end.x + t.away.x * 8, 11, t.end.y + t.away.y * 8)
+            // Coming up to a car it draws in and rises over the roof to look down
+            // on the coupling, and goes to the new end once the drawbar is made.
+            let k = t.rise * t.rise * (3 - 2 * t.rise)
+            let out = 220 - 200 * k, back = 1 - 5 * k * k
+            let at = SIMD3(t.end.x + t.away.x * out, 6, t.end.y + t.away.y * out)
+            let eye = SIMD3(t.end.x + t.away.x * back, 11 + 7.5 * k, t.end.y + t.away.y * back)
             cabooseCam.simdPosition = clear(swung(eye, round: at), by: 4)
             cabooseCam.simdLook(at: at, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
         }
@@ -1318,13 +1325,22 @@ final class GameViewController: UIViewController, SCNSceneRendererDelegate {
             switchCam.simdLook(at: look, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, -1))
         }
 
-        let status = String(format: "%.0f mph  %@\nT %.0f%%  B %.0f%%",
-                            abs(p.mph), input.reverser > 0 ? "F" : "B",
-                            throttle * 100, brake * 100)
+        let status = NSMutableAttributedString(
+            string: String(format: "%.0f mph  %@\nT %.0f%%  B %.0f%%",
+                           abs(p.mph), input.reverser > 0 ? "F" : "B",
+                           throttle * 100, brake * 100))
+        // Still rolling one way with the reverser already set for the other: the
+        // speed slants and flashes red until the train has stopped.
+        if abs(p.mph) >= 0.5, (p.mph > 0) != (input.reverser > 0) {
+            let lit = CACurrentMediaTime().truncatingRemainder(dividingBy: 0.7) < 0.4
+            let red = UIColor(red: 1, green: 0.27, blue: 0.22, alpha: lit ? 1 : 0.35)
+            let n = (status.string as NSString).range(of: " mph").location
+            status.addAttributes([.foregroundColor: red, .obliqueness: 0.25], range: NSRange(location: 0, length: n))
+        }
         let station = p.station
         let msg = Date() < messageUntil ? message : ""
         DispatchQueue.main.async {
-            self.hud.text = status
+            self.hud.attributedText = status
             self.note.text = [station, msg].filter { !$0.isEmpty }.joined(separator: "\n")
             self.badge.text = "Score \(score)\n\(clock)"
             events.forEach { self.burst($0.points, $0.label, last: tripDone) }
@@ -1352,65 +1368,6 @@ final class PaddedLabel: UILabel {
     override var intrinsicContentSize: CGSize {
         let s = super.intrinsicContentSize
         return CGSize(width: s.width + 44, height: s.height + 20)
-    }
-}
-
-/// A spot marker: a white post with a board naming the car (or "Combine" at a
-/// depot) where the car's middle is to stand, and a short stake 20 feet each way
-/// for the stretch that counts as spotted. Green while the car stands there.
-final class SpotMarker: SCNNode {
-    let label: String
-    private let paint = SCNMaterial()
-    private var isLit: Bool?
-
-    init(label: String, depot: Bool) {
-        self.label = label
-        super.init()
-        paint.lightingModel = .lambert
-        let ink = SCNMaterial()
-        ink.lightingModel = .constant
-        ink.diffuse.contents = depot ? UIColor(red: 0.1, green: 0.2, blue: 0.45, alpha: 1) : UIColor(white: 0.08, alpha: 1)
-
-        func box(_ w: CGFloat, _ h: CGFloat, _ l: CGFloat, at p: SCNVector3) {
-            let b = SCNBox(width: w, height: h, length: l, chamferRadius: 0)
-            b.materials = [paint]
-            let n = SCNNode(geometry: b)
-            n.position = p
-            addChildNode(n)
-        }
-        // The post with its board, and the stakes at each end of the window.
-        // The board faces up and down the track, toward a crew bringing a car in.
-        box(0.4, 8.2, 0.4, at: SCNVector3(0, 4.1, 0))
-        let boardW = CGFloat(max(3.6, Double(label.count) * 1.15 + 1.0))
-        box(0.18, 2.4, boardW, at: SCNVector3(0, 8.0, 0))
-        for x: Float in [-20, 20] { box(0.3, 2.6, 0.3, at: SCNVector3(x, 1.3, 0)) }
-        // A pad on the ground at the foot of the post, to find it from overhead.
-        box(6, 0.15, 6, at: SCNVector3(0, 0.1, 0))
-
-        // The name, on both faces of the board.
-        let text = SCNText(string: label, extrusionDepth: 0)
-        text.font = UIFont.boldSystemFont(ofSize: 12)
-        text.flatness = 0.2
-        text.materials = [ink]
-        let (lo, hi) = text.boundingBox
-        let scale: Float = 0.14
-        for face: Float in [1, -1] {
-            let t = SCNNode(geometry: text)
-            t.scale = SCNVector3(scale, scale, scale)
-            t.pivot = SCNMatrix4MakeTranslation((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0)
-            t.position = SCNVector3(face * 0.1, 8.0, 0)
-            t.eulerAngles.y = face * .pi / 2
-            addChildNode(t)
-        }
-        lit(false)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func lit(_ on: Bool) {
-        guard on != isLit else { return }
-        isLit = on
-        paint.diffuse.contents = on ? UIColor(red: 0.3, green: 0.85, blue: 0.35, alpha: 1) : UIColor(white: 0.96, alpha: 1)
     }
 }
 

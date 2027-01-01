@@ -41,7 +41,7 @@ import { limitsForExtra, mergeLimits, ORDER_PENALTY } from "@/lib/workExtra";
 import { passengerSpots } from "@/lib/spotMarks";
 import { deliveredOrder } from "@/data/trainOrders";
 import { dayWords, tripDate } from "@/lib/season";
-import { newSeason, WINTER, SNOWING, AUTUMN } from "@/lib/three3d/look";
+import { NIGHT, newSeason, WINTER, SNOWING, AUTUMN } from "@/lib/three3d/look";
 import downloadScreenshot from "@/lib/screenshot";
 import useScoring from "@/hooks/useScoring";
 import { beforeArrival, facingPointWork } from "@/lib/combineFirst";
@@ -99,7 +99,7 @@ export default function Game() {
   // with M: it is held by the two units it joins.
   const [couplerKey, setCouplerKey] = useState(null);
   // The trip's own day (drawn afresh with each run, which draws this page again).
-  const condition = SNOWING ? "snow" : WINTER ? "winter" : AUTUMN ? "autumn" : "day";
+  const condition = (SNOWING ? "snow" : WINTER ? "winter" : AUTUMN ? "autumn" : "day") + (NIGHT ? "-night" : "");
   // Games run end to end in turn: after a westbound trip the next game opens
   // eastbound at Larrabee's Point, and the other way round. A scene named in the
   // address still opens where it says.
@@ -255,7 +255,7 @@ export default function Game() {
   // Westbound, No. 457 is made up on the team track at Leicester Junction
   // station instead, its caboose at the station (lib/trainStart.js).
   const consistFt = yard.consistFt();
-  const made = useMemo(() => madeUpAt(legDir, consistFt, initTurnouts()), [legDir, consistFt]);
+  const made = useMemo(() => madeUpAt(legDir, consistFt, initTurnouts(), yard.startOnWye), [legDir, consistFt, yard.startOnWye]);
   const startMp = made.mp;
   const startPol = made.pol;
   const telemetry = useTrainSim({
@@ -362,7 +362,7 @@ export default function Game() {
     yard.reset(dir);
     // The new trip's day: summer, or now and then January.
     newSeason();
-    const m = madeUpAt(dir, yard.consistFt(), initTurnouts());
+    const m = madeUpAt(dir, yard.consistFt(), initTurnouts(), yard.startOnWye);
     const sim = simHandle.current;
     if (sim) Object.assign(sim, { mp: m.mp, v: 0, track: m.track, pol: m.pol, path: m.path });
     setLegDir(dir);
@@ -380,7 +380,7 @@ export default function Game() {
     toast({
       title: dir === "west" ? "New Westbound Run (LJ → LP)" : "New Eastbound Run (LP → LJ)",
       description: `${dayWords() ? `${dayWords()} · ` : ""}` + (dir === "west"
-        ? "Made up on the team track at Leicester Junction station · Reach MP 13.49 to record final score"
+        ? `Made up on the ${yard.startOnWye ? "wye, clear of a passenger train at" : "team track at"} Leicester Junction station · Reach MP 13.49 to record final score`
         : "Made up on Line A at MP 13.49 · Spot the combine on the team track at Leicester Junction station, the interchange cars on T, to record final score")
     });
   }, [toast, yard]);
@@ -448,6 +448,8 @@ export default function Game() {
         crew: crewName
       })
     ]);
+  // Whether a train is on the Rutland's main, for the extra to wait on.
+  const mainTaken = useRef(false);
   const work = useWorkExtra({
     runToken: runReset,
     leg: legDir,
@@ -462,6 +464,9 @@ export default function Game() {
     placed,
     mph: telemetry.v,
     others: standing,
+    flyer: yard.flyer,
+    farm: yard.farmKind,
+    mainTaken,
     mp: branchMpOf(telemetry.track, telemetry.mp),
     onPickup: (stationKey, order) => {
       fileOrder(order);
@@ -483,13 +488,13 @@ export default function Game() {
       toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `${info.extra} has arrived at ${info.stationName}. No. ${info.regular} is put where the order says it must stand.` });
     },
     onBreach: (place, info) => {
-      scoringRef.current?.orderBroken?.(info.which, ORDER_PENALTY, `Left ${info.stationName} against train order`);
+      scoringRef.current?.orderBroken?.(info.which, ORDER_PENALTY, info.label || `Left ${info.stationName} against train order`);
       setThrottle(0);
       setSetDown((prev) => ({ n: (prev?.n || 0) + 1, mp: place.mp, track: place.track, pol: place.dir, from: place.from ?? place.mp }));
       toast({ title: `Against the order: ${ORDER_PENALTY}`, description: `No. ${info.regular} is set back at ${info.stationName} to hold as the order says.` });
     },
     onHoldDone: (minutes, early, order, annul) => {
-      scoringRef.current?.orderKept?.("hold", `Held at ${STATIONS[order.stationKey]?.name || ""} as ordered`);
+      scoringRef.current?.orderKept?.(order.kind === "clear" ? "clear" : "hold", `Held at ${STATIONS[order.stationKey]?.name || ""} as ordered`);
       if (minutes > 0) scoringRef.current?.creditHeld?.(minutes);
       if (annul) fileOrder(annul);
       const at = STATIONS[order.stationKey]?.name || "";
@@ -544,7 +549,19 @@ export default function Game() {
     clock: clockMinutes,
     running: departed && !paused,
     timeScale,
-    engineMp: branchMpOf(telemetry.track, telemetry.mp)
+    engineMp: branchMpOf(telemetry.track, telemetry.mp),
+    flyer: yard.flyer,
+    no91: !!yard.flyer || !!yard.farmKind,
+    others: placed,
+    wantsMain: work.wantsMain,
+    mainTaken,
+    onNote: (text) => toast({ title: text }),
+    onSound: () => {
+      const el = extraWhistleRef.current;
+      if (!el || !soundOn || paused) return;
+      setLoudness(el, 0.5);
+      restartClip(el, 1);
+    }
   });
   // Everything the views draw: the equipment about the train, the work extra,
   // and any Rutland freight going by.
@@ -576,7 +593,8 @@ export default function Game() {
 
   // The equipment is held short of the work extra, which it never couples to or
   // runs through; the yard holds it at everything else.
-  limitRef.current = mergeLimits(limitsForExtra(train, work.units), heldByExtra(strikeLimits(placed, work.units, turnouts, 25)));
+  const foreign = useMemo(() => [...work.units, ...freights.filter((u) => u.passenger)], [work.units, freights]);
+  limitRef.current = mergeLimits(limitsForExtra(train, foreign), heldByExtra(strikeLimits(placed, foreign, turnouts, 25)));
 
   // What the yard reports as the crew works: a drawbar closing, cuts running
   // together, a cut made, and each car set out judged as the train leaves.

@@ -5,6 +5,10 @@ import { appendPath } from "@/lib/consistPath";
 
 export { MAX_MPH };
 
+// True while the train is still rolling one way with the reverser already set
+// for the other, so the speed shown is not in the direction chosen.
+export const rollingAgainst = (mph, reverser) => Math.abs(mph) >= 0.5 && !!reverser && Math.sign(mph) !== Math.sign(reverser);
+
 // Just short of points set against a move: far enough to register as a stop,
 // close enough to look like the train is standing in the switch.
 const CLEAR = 2e-5;

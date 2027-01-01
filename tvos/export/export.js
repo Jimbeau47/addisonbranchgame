@@ -26,6 +26,7 @@ import { setSeason } from "@/lib/season";
 import { treeKit, grassKit } from "@/lib/three3d/paintedScenery";
 import { WORK_CARS, WORK_CRANE } from "@/data/workTrain";
 import { FREIGHT_ENGINES, FREIGHT_CABOOSE, FREIGHT_CARS } from "@/lib/rutlandFreights";
+import { PASSENGER_CARS, paxModel } from "@/lib/passengerTrains";
 
 // The engine, the combine, each caboose and every freight car on the roster,
 // each lettered with its own number, so the app can draw any train the waybills
@@ -43,11 +44,15 @@ const UNITS = [
   ...FREIGHT_ENGINES.map((n) => ({ name: `rf-${n}`, unit: { id: "loco", type: "loco", number: n } })),
   { name: `caboose-${FREIGHT_CABOOSE.number}`, unit: { id: "caboose", type: "caboose", number: FREIGHT_CABOOSE.number, color: FREIGHT_CABOOSE.color, ink: inkFor(FREIGHT_CABOOSE.color) } },
   ...FREIGHT_CARS.map((c) => ({ name: `rf-${c.number}`, unit: { id: `rf-${c.number}`, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color) } })),
+  // The Flyer and the Farm Special: No. 91 with an extra's white flags, and the
+  // passenger cars.
+  { name: "rf-91X", unit: { id: "loco", type: "loco", number: "91X" } },
+  ...PASSENGER_CARS.map((c) => ({ name: paxModel(c), unit: { id: "pax", ...c } })),
   ...CAR_ROSTER.map((c) => ({ name: `car-${c.number}`, unit: { id: c.number, type: c.type, number: c.number, road: c.road, color: c.color, ink: inkFor(c.color), waybill: c.number } }))
 ];
 
 // ?only=extra exports just the items whose names start with that, and not the
-// line, with their textures named apart so the ones already written stay.
+// line (only=units, every one of them), with their textures named apart so the ones already written stay.
 const asked = new URLSearchParams(location.search);
 // The page draws a day at random, as the game does; an export is of one season.
 dressFor(setSeason(asked.get("season") === "winter" ? "winter" : "summer"));
@@ -327,6 +332,28 @@ async function moverOut(item, root, o) {
   return out;
 }
 
+// The lamps under `root`, for the app to light on a night trip: what kind, where,
+// which way it faces, the strip of ground a car's windows light, and how far below
+// the lamp its light lies on the ground. (The switch stands' lamps the app hangs
+// itself.)
+function lampsOut(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const out = [];
+  root.traverse((o) => {
+    const kind = o.userData.lamp;
+    if (!kind || kind === "green" || kind === "red") return;
+    const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const p = new THREE.Vector3().setFromMatrixPosition(m);
+    const d = new THREE.Vector3(1, 0, 0).transformDirection(m);
+    const r = (v) => Math.round(v * 1000) / 1000;
+    const lamp = { kind, at: p.toArray().map(r), dir: d.toArray().map(r), down: r(o.position.y - (o.userData.ground ?? 0.3)) };
+    if (o.userData.size) lamp.size = o.userData.size.map(r);
+    out.push(lamp);
+  });
+  return out;
+}
+
 async function exportUnit({ name, unit }) {
   const item = new Item();
   const model = makeUnitModel(unit);
@@ -337,7 +364,7 @@ async function exportUnit({ name, unit }) {
     piece.obj.rotation.set(0, 0, 0);
     const movers = [];
     for (const o of moversUnder(piece.obj)) movers.push(await moverOut(item, piece.obj, o));
-    pieces.push({ offset: piece.offset, half: piece.half, engine: piece.engine, meshes: await item.meshes(gather(piece.obj)), movers });
+    pieces.push({ offset: piece.offset, half: piece.half, engine: piece.engine, lamps: lampsOut(piece.obj), meshes: await item.meshes(gather(piece.obj)), movers });
   }
   await put(`${name}.bin`, item.blob());
   await put(`${name}.json`, JSON.stringify({ type: unit.type, len: unitLen(unit.type), materials: item.materials, pieces }));
@@ -443,14 +470,14 @@ async function exportLine(base = null) {
     nodes.push(node);
   }
   await put(`${pre}line.bin`, item.blob());
-  await put(`${pre}line.json`, JSON.stringify({ ...(base ? { shared: item.shared } : {}), look: PAINTERLY ? "painterly" : "toon", materials: item.materials, nodes }));
+  await put(`${pre}line.json`, JSON.stringify({ ...(base ? { shared: item.shared } : {}), look: PAINTERLY ? "painterly" : "toon", lamps: lampsOut(line.root), materials: item.materials, nodes }));
   log(`${pre}line: ${nodes.length} nodes, ${item.materials.length} materials, ${item.verts} vertices, ${(item.bytes / 1e6).toFixed(1)} MB`);
   return item;
 }
 
 (async () => {
   try {
-    for (const u of UNITS) if (!ONLY || u.name.startsWith(ONLY)) await exportUnit(u);
+    for (const u of UNITS) if (!ONLY || ONLY === "units" || u.name.startsWith(ONLY)) await exportUnit(u);
     if (!ONLY || ONLY === "line") {
       const summer = await exportLine();
       if (BOTH) {

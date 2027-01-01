@@ -8,8 +8,10 @@ import { standById } from "@/lib/switchStands";
 import { initTurnouts } from "@/data/turnouts";
 import { INTERCHANGE, STATIONS, STATION_ORDER, stationAt } from "@/data/branch";
 import { TRACK_MIN_MP, TRACK_MAX_MP } from "@/data/routeCoords";
-import { centre, onTrack, sideTrackLines, world, junctionBeside, FT } from "@/lib/three3d/worldPath";
+import { centre, onTrack, sideTrackLines, world, FT } from "@/lib/three3d/worldPath";
+import { railPoint, tailEnd, tailLift } from "@/lib/three3d/railPoint";
 import { createYard } from "@/lib/yard";
+import { askPassenger as askFor, paxModel } from "@/lib/passengerTrains";
 import { createClatter } from "@/lib/switchClatter";
 import { rankForTrips } from "@/data/ranks";
 import { billedOn, billOrder, carName, ladingFor, legCars, nameOf, stateOf, stationWork, workNote } from "@/lib/waybills";
@@ -21,7 +23,7 @@ import { EXTRA_WHISTLE_URL, EXTRA_CHUFF_URL } from "@/lib/engineSound";
 import { OPENING_MINUTES, BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
 import { deliveredOrder } from "@/data/trainOrders";
 import { dayWords, drawSeason, season, setSeason, tripDate } from "@/lib/season";
-import { passengerSpots, spotMarks } from "@/lib/spotMarks";
+import { passengerSpots } from "@/lib/spotMarks";
 import { limitsForExtra, ORDER_PENALTY } from "@/lib/workExtra";
 import { strikeLimits, heldByExtra, struckNote } from "@/lib/clearance";
 import { createDispatcher } from "@/lib/dispatcher";
@@ -169,7 +171,7 @@ export function init(startMp, startLeg = "west") {
   blown = null;
   nearLimit = false;
   clock = leg === "east" ? RETURN_MINUTES : OPENING_MINUTES;
-  freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock, leg });
+  freights = createRutlandFreights({ rng: testRng || Math.random, startMinutes: clock, leg, no91: !!yard.flyer || !!yard.farmKind });
   departed = false;
   jumped.clear();
   rate = 1;
@@ -182,7 +184,7 @@ function planWork() {
   book = [];
   orderDate = tripDate(testRng || Math.random);
   setBack = false;
-  work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random });
+  work = createDispatcher({ leg, now: clock, regularMp: branchMpOf(sim.track, sim.mp), regularFt: yard.consistFt() + 60, cars: yard.cars, rng: testRng || Math.random, flyer: yard.flyer, farm: yard.farmKind });
   // A run with neither a work extra nor a hold order has no orders at all.
   if (!work.extra && !work.orders.length) work = null;
 }
@@ -195,14 +197,15 @@ function planWork() {
 let freights = null;
 function freightUnits() {
   if (!freights) return [];
-  return freights.units().map((u) => ({ ...u, model: u.type === "loco" ? `rf-${u.number}` : u.type === "caboose" ? `caboose-${u.number}` : `rf-${u.number}` }));
+  const flyer = yard.flyer ? yard.flyer.units().map((u) => ({ ...u, model: u.type === "loco" ? `rf-${u.number}` : paxModel(u) })) : [];
+  return [...flyer, ...freights.units().map((u) => ({ ...u, model: u.type === "loco" ? `rf-${u.number}` : u.type === "caboose" ? `caboose-${u.number}` : `rf-${u.number}` }))];
 }
 
 function workUnits() {
   if (!work?.extra) return [];
   return work.extra.units().map((u) => ({
     ...u,
-    model: u.type === "loco" ? "work-74" : u.type === "crane" ? "work-crane" : u.type === "caboose" ? `caboose-${u.number}` : `work-${u.number}`
+    model: u.passenger ? (u.type === "loco" ? `rf-${u.number}` : paxModel(u)) : u.type === "loco" ? "work-74" : u.type === "crane" ? "work-crane" : u.type === "caboose" ? `caboose-${u.number}` : `work-${u.number}`
   }));
 }
 
@@ -217,7 +220,7 @@ function makeUp(startMp) {
     const pol = leg === "east" ? -1 : 1;
     sim = { mp: startMp, v: 0, track: null, pol, path: [{ track: null, from: startMp - pol * 0.35, to: startMp }] };
   } else {
-    const m = madeUpAt(leg, yard.consistFt(), turnouts);
+    const m = madeUpAt(leg, yard.consistFt(), turnouts, yard.startOnWye);
     sim = { mp: m.mp, v: 0, track: m.track, pol: m.pol, path: m.path };
   }
   picked = null;
@@ -239,10 +242,8 @@ export function poses(list) {
       out.push(0, 0, 0);
       continue;
     }
-    const pol = u.pol || 1;
-    const c = u.mp + (pol * list[i + 1]) / FT;
-    const a = onTrack(u.track, c + (pol * list[i + 2]) / FT);
-    const b = onTrack(u.track, c - (pol * list[i + 2]) / FT);
+    const a = railPoint(u, list[i + 1] + list[i + 2], turnouts);
+    const b = railPoint(u, list[i + 1] - list[i + 2], turnouts);
     out.push((a.x + b.x) / 2, (a.z + b.z) / 2, Math.atan2(-(a.z - b.z), a.x - b.x));
   }
   return out;
@@ -275,7 +276,7 @@ export function step(dt, throttle, brake, reverser) {
   yard.prepare(sim, turnouts);
   // The train is held short of the work extra as it is of anything on the rails.
   const lim = yard.limits;
-  const extraOn = work?.extra ? work.extra.units() : [];
+  const extraOn = [...(work?.extra ? work.extra.units() : []), ...(yard.flyer ? yard.flyer.units() : [])];
   [limitsForExtra(yard.placed, extraOn), heldByExtra(strikeLimits(yard.placed, extraOn, turnouts, 25))].forEach((set) =>
     Object.entries(set).forEach(([d, l]) => {
       if (!lim[d] || l.feet < lim[d].feet) lim[d] = l;
@@ -304,10 +305,18 @@ export function step(dt, throttle, brake, reverser) {
   if (moving && lastCard && !trip) lastCard = null;
   if (departed && !trip) {
     clock += span / 60;
-    if (freights) freights.step(span, clock, branchMpOf(sim.track, sim.mp));
+    const flyer = yard.flyer;
+    const wants = !!work?.extra?.wantsMain(clock);
+    if (freights) freights.step(span, clock, branchMpOf(sim.track, sim.mp), wants || !!flyer?.busy);
+    if (flyer) {
+      flyer.step(span, { engineMp: branchMpOf(sim.track, sim.mp), others: yard.placed, wait: wants || !!freights?.running });
+      notes.push(...flyer.state.notes);
+      extraSounds.push(...flyer.state.sounds);
+    }
+    const mainTaken = !!freights?.running || !!(flyer && flyer.state.phase !== "due" && flyer.busy);
     if (work) {
       const train = yard.placed.filter((u) => u.attached);
-      const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached) }, dt);
+      const said = work.run(span, clock, { units: train, mph: sim.v, others: yard.everything().filter((u) => !u.attached), mainTaken }, dt);
       notes.push(...said.notes);
       extraSounds.push(...said.sounds);
     }
@@ -436,7 +445,7 @@ function watchOrder(prev, mp) {
       const at = e.order.hungAt.map((k) => STATIONS[k].name).join(", ");
       notes.push(`New train order No. ${e.order.no} put out${at ? ` at ${at}` : ""}: the meet as first ordered can no longer be kept.`);
     } else if (e.kind === "breach") {
-      keeper.orderBroken(e.which, ORDER_PENALTY, `Left ${e.stationName} against train order`);
+      keeper.orderBroken(e.which, ORDER_PENALTY, e.label || `Left ${e.stationName} against train order`);
       putTrainAt(e.place);
       notes.push(`Against the order: ${ORDER_PENALTY}. No. ${e.regular} is set back at ${e.stationName} to hold as the order says.`);
     } else if (e.kind === "foul") {
@@ -444,7 +453,7 @@ function watchOrder(prev, mp) {
       putTrainAt(e.place);
       notes.push(`Against the order: ${ORDER_PENALTY}. ${e.extra} has arrived at ${e.stationName}. No. ${e.regular} is put where the order says it must stand.`);
     } else if (e.kind === "holdDone") {
-      keeper.orderKept("hold", `Held at ${STATIONS[e.order.stationKey]?.name || ""} as ordered`);
+      keeper.orderKept(e.order.kind === "clear" ? "clear" : "hold", `Held at ${STATIONS[e.order.stationKey]?.name || ""} as ordered`);
       if (e.minutes > 0) keeper.creditHeld(e.minutes);
       if (e.annul) {
         file(e.annul);
@@ -469,8 +478,13 @@ function watchOrder(prev, mp) {
 // The trip's day, for the app to dress the branch: its season, and the date in
 // words.
 export function tripDay() {
-  const { winter, snowing, autumn } = season();
-  return { season: snowing ? "snowing" : winter ? "winter" : autumn ? "autumn" : "summer", words: dayWords() };
+  const { winter, snowing, autumn, night, moon } = season();
+  return { night, moon, season: snowing ? "snowing" : winter ? "winter" : autumn ? "autumn" : "summer", words: dayWords() };
+}
+
+// A test run can ask for a passenger train: "flyer", "farm" or "none".
+export function askPassenger(kind) {
+  askFor(kind);
 }
 
 export function askSeasons(names) {
@@ -899,38 +913,21 @@ export function trainSpan() {
   });
   const ew = along(end.track, end.mp);
   const tail = train[train.length - 1];
-  const tw = along(tail.track, tail.mp);
-  let ax = tw.x - lw.x;
-  let az = tw.z - lw.z;
-  const d = Math.hypot(ax, az);
-  if (d < 1) {
-    const e = pose();
-    ax = -e.hx;
-    az = -e.hz;
-  } else {
-    ax /= d;
-    az /= d;
-  }
-  const half = (tail.len || 40) / 2;
+  const e = pose();
+  // the engine alone looks back from its tender's end
+  const from = tail === loco ? { x: lw.x + e.hx * 100, z: lw.z + e.hz * 100 } : lw;
+  const t = tailEnd(tail, from, drawn.filter((u) => !u.attached), turnouts);
   return {
     mx: (lw.x + ew.x) / 2,
     mz: (lw.z + ew.z) / 2,
     span: far + (end.len || 40) / 2 + (loco.len || 60) / 2,
-    ex: tw.x + ax * half,
-    ez: tw.z + az * half,
-    ax,
-    az
+    ex: t.x,
+    ez: t.z,
+    ax: t.ax,
+    az: t.az,
+    // how far the view rises as the end comes up to a car
+    rise: tailLift(t.gap)
   };
-}
-
-// The spots still to be worked on this leg, beside the rails: one for each car
-// the waybills set out and one at each depot for the combine. `on` is true while
-// the car stands on its spot.
-export function spots() {
-  return spotMarks(yard.cars, yard.placed, yard.direction, paidDepots).map((m) => {
-    const w = m.track ? junctionBeside(m.track, m.mp, -m.lat) : world(m.mp, m.lat);
-    return { key: m.key, kind: m.kind, label: m.label, x: w.x, z: w.z, tx: w.tx, tz: w.tz, on: m.on };
-  });
 }
 
 // The waybills, one for each car on this leg, in the order they will be worked,

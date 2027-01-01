@@ -46,6 +46,14 @@ export const LJ_STATION_FT_SOUTH = 528;
 export const LJ_STATION_T_MP = T_MP_AT_SOUTH_SWITCH - LJ_STATION_FT_SOUTH / FT_PER_MI;
 export const LJ_STATION_DY = T_SWITCH_SOUTH_DY + LJ_STATION_FT_SOUTH;
 
+// The crossover north of the station joins T to the main again, short of the
+// wye's south switch, so a passenger train comes off the main at one end of the
+// station, stops at the platform on T, and goes back to the main at the other.
+// It ends clear of the wye: a branch train standing on the south leg is out of
+// its way. These are its two ends, in feet south of the wye's south switch.
+export const CROSSOVER_FT_SOUTH = [250, 120];
+export const CROSSOVER_MP = CROSSOVER_FT_SOUTH.map((ft) => T_MP_AT_SOUTH_SWITCH - ft / FT_PER_MI);
+
 // A: the south leg, leaving T just north of the station and straightening into
 // the branch main line. It comes off T on the tangent of the team track and eases
 // round onto the branch on the tangent of the main line, so neither switch is a
@@ -114,6 +122,18 @@ export const JUNCTION_TRACKS = [
     bleed: true,
     labelAt: [T_X - 18, 240],
     rotate: true
+  }),
+  // from T's side at its south end to the main at its north
+  makeTrack({
+    id: "lj-x",
+    label: "",
+    width: 5,
+    points: [0, 0.2, 0.35, 0.5, 0.65, 0.8, 1].map((t) => [
+      T_X + (ML_X - T_X) * t * t * (3 - 2 * t),
+      T_SWITCH_SOUTH_DY + CROSSOVER_FT_SOUTH[0] + (CROSSOVER_FT_SOUTH[1] - CROSSOVER_FT_SOUTH[0]) * t
+    ]),
+    lengthFt: CROSSOVER_FT_SOUTH[0] - CROSSOVER_FT_SOUTH[1],
+    mpAtStart: CROSSOVER_MP[0]
   }),
   makeTrack({
     id: "lj-wye-s",

@@ -58,6 +58,7 @@ final class Core {
         // Games run end to end in turn: the leg after the last trip finished.
         let leg = ProcessInfo.processInfo.environment["AB_LEG"] ?? UserDefaults.standard.string(forKey: Core.nextLegKey) ?? "west"
         // ...on days of the seasons named, trip by trip: AB_SEASON=winter,summer
+        if let kind = ProcessInfo.processInfo.environment["AB_PASSENGER"] { ab.invokeMethod("askPassenger", withArguments: [kind]) }
         if let names = ProcessInfo.processInfo.environment["AB_SEASON"] { ab.invokeMethod("askSeasons", withArguments: [names]) }
         ab.invokeMethod("init", withArguments: [startMp, leg])
         // ...and with the work extra drawn from a fixed seed, under way at once: AB_EXTRA=4
@@ -153,9 +154,10 @@ final class Core {
 
     /// The trip's day: summer, October with the leaves turned, or a January day with
     /// snow lying, perhaps falling; `words` is its date, empty in summer.
-    func tripDay() -> (season: Paint.Season, words: String) {
+    func tripDay() -> (season: Paint.Season, night: Bool, moon: Float, words: String) {
         let d = object("tripDay")
-        return (Paint.Season(rawValue: d["season"] as? String ?? "") ?? .summer, d["words"] as? String ?? "")
+        return (Paint.Season(rawValue: d["season"] as? String ?? "") ?? .summer, (d["night"] as? NSNumber)?.boolValue ?? false,
+                (d["moon"] as? NSNumber)?.floatValue ?? 0, d["words"] as? String ?? "")
     }
 
     /// The crew pulls the whistle cord; the score's watch reads where.
@@ -213,32 +215,10 @@ final class Core {
         return (SIMD2(f("x"), f("z")), SIMD2(f("hx"), f("hz")))
     }
 
-    func trainSpan() -> (mid: SIMD2<Float>, span: Float, end: SIMD2<Float>, away: SIMD2<Float>)? {
+    func trainSpan() -> (mid: SIMD2<Float>, span: Float, end: SIMD2<Float>, away: SIMD2<Float>, rise: Float)? {
         guard let r = ab.invokeMethod("trainSpan", withArguments: []), r.isObject else { return nil }
         func f(_ k: String) -> Float { Float(r.forProperty(k).toDouble()) }
-        return (SIMD2(f("mx"), f("mz")), f("span"), SIMD2(f("ex"), f("ez")), SIMD2(f("ax"), f("az")))
-    }
-
-    /// A spot still to be worked: a car's door, or a depot for the combine.
-    struct Spot {
-        let key: String
-        let depot: Bool
-        let label: String
-        let at: SIMD2<Float>
-        let along: SIMD2<Float>
-        let on: Bool
-    }
-
-    func spots() -> [Spot] {
-        let list = ab.invokeMethod("spots", withArguments: [])
-        let count = Int(list?.forProperty("length").toInt32() ?? 0)
-        return (0..<count).compactMap { i in
-            guard let s = list?.atIndex(i) else { return nil }
-            func f(_ k: String) -> Float { Float(s.forProperty(k).toDouble()) }
-            return Spot(key: s.forProperty("key").toString(), depot: s.forProperty("kind").toString() == "depot",
-                        label: s.forProperty("label").toString(), at: SIMD2(f("x"), f("z")),
-                        along: SIMD2(f("tx"), f("tz")), on: s.forProperty("on").toBool())
-        }
+        return (SIMD2(f("mx"), f("mz")), f("span"), SIMD2(f("ex"), f("ez")), SIMD2(f("ax"), f("az")), f("rise"))
     }
 
     /// How every switch is lined: id to "main" or "siding".

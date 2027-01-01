@@ -18,10 +18,10 @@ import { createDispatcher } from "@/lib/dispatcher";
 // order still, and — once an order is in the book — `status`, a line saying
 // where the extra is, with `nearFt`, how far it is from the regular's engine.
 // `meetPending(key)` says whether a meet ordered at `key` is still to be made.
-export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, placed, mph, others, mp, onPickup, onIssued, onBreach, onFoul, onHeld, onHoldDone, onNote, onSound }) {
+export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, startMp, regularFt, clock, running, timeScale, train, placed, mph, others, mp, flyer = null, farm = null, mainTaken, onPickup, onIssued, onBreach, onFoul, onHeld, onHoldDone, onNote, onSound }) {
   const stateRef = useRef(null);
   const live = useRef({});
-  live.current = { clock, running, timeScale, train, placed, mph, others, cars, regularFt, onPickup, onIssued, onBreach, onFoul, onHeld, onHoldDone, onNote, onSound };
+  live.current = { clock, running, timeScale, train, placed, mph, others, mainTaken, cars, regularFt, onPickup, onIssued, onBreach, onFoul, onHeld, onHoldDone, onNote, onSound };
   const empty = { units: [], hooks: [], plan: null, status: null, nearFt: Infinity, mph: 0, lineLimit: 25 };
   const [snap, setSnap] = useState(empty);
 
@@ -47,7 +47,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
 
   // A fresh dispatcher for every run.
   useEffect(() => {
-    const d = createDispatcher({ leg, now: startMinutes, regularMp: startMp, regularFt, cars });
+    const d = createDispatcher({ leg, now: startMinutes, regularMp: startMp, regularFt, cars, flyer, farm });
     stateRef.current = { d, lastMp: startMp };
     publish();
   }, [runToken, leg]);
@@ -63,7 +63,7 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
       const s = stateRef.current;
       const c = live.current;
       if (s && c.running) {
-        const said = s.d.run(dt * c.timeScale, c.clock, { units: c.train, mph: c.mph, others: c.others }, dt);
+        const said = s.d.run(dt * c.timeScale, c.clock, { units: c.train, mph: c.mph, others: c.others, mainTaken: !!c.mainTaken?.current }, dt);
         said.notes.forEach((n) => c.onNote?.(n));
         said.sounds.forEach((n) => c.onSound?.(n));
         acc += dt;
@@ -103,5 +103,5 @@ export default function useWorkExtra({ runToken, leg, cars = [], startMinutes, s
     if (events.length) publish();
   }, [mp, clock]);
 
-  return { ...snap, meetPending: (key) => !!stateRef.current?.d.meetPending(key) };
+  return { ...snap, wantsMain: (at) => !!stateRef.current?.d.extra?.wantsMain(at), meetPending: (key) => !!stateRef.current?.d.meetPending(key) };
 }

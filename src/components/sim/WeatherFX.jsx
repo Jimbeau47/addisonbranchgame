@@ -8,7 +8,11 @@ const TINT = {
   snow: "rgba(205,214,236,0.16)"
 };
 
-export default function WeatherFX({ condition, mode = "full" }) {
+const NIGHT_TINT = "rgba(14,26,66,0.34)";
+
+export default function WeatherFX({ condition: asked, mode = "full" }) {
+  const night = asked.endsWith("-night");
+  const condition = asked.replace("-night", "");
   const canvasRef = useRef(null);
   const raf = useRef(0);
   const showTint = (mode === "full" || mode === "tint");
@@ -68,11 +72,11 @@ export default function WeatherFX({ condition, mode = "full" }) {
     return () => { cancelAnimationFrame(raf.current); ro.disconnect(); };
   }, [condition, showParticles]);
 
-  if (condition === "day") return null;
+  if (condition === "day" && !night) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0">
-      {showTint && <div className="absolute inset-0" style={{ background: TINT[condition] }} />}
+      {showTint && <div className="absolute inset-0" style={{ background: night ? NIGHT_TINT : TINT[condition] }} />}
       {showParticles && <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />}
     </div>
   );

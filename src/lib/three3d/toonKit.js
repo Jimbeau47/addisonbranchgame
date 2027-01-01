@@ -303,6 +303,20 @@ export function face(p, m, w, h, x, y, z, flip = false) {
   return pl;
 }
 
+// A lamp, for the night runs: nothing is drawn by day. `kind` says what sort it
+// is (lib/three3d/night.js lights it), facing +x of the part it is put on unless
+// `dir` says otherwise.
+// `size` is the strip of ground a car's windows light, [along, across] in feet.
+export function lampAt(p, kind, x, y, z, dir = null, size = null) {
+  const o = new THREE.Object3D();
+  o.position.set(x, y, z);
+  if (dir) o.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(...dir).normalize());
+  o.userData.lamp = kind;
+  if (size) o.userData.size = size;
+  p.add(o);
+  return o;
+}
+
 // Mark a part that moves on its own (a wheel, a rod) so baking leaves it be.
 export function dynamic(o) {
   o.userData.dyn = true;
@@ -344,7 +358,7 @@ export function bake(root) {
   // Empty groups left behind by the baking are dropped too.
   const empties = [];
   root.traverse((o) => {
-    if (o !== root && o.isGroup && !o.children.length && !o.userData.dyn) empties.push(o);
+    if (o !== root && o.isGroup && !o.children.length && !o.userData.lamp && !o.userData.dyn) empties.push(o);
   });
   empties.forEach((o) => o.parent && o.parent.remove(o));
   buckets.forEach((geos, material) => {

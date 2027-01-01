@@ -33,13 +33,14 @@ import { STATIONS } from "@/data/branch";
 import { SIDE_TRACKS } from "@/data/branchSideTracks";
 import { YARD_LIMITS, YARD_LIMIT_SPANS, LAKE_END_MP, onCoveredBridge } from "@/data/branchLandmarks";
 import { TRACK_MIN_MP } from "@/data/routeCoords";
-import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, T_MP_SOUTH_SWITCH } from "@/data/junctionYard";
+import { JUNCTION_TRACK_BY_ID, BRANCH_EAST_MP, T_MP_SOUTH_SWITCH, LJ_STATION_FT_SOUTH } from "@/data/junctionYard";
 import { scheduledMinutes } from "@/data/scoring";
 import { formatClock } from "@/data/timetable";
 import { unitLen, DRAW_GAP_FT } from "@/lib/consistUnits";
 import { spottedUnits } from "@/lib/spotPlacement";
 import { clearSpan, strikeAhead } from "@/lib/clearance";
 import { onTrack } from "@/lib/three3d/worldPath";
+import { makeUpFarmSpecial, PASSENGER_ENGINE } from "@/lib/passengerTrains";
 import { WORK_ENGINE, WORK_CRANE, WORK_CABOOSE, WORK_CARS, WORK_YARD_MPH, WORK_LINE_MPH, WORK_BRIDGE_MPH } from "@/data/workTrain";
 
 const FT = 5280;
@@ -62,13 +63,20 @@ const SIDINGS = Object.fromEntries(SIDE_TRACKS.filter((t) => t.kind === "siding"
 // branch it is on the leg, then on the main, out of sight a half mile south.
 const OFF_BRANCH_MP = -0.6;
 const WYE_S = JUNCTION_TRACK_BY_ID["lj-wye-s"];
+const TEAM = JUNCTION_TRACK_BY_ID["lj-t"];
 // Where a place on the extra's way, measured on as if the branch ran on, is on
 // the junction's rails: on the branch, on the south leg, or on the Rutland main.
-function junctionPlace(mp) {
+// (the Farm Special, `viaT`, comes and goes by the station, on track T)
+function junctionPlace(mp, viaT = false) {
   if (mp >= BRANCH_EAST_MP) return { mp, track: null };
   if (mp >= WYE_S.mp0) return { mp, track: "lj-wye-s" };
-  return { mp: T_MP_SOUTH_SWITCH - (WYE_S.mp0 - mp), track: "lj-ml" };
+  const on = T_MP_SOUTH_SWITCH - (WYE_S.mp0 - mp);
+  return { mp: on, track: viaT && on >= TEAM.mp0 ? "lj-t" : "lj-ml" };
 }
+// The same the other way: a place on T measured on as if the branch ran on.
+const asBranch = (mp) => WYE_S.mp0 - (T_MP_SOUTH_SWITCH - mp);
+// Leicester Junction station, on T, measured so.
+const LJ_STATION_AS_BRANCH = WYE_S.mp0 - LJ_STATION_FT_SOUTH / FT;
 // Larrabee's Point passing track, where a work extra stands before it starts out
 // and ties up when its work is done.
 const LP = SIDINGS.larrabee;
@@ -131,27 +139,44 @@ export function blockLimit(head, dir, rearAhead) {
   return null;
 }
 
-export const speedAt = (mp) => (inYardLimits(mp) ? WORK_YARD_MPH : onCoveredBridge(mp) ? WORK_BRIDGE_MPH : WORK_LINE_MPH);
+// The Farm Special keeps the regular's own speeds: 15 in the yards, 25 between.
+const FARM_YARD_MPH = 14;
+const FARM_LINE_MPH = 25;
+export const speedAt = (mp, farm = false) =>
+  inYardLimits(mp) || (farm && mp < 0) ? (farm ? FARM_YARD_MPH : WORK_YARD_MPH) : onCoveredBridge(mp) ? WORK_BRIDGE_MPH : farm ? FARM_LINE_MPH : WORK_LINE_MPH;
+
+// The Farm Special's stops: it may call at any station on the line, and always
+// stops at Leicester Junction, coming and going. It stands this many game minutes
+// at each, with its coaches at the depot.
+export const FARM_STOP_MINUTES = 2;
+const FARM_STOP_PAST_FT = 200;
+const FARM_CALLS = ["whiting", "shoreham", "orwell", "houghs"];
+const callsFor = (dir, keys) =>
+  [...keys, "leicester"]
+    .map((key) => ({ key, mp: (key === "leicester" ? LJ_STATION_AS_BRANCH : STATIONS[key].mp) + (dir * FARM_STOP_PAST_FT) / FT }))
+    .sort((a, b) => (a.mp - b.mp) * dir);
+// The minutes it stands at stations on the way from one place to another.
+const standMinutes = (calls, from, to, dir) => calls.filter((c) => (c.mp - from) * dir > 0 && (to - c.mp) * dir > 0).length * FARM_STOP_MINUTES;
 
 // Minutes for the extra to run from one milepost to another at its speeds.
-export function travelMinutes(from, to) {
+export function travelMinutes(from, to, farm = false) {
   const d = Math.sign(to - from);
   let t = 0;
   for (let mp = from; (to - mp) * d > 1e-9; mp += d * 0.01) {
     const step = Math.min(0.01, Math.abs(to - mp));
-    t += (step / speedAt(mp)) * 60;
+    t += (step / speedAt(mp, farm)) * 60;
   }
   return t;
 }
 
 // The milepost the extra must be at now to reach `to` in `minutes`, coming the
 // way `dir` runs, never further back than `limit`.
-function backFrom(to, dir, minutes, limit) {
+function backFrom(to, dir, minutes, limit, farm = false) {
   let mp = to;
   let t = 0;
   while (t < minutes && (mp - limit) * dir > 0) {
     mp -= dir * 0.01;
-    t += (0.01 / speedAt(mp)) * 60;
+    t += (0.01 / speedAt(mp, farm)) * 60;
   }
   return mp;
 }
@@ -164,6 +189,8 @@ function shuffle(list, rng) {
   }
   return out;
 }
+
+const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 const ceilFive = (m) => Math.ceil(m / 5) * 5;
 
@@ -236,9 +263,12 @@ const wordFor = (dir) => (dir > 0 ? "North" : "South");
 // ("west" from Leicester Junction, "east" back), `now` the branch clock,
 // `regularMp` where the regular's engine stands, `regularFt` how long its train
 // is, and `clearFt(key)` how much of a station's passing track stands empty.
-export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, lengthAt = () => regularFt, rng = Math.random, lpWork = false }) {
+export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = sidingFt, lengthAt = () => regularFt, rng = Math.random, lpWork = false, farm = null }) {
   const legDir = leg === "east" ? -1 : 1;
-  const units = makeUpWorkTrain(rng);
+  // `farm` ("meet" or "pass") makes the extra the Farm Special, met that way.
+  const units = farm ? makeUpFarmSpecial() : makeUpWorkTrain(rng);
+  // the stations it calls at besides Leicester Junction: one to three
+  const callKeys = farm ? shuffle(FARM_CALLS, rng).slice(0, 1 + Math.floor(rng() * 3)) : [];
   const extraFt = trainFt(units);
   const lpRoom = clearFt("larrabee") >= extraFt + FIT_FT;
   const options = [];
@@ -266,9 +296,10 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       // An eastward extra starts from the passing track at Larrabee's Point, so
       // it needs room there; a westward one ties up there when it is done.
       if (lpRoom) {
-        const full = travelMinutes(originMp, st.mp);
+        const calls = farm ? callsFor(dir, callKeys.filter((k) => k !== key)) : [];
+        const full = travelMinutes(originMp, st.mp, !!farm) + standMinutes(calls, originMp, st.mp, dir);
         const depart = target - full;
-        const start = depart >= now ? { mp: originMp, minutes: depart, standing: fromLP } : { mp: backFrom(st.mp, dir, target - now, originMp), minutes: now, standing: false };
+        const start = depart >= now ? { mp: originMp, minutes: depart, standing: fromLP } : { mp: backFrom(st.mp, dir, target - now, originMp, !!farm), minutes: now, standing: false };
         tracks.forEach((track) => options.push({ kind: "meet", key, dir, target, start, track }));
       }
     }
@@ -279,7 +310,8 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
       const target = due + 6 + Math.floor(rng() * 10);
       const fromLP = dir < 0;
       const originMp = fromLP ? clearSpan(LP.id).park[0] + 5 / FT : OFF_BRANCH_MP;
-      const depart = target - travelMinutes(originMp, st.mp);
+      const calls = farm ? callsFor(dir, callKeys.filter((k) => k !== key)) : [];
+      const depart = target - travelMinutes(originMp, st.mp, !!farm) - standMinutes(calls, originMp, st.mp, dir);
       // It must set out behind the regular, a few minutes after it, and have
       // room to tie up at Larrabee's Point (or to start from there).
       // Never up behind a westbound regular that has work at Larrabee's Point.
@@ -290,14 +322,20 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
   });
 
   if (!options.length) return null;
-  const pick = options[Math.floor(rng() * options.length)];
+  const wanted = farm ? options.filter((o) => o.kind === farm) : options;
+  const pool = wanted.length ? wanted : options;
+  const pick = pool[Math.floor(rng() * pool.length)];
   const st = STATIONS[pick.key];
   // Every meet order names the station and the track, and holds the regular
   // until the extra is clear.
   const byTime = false;
   const until = { passed: true };
   const reg = REGULAR[leg] || REGULAR.west;
-  const extraName = `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
+  const extraName = farm ? `Farm Special Extra ${PASSENGER_ENGINE} ${wordFor(pick.dir)}` : `Work Extra ${WORK_ENGINE.number} ${wordFor(pick.dir)}`;
+  // Where the Special calls on its way, in the order it comes to them; never at
+  // the meeting station, where it goes by the regular.
+  const calls = farm ? callsFor(pick.dir, callKeys.filter((k) => k !== pick.key)).filter((c) => (c.mp - pick.start.mp) * pick.dir > 0) : [];
+  const callsLine = calls.length ? [`${extraName} will stop at ${listed(calls.map((c) => STATIONS[c.key].name))}.`] : [];
   // An order to hold until the extra has passed names no time, so the dispatcher
   // adds when it is looked for.
   const expect = formatClock(Math.round(pick.target));
@@ -308,10 +346,14 @@ export function planWorkExtra({ leg, now, regularMp, regularFt, clearFt = siding
     `No. ${reg.no} hold ${pick.track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
     byTime ? `until ${formatClock(until.minutes)}.` : `until ${extraName} is clear.`,
     ...(waive20 ? [`No. ${reg.no} need not hold 20 MPH behind ${extraName}.`] : []),
+    ...callsLine,
     ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
   ];
   return {
     leg,
+    farm: !!farm,
+    calls,
+    callsLine,
     waive20,
     kind: pick.kind,
     stationKey: pick.key,
@@ -377,6 +419,7 @@ export function replanWorkExtra(old, { now, regularMp, regularFt, extraHead, ext
       `No. ${reg.no} hold ${track === "siding" ? "on siding" : "on main track"} at ${st.name}`,
       byTime ? `until ${formatClock(until.minutes)}.` : `until ${old.extraName} is clear.`,
       ...(old.waive20 ? [`No. ${reg.no} need not hold 20 MPH behind ${old.extraName}.`] : []),
+      ...(old.callsLine || []),
       ...(byTime ? [] : [`Dispatcher: expect it about ${expect}.`])
     ];
     return {
@@ -497,6 +540,15 @@ export function createWorkExtra(plan) {
   const lpSpan = YARD_LIMIT_SPANS.find((y) => y.station === "larrabee");
 
   const lens = plan.units.map((u) => unitLen(u.type));
+  // The Farm Special's calls still to be made on its way, and when it came to
+  // the one it stands at.
+  let calls = plan.farm ? plan.calls.filter((c) => c.key !== plan.stationKey) : [];
+  let calledAt = null;
+  // The regular's equipment as the Special sees it: on T it is on its own line.
+  const inSight = (regular) => {
+    const all = [...regular.units, ...(regular.others || [])];
+    return plan.farm ? all.map((u) => (u.track === "lj-t" ? { ...u, mp: asBranch(u.mp), track: "lj" } : u.track === "lj-wye-s" ? { ...u, track: "lj" } : u)) : all;
+  };
   const state = {
     head: plan.start.mp,
     mph: 0,
@@ -516,10 +568,14 @@ export function createWorkExtra(plan) {
   // The rails the extra uses at a milepost: the passing track it meets on (when
   // the order puts it there), the passing track at Larrabee's Point, or the main.
   function trackAt(mp) {
+    if (plan.farm && mp < BRANCH_EAST_MP) return "lj";
     if (viaSiding && mp >= lo && mp <= hi) return siding.id;
     if (mp >= LP.switchMps[0] && mp <= LP.switchMps[1] && (endsAtLP || plan.start.standing)) return LP.id;
     return null;
   }
+
+  // Turned at Larrabee's Point, it runs the other way under the same number.
+  const nameNow = () => (dir === plan.dir ? plan.extraName : plan.extraName.replace(/ North$/, " South"));
 
   // The regular is in the clear when it stands wholly on the track the order
   // names at the meeting station.
@@ -584,7 +640,10 @@ export function createWorkExtra(plan) {
         room = Math.min(room, (b.mp - state.head) * dir * FT);
       }
     }
-    [...regular.units, ...(regular.others || [])].forEach((u) => {
+    // The next station it calls at.
+    const call = calls.find((c) => (c.mp - state.head) * dir > -10 / FT);
+    if (call) room = Math.min(room, (call.mp - state.head) * dir * FT);
+    inSight(regular).forEach((u) => {
       const ahead = (u.mp - state.head) * dir * FT;
       if (ahead <= 0 || (u.track || null) !== trackAt(u.mp)) return;
       room = Math.min(room, ahead - lens[0] / 2 - u.len / 2 - STAND_OFF_FT);
@@ -659,6 +718,9 @@ export function createWorkExtra(plan) {
     state.standing = false;
     state.block = null;
     state.whistledFar = state.whistledBy = false;
+    // Home to Rutland, calling at the stations it called at coming out.
+    calls = plan.farm ? callsFor(-1, plan.calls.map((c) => c.key).filter((k) => k !== "leicester")) : [];
+    calledAt = null;
     state.notes.push(`${plan.extraName.replace(/ North$/, "")} has turned at Larrabee's Point and is leaving for Leicester Junction.`);
   }
 
@@ -677,6 +739,8 @@ export function createWorkExtra(plan) {
     }
     if (state.phase === "waiting") {
       if (clockMinutes < plan.start.minutes) return state;
+      // not off the Rutland while another train has its main
+      if (plan.dir > 0 && regular.mainTaken) return state;
       state.phase = "running";
     }
     // The meet is made once the regular stands where the order puts it (or it has
@@ -684,7 +748,7 @@ export function createWorkExtra(plan) {
     if (!state.met && (regularInClear(regular) || regularGoneBy(regular))) state.met = true;
 
     const room = roomFt(regular);
-    const limit = speedAt(state.head);
+    const limit = speedAt(state.head, plan.farm);
     const fps = state.mph * 1.4667;
     const canStop = Math.sqrt(Math.max(0, 2 * DECEL * Math.max(0, room)));
     let next = Math.min(fps + ACCEL * seconds, limit * 1.4667, canStop);
@@ -694,11 +758,25 @@ export function createWorkExtra(plan) {
     const was = state.head;
     state.head += (dir * move) / FT;
 
-    const word = `${plan.extraName}`;
+    const word = nameNow();
     const edge = st.mp - dir * 0.15;
     if (state.phase === "running" && state.mayEnter && (was - edge) * dir < 0 && (state.head - edge) * dir >= 0) state.notes.push(`${word} is coming up to ${st.name}.`);
     const standing = move < 0.01 && room < 5;
-    if (standing && !state.standing && state.phase === "running" && (state.mayEnter || state.met)) {
+    // The Special standing at a depot it calls at, and away again.
+    const at = calls.find((c) => Math.abs(c.mp - state.head) * FT < 6);
+    state.calling = null;
+    if (standing && at) {
+      state.calling = at.key;
+      if (calledAt == null) {
+        calledAt = clockMinutes;
+        state.notes.push(`${word} is standing at ${STATIONS[at.key].name}.`);
+      } else if (clockMinutes - calledAt >= FARM_STOP_MINUTES && !(at.key === "leicester" && dir < 0 && regular.mainTaken)) {
+        calls = calls.filter((c) => c !== at);
+        calledAt = null;
+        state.notes.push(`${word} is leaving ${STATIONS[at.key].name}.`);
+      }
+    }
+    if (standing && !state.calling && !state.standing && state.phase === "running" && (state.mayEnter || state.met)) {
       if (state.block?.station) state.notes.push(`${word} is holding at ${state.block.station.name} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
       else if (state.block) state.notes.push(`${word} is holding until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}.`);
       else if (!state.met && Math.abs(state.head - holdAt) * FT < 30) state.notes.push(`${word} is waiting at ${st.name} for No. ${plan.order.regular}.`);
@@ -740,7 +818,7 @@ export function createWorkExtra(plan) {
   // A line for the crew holding the order: where the extra is and when it should
   // be by. Null once it has left the branch or tied up.
   function status(clockMinutes) {
-    const name = plan.extraName;
+    const name = nameNow();
     if (state.phase === "gone" || state.phase === "done" || state.phase === "returning") return null;
     if (state.cleared) return `${name} has passed ${st.name}.`;
     if (state.phase === "waiting") {
@@ -748,6 +826,7 @@ export function createWorkExtra(plan) {
       const leaves = Math.max(plan.start.minutes, clockMinutes);
       return `${name} leaves ${from} at ${formatClock(Math.round(leaves))} · due at ${st.name} about ${formatClock(Math.round(plan.target))}`;
     }
+    if (state.calling) return `${name} is standing at ${STATIONS[state.calling].name}`;
     if (state.standing && state.block) {
       const at = state.block.station ? ` at ${state.block.station.name}` : "";
       return `${name} is holding${at} until No. ${plan.order.regular} is clear of ${state.block.waitingFor.name}`;
@@ -758,7 +837,7 @@ export function createWorkExtra(plan) {
     }
     const where = `MP ${state.head.toFixed(1)} · ${Math.round(state.mph)} mph`;
     if ((st.mp - state.head) * dir > 0.01) {
-      const min = Math.max(1, Math.round(travelMinutes(state.head, st.mp)));
+      const min = Math.max(1, Math.round(travelMinutes(state.head, st.mp, plan.farm)));
       return `${name} · ${where} · about ${min} min to ${st.name}`;
     }
     return `${name} · ${where} · going by ${st.name}`;
@@ -774,8 +853,13 @@ export function createWorkExtra(plan) {
       back += lens[i] + DRAW_GAP_FT;
       const mp = state.head - (dir * centre) / FT;
       if (mp < OFF_BRANCH_MP + 0.005) return;
-      const on = mp < BRANCH_EAST_MP ? junctionPlace(mp) : { mp, track: trackAt(mp) };
-      out.push({ ...u, mp: on.mp, track: on.track, pol: dir, len: lens[i] });
+      const on = mp < BRANCH_EAST_MP ? junctionPlace(mp, plan.farm) : { mp, track: trackAt(mp) };
+      // where a part of it stands, `ft` toward its nose from its middle
+      const place = (ft) => {
+        const m = mp + (dir * ft) / FT;
+        return m < BRANCH_EAST_MP ? junctionPlace(m, plan.farm) : { mp: m, track: trackAt(m) };
+      };
+      out.push({ ...u, mp: on.mp, track: on.track, pol: dir, len: lens[i], place });
     });
     return out;
   }
@@ -788,7 +872,8 @@ export function createWorkExtra(plan) {
   function hurry(realSeconds, scale, regular) {
     if (state.phase === "gone" || state.phase === "done" || state.cleared) return false;
     const fps = 15 * 1.4667;
-    const reach = Math.max(0.25, (Math.max(0, realSeconds) * scale * fps) / FT);
+    const standsFor = standMinutes(calls, state.head, st.mp, dir) * 60;
+    const reach = Math.max(0.25, (Math.max(0, realSeconds * scale - standsFor) * fps) / FT);
     let to = st.mp - dir * reach;
     // Not into the station before the regular has read the order.
     if (!state.mayEnter && yardEdge != null && (to - (yardEdge - (dir * STAND_OFF_FT) / FT)) * dir > 0) to = yardEdge - (dir * STAND_OFF_FT) / FT;
@@ -800,10 +885,26 @@ export function createWorkExtra(plan) {
     state.head = to;
     if (state.phase === "waiting") state.phase = "running";
     state.mph = Math.min(speedAt(to), WORK_LINE_MPH);
+    calls = calls.filter((c) => (c.mp - to) * dir > 0);
+    calledAt = null;
     return true;
   }
 
-  return { plan, state, step, units, status, hurry };
+  // Whether it is on the Rutland's rails, or soon will be, so that nothing else
+  // is sent by on the main; and whether it is done with Leicester Junction's T.
+  const tailMp = () => state.head - (dir * plan.extraFt) / FT;
+  function wantsMain(clockMinutes) {
+    if (state.phase === "gone" || state.phase === "done") return false;
+    if (state.phase === "waiting") return plan.dir > 0 && clockMinutes > plan.start.minutes - 4;
+    return dir > 0 ? tailMp() < 0 : state.head < 0.5;
+  }
+  function clearOfT() {
+    if (state.phase === "gone") return true;
+    if (state.phase === "waiting") return false;
+    return dir > 0 ? tailMp() > WYE_S.mp0 : tailMp() < LJ_STATION_AS_BRANCH - 300 / FT;
+  }
+
+  return { plan, state, step, units, status, hurry, wantsMain, clearOfT };
 }
 
 // Keeps the regular to the order once it is in the book. The regular must be

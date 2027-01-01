@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { BRANCH_TIMETABLE, formatClock } from "@/data/timetable";
+import { BRANCH_TIMETABLE, OPENING_MINUTES, formatClock } from "@/data/timetable";
 
 // The Addison Sub-Division time table, set as the printed sheet reads: southward
 // 458 down the left, stations and miles in the middle, northward 457 up the
@@ -125,7 +125,7 @@ export default function TimetablePanel({ open, onClose, minutes }) {
           <p className="mt-1 font-serif text-small italic leading-relaxed">{tt.rules[1]}</p>
           <p className="mt-1.5 font-serif text-small leading-relaxed text-[#4b3f2f]">
             First-class mixed trains, Tuesdays only. Trains terminate at Larrabees Point: there is no bridge over the lake and no
-            movement is made beyond the pier. The branch clock stands at 8:00 AM until No. 457 pulls out of
+            movement is made beyond the pier. The branch clock stands at {formatClock(OPENING_MINUTES)} until No. 457 pulls out of
             Leicester Jct.
           </p>
         </div>

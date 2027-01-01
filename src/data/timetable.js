@@ -1,3 +1,4 @@
+import { clockShift } from "@/lib/season";
 // Addison Sub-Division time table, as printed: Time Table No. 119, effective
 // Sept. 25, 1949. Trains 457 (northward) and 458 (southward) are first-class
 // mixed trains running Tuesdays only; miles are measured from Larrabees Point.
@@ -73,8 +74,9 @@ export const BRANCH_TIMETABLE = {
 // called to leave Leicester Jct.
 export const OPENING_MINUTES = 8 * 60;
 
+// The time as the crew reads it: thirteen hours on, on a night trip.
 export function formatClock(minutes) {
-  const total = ((Math.floor(minutes) % 1440) + 1440) % 1440;
+  const total = ((Math.floor(minutes + clockShift()) % 1440) + 1440) % 1440;
   const hour24 = Math.floor(total / 60);
   const minute = total % 60;
   const hour = hour24 % 12 === 0 ? 12 : hour24 % 12;
